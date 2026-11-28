@@ -2851,6 +2851,138 @@ console.log('\nAnalyse automatique par compte (20261128120000)');
   });
 }
 
+console.log('\nComptes pilotes (20261130120000)');
+{
+  const MIGRATION = readFileSync(join(root, 'supabase', 'migrations', '20261130120000_ia_comptes_pilotes.sql'), 'utf8');
+  const ROLLBACK = readFileSync(join(root, 'supabase', 'rollback', '20261130120000_ia_comptes_pilotes.down.sql'), 'utf8');
+  const setGate = async (mode) => { await asSuperuser(); await q(`update public.ai_auto_gate set mode = $1 where id = 1`, [mode]); };
+  const extractJobs = async (d) => { await asSuperuser(); return (await q(`select document_id from public.ai_jobs where dossier_id = $1 and kind = 'extract' and status in ('queued','running')`, [d])).map((r) => r.document_id); };
+  const gateFn = async () => { await asSuperuser(); return (await q(`select pg_get_functiondef('public.ai_auto_gate_allows(uuid)'::regprocedure) as def, proacl::text as acl from pg_proc where oid = 'public.ai_auto_gate_allows(uuid)'::regprocedure`))[0]; };
+  // Le bloc précédent vient de réinstaller 20261128120000 : ai_auto_gate_allows est celle d'origine.
+  const origine = await gateFn();
+  await asSuperuser();
+  await db.exec(MIGRATION);
+  const PA = await newUser('pilote.a@test.fr');
+  const PB = await newUser('pilote.b@test.fr');
+  await subscribe(PA, 'essentiel', { status: 'active' });
+  await subscribe(PB, 'essentiel', { status: 'active' });
+  const dA = await insertDossier(PA, { title: 'Dossier pilote A' });
+
+  await test('pilotes : en pilote, compte éligible hors liste refusé (ANALYSE_FERMEE), aucun travail', async () => {
+    await setGate('pilote');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    const [st] = await q(`select * from public.my_ai_account()`);
+    assert.deepEqual([st.gate_allows, st.eligible], [false, true]);
+    await addPiece(PA, dA, 'hors-liste.pdf');
+    assert.deepEqual(await extractJobs(dA), []);
+  });
+
+  await test('pilotes : un non-administrateur ne peut ni ajouter, ni lister, ni lire ou écrire la table ; visiteur refusé', async () => {
+    await asUser(PA);
+    await rejects(q(`select public.ai_admin_set_pilot_account($1, true, 'moi')`, [PA]), /FORBIDDEN/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', 'moi')`), /FORBIDDEN/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('inconnu@test.fr', 'sonde')`), /FORBIDDEN/);
+    await rejects(q(`select * from public.ai_admin_list_pilot_accounts()`), /FORBIDDEN/);
+    await rejects(q(`insert into public.ai_pilot_accounts (user_id, note) values ($1, 'x')`, [PA]), /row-level security|permission denied/);
+    await rejects(q(`select public.ai_auto_gate_allows($1)`, [PA]), /permission denied/);
+    await asAnon();
+    await rejects(q(`select public.ai_admin_set_pilot_account($1, true, 'x')`, [PA]), /permission denied|AUTH_REQUIRED/);
+    await rejects(q(`select * from public.ai_admin_list_pilot_accounts()`), /permission denied|AUTH_REQUIRED/);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0);
+  });
+
+  await test('pilotes : ajout par un administrateur (e-mail résolu côté serveur, note obligatoire, compte existant), journalisé', async () => {
+    await asUser(ADMIN, 'aal2');
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', '   ')`), /NOTE_REQUISE/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', $1)`, ['x'.repeat(201)]), /NOTE_TROP_LONGUE/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('inconnu@test.fr', 'note')`), /COMPTE_INTROUVABLE/);
+    await rejects(q(`select public.ai_admin_set_pilot_account(gen_random_uuid(), true, 'note')`), /COMPTE_INTROUVABLE/);
+    const [r] = await q(`select public.ai_admin_add_pilot_account_by_email('  Pilote.A@test.fr ', 'Compte de test fictif') as id`);
+    assert.equal(r.id, PA);
+    const liste = await q(`select * from public.ai_admin_list_pilot_accounts()`);
+    assert.deepEqual(liste.map((l) => [l.user_id, l.email, l.note]), [[PA, 'pilote.a@test.fr', 'Compte de test fictif']]);
+    assert.ok(liste[0].created_at);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 1, 'lecture directe réservée à l’administration');
+    await asUser(PB);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0, 'un client ne lit pas la liste');
+    await asSuperuser();
+    const [log] = await q(`select actor_id, metadata from public.audit_logs where action = 'ia_compte_pilote_ajoute' and target_user_id = $1`, [PA]);
+    assert.equal(log.actor_id, ADMIN);
+    assert.equal(log.metadata.note, 'Compte de test fictif');
+  });
+
+  await test('pilotes : compte de la liste → acceptation possible, un dépôt met un travail en file ; les autres restent refusés', async () => {
+    await asUser(PA);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true);
+    const piece = await addPiece(PA, dA, 'pilote.pdf');
+    assert.deepEqual(await extractJobs(dA), [piece]);
+    await asUser(PB);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+  });
+
+  await test('pilotes : retrait → travaux en file annulés, nouveau dépôt sans travail, acceptation de nouveau refusée, journalisé', async () => {
+    assert.equal((await extractJobs(dA)).length, 1);
+    await asUser(ADMIN, 'aal2');
+    assert.equal((await q(`select public.ai_admin_set_pilot_account($1, false, null) as r`, [PA]))[0].r, false);
+    assert.equal((await q(`select * from public.ai_admin_list_pilot_accounts()`)).length, 0);
+    assert.deepEqual(await extractJobs(dA), [], 'travaux en file annulés');
+    await addPiece(PA, dA, 'apres-retrait.pdf');
+    assert.deepEqual(await extractJobs(dA), [], 'aucune nouvelle mise en file');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    await asSuperuser();
+    const [log] = await q(`select metadata from public.audit_logs where action = 'ia_compte_pilote_retire' and target_user_id = $1`, [PA]);
+    assert.ok(log.metadata.travaux_annules >= 1);
+  });
+
+  await test('pilotes : en « fermé » la liste ne donne aucun droit ; en « ouvert » elle n’en retire aucun', async () => {
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_set_pilot_account($1, true, 'Compte de test fictif')`, [PA]);
+    await setGate('ferme');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, false);
+    await addPiece(PA, dA, 'pendant-fermeture.pdf');
+    assert.deepEqual(await extractJobs(dA), []);
+    await setGate('ouvert');
+    await asUser(PB);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true);
+    await setGate('pilote');
+    const reprise = await addPiece(PA, dA, 'reprise-pilote.pdf');
+    assert.deepEqual(await extractJobs(dA), [reprise], 'de retour en pilote, le compte de la liste repasse');
+  });
+
+  await test('pilotes : retour arrière → fonction d’origine à l’identique, travaux coupés, liste archivée ; réinstallation rejouable', async () => {
+    await asSuperuser();
+    const avant = (await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n;
+    assert.equal(avant, 1);
+    await db.exec(ROLLBACK);
+    assert.deepEqual(await gateFn(), origine, 'ai_auto_gate_allows : corps, attributs et droits d’origine');
+    assert.equal((await q(`select to_regclass('public.ai_pilot_accounts') as t`))[0].t, null);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts_archive`))[0].n, avant, 'liste archivée');
+    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('ai_admin_set_pilot_account', 'ai_admin_add_pilot_account_by_email', 'ai_admin_list_pilot_accounts')`))[0].n, 0);
+    assert.deepEqual(await extractJobs(dA), [], 'le compte pilote ne passe plus : travaux annulés');
+    await asUser(ADMIN);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true, 'les administrateurs passent toujours en pilote');
+    await asSuperuser();
+    await db.exec(ROLLBACK);
+    await db.exec(MIGRATION);
+    await db.exec(MIGRATION);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0, 'réinstallation : liste vide, à reconstituer');
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts_archive`))[0].n, avant);
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_add_pilot_account_by_email('pilote.b@test.fr', 'Après réinstallation')`);
+    await asUser(PB);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_set_pilot_account($1, false, null)`, [PB]);
+    await setGate('ferme');
+  });
+}
+
 console.log('\nAssistant avec modèle : comptabilité (20261128130000)');
 {
   const UA = await newUser('assistant.a@test.fr');
