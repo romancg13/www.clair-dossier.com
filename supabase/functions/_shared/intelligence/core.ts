@@ -33,7 +33,8 @@ export type ToolName =
   | 'generer_document'
   | 'creer_rappel'
   | 'automatiser'
-  | 'etat';
+  | 'etat'
+  | 'chercher_dans_mes_dossiers';
 
 export interface Source {
   label: string;
@@ -61,6 +62,24 @@ export interface Workflow {
   budget: string;
   arret: string;
 }
+/** Un texte d'un dossier du titulaire : élément d'une analyse publiée ou échéance (source de la recherche sur tous les dossiers). */
+export interface PortfolioEntry {
+  dossier_id: string;
+  dossier_title: string;
+  texte: string;
+  /** Nom de la pièce source et page, si connus. */
+  piece?: string | null;
+  page?: number | null;
+}
+/** Un résultat de la recherche sur tous les dossiers. */
+export interface PortfolioHit {
+  dossier_id: string;
+  title: string;
+  extrait: string;
+  source: string | null;
+  /** Lien interne vers le dossier. */
+  to: string;
+}
 export interface Step {
   tool: ToolName;
   label: string;
@@ -75,6 +94,8 @@ export interface Reply {
   /** Question de clarification quand la demande est incomplète. */
   ask?: string;
   refused?: boolean;
+  /** Résultats de la recherche sur tous les dossiers (8 au plus), avec le lien vers chaque dossier. */
+  hits?: PortfolioHit[];
 }
 
 export interface Rights {
@@ -94,6 +115,11 @@ export interface Context {
   /** Documents réellement disponibles au téléchargement (dernière révision). */
   available: DeliverableKey[];
   processing?: { done: number; total: number } | null;
+  /**
+   * Textes de TOUS les dossiers du titulaire, chargés par l'hôte sous son identité (RLS) :
+   * public.my_dossiers_search_corpus(). Absent : la recherche sur tous les dossiers n'est pas proposée ici.
+   */
+  portfolio?: PortfolioEntry[] | null;
   rights: Rights;
 }
 
@@ -106,6 +132,7 @@ const DOC_LABEL: Record<DeliverableKey, string> = {
   relances: 'Relances',
 };
 export const MAX_ACTIONS = 5;
+export const MAX_HITS = 8;
 export const MAX_MESSAGE = 2000;
 const LEGAL = 'Élément généré par intelligence artificielle à partir de vos pièces, à vérifier ; ne constitue pas un conseil juridique.';
 
@@ -114,7 +141,7 @@ const words = (s: string) => norm(s).match(/[a-z0-9]{3,}/g) ?? [];
 const srcOf = (ev: Evidence[], names: Map<string, string>): Source[] =>
   ev.map((e) => ({ label: `${names.get(e.document_id) ?? 'pièce'}${e.page ? ` p.${e.page}` : ''}`, document_id: e.document_id, page: e.page }));
 
-type ToolResult = Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask'>> & { text: string };
+type ToolResult = Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask' | 'hits'>> & { text: string };
 interface Tool {
   name: ToolName;
   level: AutonomyLevel;
@@ -325,6 +352,23 @@ export const TOOLS: Tool[] = [
       return { text: `Analyse terminée : ${ctx.pieces.length} pièce${ctx.pieces.length > 1 ? 's' : ''}, ${ctx.available.length} document${ctx.available.length > 1 ? 's' : ''} disponible${ctx.available.length > 1 ? 's' : ''}.` };
     },
   },
+  {
+    name: 'chercher_dans_mes_dossiers',
+    level: 1,
+    label: 'Recherche dans tous vos dossiers',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx, arg) => {
+      if (!ctx.portfolio) return { text: 'La recherche dans tous vos dossiers se fait depuis « Mon compte », rubrique « Chercher dans tous mes dossiers ».' };
+      const hits = searchPortfolio(ctx.portfolio, arg);
+      if (hits === null) return { text: '', ask: 'Que voulez-vous retrouver dans vos dossiers ? (un mot, un nom, une référence, un montant)' };
+      if (!hits.length) return { text: `Je ne trouve rien sur « ${arg.trim()} » dans vos dossiers. Seuls les dossiers déjà analysés et vos échéances sont parcourus.` };
+      return {
+        text: [`Ce que j’ai trouvé sur « ${arg.trim()} » dans vos dossiers :`, ...hits.map((h) => `• ${h.title} — ${h.extrait}${h.source ? ` (${h.source})` : ''}`)].join('\n'),
+        sources: hits.filter((h) => h.source).map((h) => ({ label: `${h.title} — ${h.source}` })),
+        hits,
+      };
+    },
+  },
 ];
 
 const STOP = new Set(['les', 'des', 'une', 'que', 'qui', 'dans', 'pour', 'avec', 'sur', 'mon', 'mes', 'ces', 'cette', 'dossier', 'cherche', 'recherche', 'trouve', 'retrouve', 'moi', 'est', 'sont', 'quel', 'quelle', 'quels', 'ont', 'dit', 'disent', 'pieces', 'piece', 'document', 'documents', 'compare', 'comparer']);
@@ -336,6 +380,40 @@ const DOC_MATCH: Record<DeliverableKey, RegExp> = {
   echeances: /\b(echeances?|calendrier|agenda|ics)\b/,
   relances: /\b(relances?|courriers?|e-?mails?)\b/,
 };
+/** Mots de la demande qui ne désignent pas ce qu'on cherche (« cherche Dupont dans tous mes dossiers »). */
+const STOP_PORTFOLIO = new Set([...STOP, 'tous', 'toutes', 'tout', 'dossiers', 'partout', 'compte', 'ensemble', 'chercher', 'rechercher', 'trouver', 'retrouver', 'figure', 'apparait', 'parle']);
+/** « 12 880,50 € » et « 12880,50 » se retrouvent l'un l'autre : les séparateurs de milliers sont retirés. */
+const compact = (s: string) => norm(s).replace(/(\d)[\s.\u00a0\u202f](?=\d{3}(?!\d))/g, '$1');
+const frIso = (s: string) => s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2/$1');
+
+/**
+ * Recherche d'un mot, d'un nom, d'une référence ou d'un montant dans les textes de tous les dossiers du titulaire.
+ * Rend au plus MAX_HITS résultats, les plus proches d'abord, sans doublon ; null si la demande ne contient rien à chercher.
+ * Pure : ne lit que la liste fournie (déjà bornée au titulaire par l'hôte).
+ */
+export function searchPortfolio(entries: PortfolioEntry[], query: string): PortfolioHit[] | null {
+  const q = [...new Set((compact(query).match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP_PORTFOLIO.has(w)))];
+  if (!q.length) return null;
+  const seen = new Set<string>();
+  return entries
+    .map((e) => ({ e, texte: frIso(String(e.texte ?? '')) }))
+    .map((x) => ({ ...x, n: q.filter((w) => compact(x.texte).includes(w)).length }))
+    .filter((x) => x.n > 0 && x.texte.trim())
+    .sort((u, v) => v.n - u.n)
+    .filter((x) => {
+      const k = `${x.e.dossier_id}|${norm(x.texte)}`;
+      return !seen.has(k) && seen.add(k);
+    })
+    .slice(0, MAX_HITS)
+    .map(({ e, texte }) => ({
+      dossier_id: e.dossier_id,
+      title: e.dossier_title || 'Dossier',
+      extrait: texte.length > 180 ? `${texte.slice(0, 179).trimEnd()}…` : texte,
+      source: e.piece ? `${e.piece}${e.page ? ` p.${e.page}` : ''}` : null,
+      to: `/compte/dossier/${e.dossier_id}`,
+    }));
+}
+
 /** Actions de niveau 3 : jamais exécutées par l'assistant. */
 // « Envoie-moi le point » s'adresse au titulaire lui-même : ce n'est pas une transmission à un tiers.
 const FORBIDDEN = /^(?!(?:envoie|envoyez|transmets|transmettez)[- ]moi\b)(envoie|envoyer|envoi|expedie|transmets?|supprime|supprimer|efface|effacer|detruis|paie|payer|regle la|regle le|effectue (un|le) (paiement|virement)|signe|signer|resilie|change (le|mon) mot de passe|donne (l')?acces|partage avec)\b/;
@@ -383,19 +461,30 @@ export function parseDate(text: string, today: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === out ? out : null;
 }
 
+/** Heure demandée dans une phrase (« à 18 h », « à 7h30 », « vers 9 heures », « à midi ») : 0 à 23, ou null. Les minutes ne sont pas retenues. */
+export function parseHeure(text: string): number | null {
+  const t = norm(text);
+  if (/\ba midi\b/.test(t)) return 12;
+  if (/\ba minuit\b/.test(t)) return 0;
+  const m = t.match(/\b(?:a|vers|des)\s+(\d{1,2})\s*(?:heures?|h|:)(?:\s*\d{2})?\b/);
+  const h = m ? Number(m[1]) : NaN;
+  return h >= 0 && h <= 23 ? h : null;
+}
+
 /** Langage naturel → workflow structuré (déclencheur, conditions, actions, limites). Null si incompréhensible. */
 export function toWorkflow(text: string): Workflow | null {
   const t = norm(text);
+  const h = parseHeure(text) ?? 8;
   const days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const day = days.find((d) => new RegExp(`\\b(tous les |chaque )?${d}s?\\b`).test(t));
   let declencheur = '';
   let frequence = '';
-  if (day) [declencheur, frequence] = [`chaque ${day} à 8 h (heure de Paris)`, 'hebdomadaire'];
-  else if (/\b(chaque jour|tous les jours|quotidien)/.test(t)) [declencheur, frequence] = ['chaque jour à 8 h (heure de Paris)', 'quotidienne'];
-  else if (/\b(chaque mois|tous les mois|mensuel)/.test(t)) [declencheur, frequence] = ['le 1er de chaque mois à 8 h (heure de Paris)', 'mensuelle'];
+  if (day) [declencheur, frequence] = [`chaque ${day} à ${h} h (heure de Paris)`, 'hebdomadaire'];
+  else if (/\b(chaque jour|tous les jours|quotidien)/.test(t)) [declencheur, frequence] = [`chaque jour à ${h} h (heure de Paris)`, 'quotidienne'];
+  else if (/\b(chaque mois|tous les mois|mensuel)/.test(t)) [declencheur, frequence] = [`le 1er de chaque mois à ${h} h (heure de Paris)`, 'mensuelle'];
   else if (/\b(chaque|a chaque|des qu'?|quand|lorsqu'?)\b.*\b(facture|piece|document|courrier|e-?mail|contrat)/.test(t)) [declencheur, frequence] = [`à chaque ${t.match(/\b(facture|piece|document|courrier|e-?mail|contrat)/)![1].replace('piece', 'pièce')} reçu(e)`, 'à l’événement'];
-  else if (/\bavant\b.*\b(renouvellement|echeance|expiration|fin)s?\b/.test(t)) [declencheur, frequence] = ['30, 7 et 1 jour(s) avant la date concernée', 'à l’approche d’une date'];
-  else if (/\bautomatise|suivi\b/.test(t)) [declencheur, frequence] = ['chaque lundi à 8 h (heure de Paris)', 'hebdomadaire'];
+  else if (/\bavant\b.*\b(renouvellement|echeance|expiration|fin)s?\b/.test(t)) [declencheur, frequence] = [`30, 7 et 1 jour(s) avant la date concernée${parseHeure(text) === null ? '' : `, vérifié chaque jour à ${h} h (heure de Paris)`}`, 'à l’approche d’une date'];
+  else if (/\bautomatise|suivi\b/.test(t)) [declencheur, frequence] = [`chaque lundi à ${h} h (heure de Paris)`, 'hebdomadaire'];
   if (!declencheur) return null;
   const actions: string[] = [];
   if (/\b(bilan|recapitulatif|resume|synthese|point|suivi)\b/.test(t)) actions.push('préparer le bilan de vos dossiers');
@@ -424,6 +513,8 @@ export const planDeterministic: Planner = (message) => {
   const add = (tool: ToolName) => !calls.some((c) => c.tool === tool) && calls.push({ tool, arg: message });
   if (/\b(automatise\w*|tous les|chaque (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|jour|mois|semaine|facture)|a chaque|previens-moi avant)\b/.test(t)) add('automatiser');
   else if (/\brappel\w*-?\s?moi\b|\b(cree|ajoute|programme)\b.*\brappel\b/.test(t)) add('creer_rappel');
+  // « … dans tous mes dossiers » : recherche sur l'ensemble des dossiers du titulaire, et rien d'autre.
+  if (!calls.length && /\b(dans|sur|parmi) (tous |toutes |l'ensemble de )?(mes|nos|les) (autres )?dossiers\b|\btous (mes|les) dossiers\b/.test(t) && /\b(cherche\w*|recherche\w*|trouve\w*|retrouve\w*|ou (est|figure|apparait)|qui est|que dit|mentionne\w*|montant\w*|combien)\b/.test(t)) add('chercher_dans_mes_dossiers');
   if (!calls.length) {
     if (/\b(compare\w*|difference\w*|ecarts?|contradiction\w*)\b/.test(t)) add('comparer');
     if (/\b(relance\w*|courrier\w*|mise en demeure|lettre)\b/.test(t) && /\b(prepare\w*|redige\w*|ecris|brouillon|projet)\b/.test(t)) add('preparer_relance');
@@ -471,6 +562,7 @@ export function runAssistant(message: string, ctx: Context, planner: Planner = p
     out.sources.push(...(r.sources ?? []));
     out.files.push(...(r.files ?? []));
     out.confirm.push(...(r.confirm ?? []));
+    if (r.hits?.length) out.hits = [...(out.hits ?? []), ...r.hits].slice(0, MAX_HITS);
   }
   const seen = new Set<string>();
   out.sources = out.sources.filter((s) => !seen.has(s.label) && seen.add(s.label)).slice(0, 8);
@@ -491,6 +583,7 @@ const TOOL_HELP: Record<ToolName, string> = {
   creer_rappel: 'Prépare un rappel (à confirmer par le client). requete = la date et l’objet.',
   automatiser: 'Prépare une automatisation récurrente (à confirmer par le client). requete = la demande en langage naturel.',
   etat: 'État du traitement du dossier.',
+  chercher_dans_mes_dossiers: 'Recherche d’un mot, d’un nom, d’une référence ou d’un montant dans tous les dossiers du titulaire. requete = ce qu’il faut retrouver.',
 };
 export interface ToolSpec {
   name: ToolName;
@@ -498,8 +591,9 @@ export interface ToolSpec {
   strict: true;
   input_schema: { type: 'object'; properties: { requete: { type: 'string'; description: string } }; required: ['requete']; additionalProperties: false };
 }
-export function toolSpecs(): ToolSpec[] {
-  return TOOLS.map((t) => ({ name: t.name, description: TOOL_HELP[t.name], strict: true, input_schema: { type: 'object', properties: { requete: { type: 'string', description: 'Demande du client, reformulée si utile.' } }, required: ['requete'], additionalProperties: false } }));
+/** La recherche sur tous les dossiers n'est décrite au modèle que si l'hôte a chargé ces dossiers (ctx.portfolio). */
+export function toolSpecs(ctx?: Pick<Context, 'portfolio'>): ToolSpec[] {
+  return TOOLS.filter((t) => t.name !== 'chercher_dans_mes_dossiers' || Boolean(ctx?.portfolio)).map((t) => ({ name: t.name, description: TOOL_HELP[t.name], strict: true, input_schema: { type: 'object', properties: { requete: { type: 'string', description: 'Demande du client, reformulée si utile.' } }, required: ['requete'], additionalProperties: false } }));
 }
 
 /**
@@ -507,7 +601,7 @@ export function toolSpecs(): ToolSpec[] {
  * fermé, droits revérifiés, aucun outil de niveau 3. Le serveur exécute ; le
  * modèle ne fait que proposer. Rend null pour un nom inconnu.
  */
-export function executeTool(ctx: Context, name: string, arg: string): { step: Step; result: (Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask'>> & { text: string }) | null } | null {
+export function executeTool(ctx: Context, name: string, arg: string): { step: Step; result: ToolResult | null } | null {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool || tool.level === 3) return null;
   if (!ctx.rights.owner || !ctx.rights.assistant || !tool.allowed(ctx.rights)) return { step: { tool: tool.name, label: tool.label, ok: false }, result: null };
