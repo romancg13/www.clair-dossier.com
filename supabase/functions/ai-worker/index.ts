@@ -558,7 +558,13 @@ async function publish(dossierId: string, userId: string, files: OutFile[], revi
 
 /** E-mail au TITULAIRE uniquement, sans contenu (ni titre du dossier) ; registre durable = jamais deux envois pour une révision. */
 async function notifyClient(userId: string, dossierId: string, _title: string, revision: number, complete: boolean): Promise<void> {
-  const claim = await db.from('ai_notifications').insert({ dossier_id: dossierId, user_id: userId, kind: 'client_livrables_disponibles', revision, status: RESEND_API_KEY ? 'pending' : 'not_configured' }).select('id').maybeSingle();
+  // Notification dans l'espace, sans contenu ; la notification poussée part par le même chemin (déclencheur de
+  // 20261201130000). Une seule par révision (dedupe_key). Migration absente : l'insertion est refusée, sans effet.
+  await db.from('client_notifications').upsert(
+    { user_id: userId, kind: 'documents', title: 'Vos documents sont prêts', body: "De nouveaux documents sont disponibles pour l'un de vos dossiers.", link: `/compte/dossier/${dossierId}`, dedupe_key: `docs:${dossierId}:${revision}` },
+    { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true },
+  );
+  const claim =await db.from('ai_notifications').insert({ dossier_id: dossierId, user_id: userId, kind: 'client_livrables_disponibles', revision, status: RESEND_API_KEY ? 'pending' : 'not_configured' }).select('id').maybeSingle();
   if (claim.error || !claim.data || !RESEND_API_KEY) return; // déjà traité (unicité) ou envoi non configuré
   const { data } = await db.auth.admin.getUserById(userId);
   const to = data?.user?.email;
