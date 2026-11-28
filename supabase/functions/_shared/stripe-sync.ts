@@ -83,25 +83,6 @@ export function subscriptionRow(userId: string, sub: StripeLikeSubscription, kno
   };
 }
 
-/** Champs du reflet comparés lors du rapprochement périodique avec Stripe. */
-export interface MirrorState {
-  status: string | null;
-  plan_id: string | null;
-  current_period_end: string | null;
-  cancel_at_period_end: boolean | null;
-}
-
-/** Vrai si le reflet en base diffère de l'état relu chez Stripe (statut, offre, échéance, résiliation programmée). */
-export function mirrorDiffers(db: MirrorState, fresh: MirrorState): boolean {
-  const time = (v: string | null) => (v ? Date.parse(v) : null);
-  return (
-    db.status !== fresh.status ||
-    (db.plan_id ?? null) !== (fresh.plan_id ?? null) ||
-    time(db.current_period_end) !== time(fresh.current_period_end) ||
-    Boolean(db.cancel_at_period_end) !== Boolean(fresh.cancel_at_period_end)
-  );
-}
-
 /**
  * Conditions tarifaires de l'abonnement (migration 20261012120000), pour le
  * tableau de bord revenus. Montants en centimes, tels que facturés par Stripe.
