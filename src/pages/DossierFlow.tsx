@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { expandArchives } from "../lib/archives";
+import { fileSignatureError, runQueue } from "../lib/depot";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Seo, breadcrumbSchema } from "../lib/seo";
@@ -150,22 +151,18 @@ export function DossierFlow() {
 
   async function uploadFiles(dossierId: string): Promise<number> {
     if (!user) return 0;
-    let failures = 0;
-    for (const file of files) {
-      const path = `${user.id}/${dossierId}/${Date.now()}-${sanitizeFileName(file.name)}`;
-      // Dépôt vérifié : la ligne n'existe que si le fichier est réellement stocké.
-      try {
-        await uploadVerified(path, file, {
-          dossier_id: dossierId,
-          user_id: user.id,
-          file_name: file.name,
-          size_bytes: file.size,
-        });
-      } catch {
-        failures++;
-      }
-    }
-    return failures;
+    const base = Date.now();
+    // 3 dépôts en parallèle au plus, un nouvel essai après une coupure réseau ; chemin unique
+    // par fichier et par tentative. Dépôt vérifié : la ligne n'existe que si le fichier est stocké.
+    const { failed } = await runQueue(files, (file, attempt, i) =>
+      uploadVerified(`${user.id}/${dossierId}/${base + attempt * files.length + i}-${sanitizeFileName(file.name)}`, file, {
+        dossier_id: dossierId,
+        user_id: user.id,
+        file_name: file.name,
+        size_bytes: file.size,
+      }),
+    );
+    return failed.length;
   }
 
   // Étape 5 : validation DIRECTE dans ClairDossier. Aucun envoi e-mail/WhatsApp.
@@ -357,10 +354,12 @@ export function DossierFlow() {
                     files={files}
                     onAdd={(added) => {
                       // Archive ZIP (même renommée) : ouverte ici, ses fichiers sont ajoutés un par un.
-                      void expandArchives(added).then(({ files: fl, skipped }) => {
-                        const rejected = fl.map(validateUpload).find(Boolean);
-                        setUploadError(rejected ?? (skipped.length ? `Ignorés (format non accepté) : ${skipped.slice(0, 5).join(", ")}.` : null));
-                        const ok = fl.filter((f) => !validateUpload(f));
+                      void expandArchives(added).then(async ({ files: fl, skipped }) => {
+                        // Extension, taille, puis format réel (signature) : un fichier renommé est refusé.
+                        const errs = await Promise.all(fl.map(async (f) => validateUpload(f) ?? (await fileSignatureError(f))));
+                        const rejected = errs.find(Boolean);
+                        setUploadError(rejected ?? (skipped.length ? `Ignorés (format non accepté, sauf mention) : ${skipped.slice(0, 5).join(", ")}.` : null));
+                        const ok = fl.filter((_, i) => !errs[i]);
                         if (ok.length) setFiles((cur) => [...cur, ...ok]);
                       });
                     }}
