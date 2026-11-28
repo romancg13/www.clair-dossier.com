@@ -37,6 +37,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { uploadVerified } from "../lib/document-links";
+import { pendantDepot } from "../lib/pwa";
 
 type DraftAnswers = Record<string, string>;
 
@@ -229,7 +230,7 @@ export function DossierFlow() {
         return;
       }
 
-      const failures = alreadySaved ? 0 : await uploadFiles(dossierId);
+      const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId));
       removeDraft(draft.id);
       setSaved({
         dossierId,

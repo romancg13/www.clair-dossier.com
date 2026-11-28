@@ -235,7 +235,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
               Envoyer
             </button>
           </div>
-          <p className="mt-1.5 text-[0.68rem] leading-relaxed text-slate-500">Je prépare, vous décidez : aucun envoi, paiement ni suppression sans vous. Réponses à vérifier ; pas un conseil juridique.</p>
+          <p className="mt-1.5 text-[0.68rem] leading-relaxed text-slate-500">Je prépare, vous décidez : aucun envoi, paiement ni suppression sans vous. Réponses générées par intelligence artificielle, à vérifier ; pas un conseil juridique.</p>
         </form>
       </div>
     </div>

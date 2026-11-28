@@ -22,6 +22,7 @@ Nous collectons les catégories de données suivantes :
 - Données de compte : nom, prénom, adresse électronique, numéro de téléphone (facultatif), type d'activité, structure professionnelle éventuelle, mot de passe (conservé sous forme hachée par le prestataire d'authentification, jamais en clair).
 - Données de dossier : informations renseignées par vous dans le cadre de la constitution d'un dossier juridique (typologie, contexte, dates, pièces jointes) et, si vous avez accepté l'analyse automatique, les documents de travail produits à partir de vos pièces (résumé, chronologie, dates, échéances, projets de relances).
 - Données de paiement : traitées par notre prestataire Stripe (les coordonnées bancaires ne transitent jamais par nos serveurs).
+- Échanges avec l'assistant et préférences de travail que vous lui indiquez ; rappels, bilans et alertes que vous programmez, et les notifications qui en résultent. Ils sont conservés avec le dossier ou le compte et supprimés avec lui.
 - Données techniques : adresse IP, type de navigateur, journaux de connexion, conservés à des fins de sécurité.
 - Mesure d'audience sans cookie (Plausible Analytics) : pages publiques consultées, provenance (site référent, paramètres de campagne UTM), type d'appareil, navigateur et pays, sous forme de statistiques agrégées et anonymes ; ni cookie, ni identifiant persistant, ni adresse IP conservée. Les espaces privés (compte, dossiers, administration) sont exclus de la mesure. Le lien court de campagne clair-dossier.com/v alimente en outre un compteur de clics journalier agrégé, sans aucune donnée personnelle en base.
 
@@ -32,6 +33,7 @@ Nous collectons les catégories de données suivantes :
 - Mettre vos pièces à votre disposition (consultation, téléchargement), afin que vous puissiez transmettre vous-même votre dossier au destinataire de votre choix.
 - Informer l'équipe ClairDossier d'une nouvelle inscription ou d'un nouveau dossier, par une notification interne qui ne contient ni pièce ni contenu de dossier.
 - Si vous l'avez acceptée : lire et analyser automatiquement les pièces déposées pour produire vos documents de travail, et répondre à vos questions sur vos dossiers (assistant). Sans acceptation, aucune pièce n'est lue ; vous pouvez désactiver l'analyse à tout moment dans « Mon compte ».
+- Exécuter les rappels, bilans et alertes d'échéance que vous avez programmés : ils sont établis par nos serveurs à partir des échéances de vos dossiers et peuvent être suspendus à tout moment.
 - Répondre aux demandes de contact et d'assistance.
 - Garantir la sécurité du service et prévenir les fraudes.
 
@@ -45,7 +47,7 @@ Vos données sont accessibles aux équipes ClairDossier strictement habilitées 
 
 - Supabase, sous-traitant technique : base de données, authentification, stockage des pièces et fonctions serveur (hébergement dans l'Union européenne, à Francfort).
 - Stripe Payments Europe Ltd. (gestion des paiements) — Irlande.
-- Resend, pour l'envoi des e-mails (confirmation de compte, notifications internes à l'équipe).
+- Resend, pour l'envoi des e-mails : confirmation de compte, avis qu'un document de travail est disponible (sans contenu de dossier), notifications internes à l'équipe.
 - Anthropic, sous-traitant d'intelligence artificielle, uniquement si vous avez accepté l'analyse automatique : contenu des pièces analysées et extraits utiles à vos questions. Traitement aux États-Unis.
 - GitHub (GitHub Pages), pour la diffusion du site public : journaux techniques de connexion, dont l'adresse IP.
 - Plausible Insights OÜ (Estonie, Union européenne), pour la mesure d'audience sans cookie du site public.

@@ -55,7 +55,7 @@ export async function expandArchives(input: File[], maxTotalBytes = MAX_TOTAL_BY
       // pour appliquer toutes les limites AVANT d'allouer la moindre mémoire.
       unzipSync(data, {
         filter: (f) => {
-          const name = f.name.split('/').pop()!;
+          const name = f.name.split(/[\\/]/).pop()!; // archives créées sous Windows : barre oblique inverse
           if (f.name.endsWith('/') || f.name.startsWith('__MACOSX/') || name.startsWith('.')) return false;
           const e = ext(name);
           if (NESTED.has(e)) refused.push(`${name} (${NESTED_REASON})`);
@@ -81,7 +81,7 @@ export async function expandArchives(input: File[], maxTotalBytes = MAX_TOTAL_BY
     skipped.push(...refused);
     if (beyond) skipped.push(`${beyond} fichier${beyond > 1 ? 's' : ''} de ${file.name} (au-delà de ${MAX_ENTRIES} fichiers par archive)`);
     for (const [path, bytes] of Object.entries(entries)) {
-      const name = path.split('/').pop()!;
+      const name = path.split(/[\\/]/).pop()!;
       const e = ext(name);
       if (bytes.length === 0) {
         skipped.push(name);

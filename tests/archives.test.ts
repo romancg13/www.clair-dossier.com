@@ -39,3 +39,9 @@ test('archive corrompue : signalée, rien n’est déposé', async () => {
   assert.equal(r.files.length, 0);
   assert.match(r.skipped[0], /archive illisible/);
 });
+
+test('archive créée sous Windows (barres obliques inverses) : nom de fichier sans chemin, fichiers système écartés', async () => {
+  const z = zipSync({ 'dossier\\sous\\contrat.pdf': strToU8('%PDF-1.4 contrat'), 'dossier\\.cache.pdf': strToU8('%PDF-1.4 x') });
+  const r = await expandArchives([new File([z as BlobPart], 'pieces.zip')]);
+  assert.deepEqual(r.files.map((f) => f.name), ['contrat.pdf']);
+});
