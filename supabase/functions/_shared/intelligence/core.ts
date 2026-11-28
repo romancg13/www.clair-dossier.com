@@ -295,7 +295,7 @@ export const TOOLS: Tool[] = [
       const when = parseDate(arg, ctx.today);
       if (!when && !next) return { text: '', ask: 'Pour quelle date voulez-vous ce rappel ?' };
       const date = when ?? next!.date!;
-      const title = when ? arg.trim().replace(/^.*?rappel\w*\s*(-moi)?\s*(de|d')?\s*/i, '').slice(0, 120) || 'Rappel' : next!.title;
+      const title = when ? rappelTitle(arg) : next!.title;
       return { text: `J’ai préparé un rappel pour le ${frDate(date)}. Confirmez pour l’enregistrer.`, confirm: [{ id: `rappel:${date}`, kind: 'rappel', title: `Rappel du ${frDate(date)}`, detail: title }] };
     },
   },
@@ -349,12 +349,38 @@ function forbidden(t: string): boolean {
   });
 }
 
-function parseDate(text: string, today: string): string | null {
-  const m = norm(text).match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
-  if (!m) return null;
-  const y = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : today.slice(0, 4);
-  const iso = `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  return Number.isNaN(Date.parse(iso)) ? null : iso;
+/** Objet d'un rappel : la demande sans la formule d'appel ni la date (« le 15/12/2026 de vérifier X » → « Vérifier X »). */
+export function rappelTitle(arg: string): string {
+  const t = arg
+    .trim()
+    .replace(/^.*?rappel\w*\s*(-moi)?\s*/i, '')
+    .replace(/\b(le |au |pour le )?(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?|\d{1,2}(?:er)? [a-zéû]+(?: \d{4})?)\b/i, '')
+    .replace(/^[\s:,—-]*(de |d['’])?/i, '')
+    .trim()
+    .slice(0, 120);
+  return t ? t[0].toUpperCase() + t.slice(1) : 'Rappel';
+}
+
+const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+
+/** Date d'une demande : « 15/12/2026 », « 15/12 », « 2026-12-15 » ou « 15 décembre [2026] ». Null si absente ou impossible. */
+export function parseDate(text: string, today: string): string | null {
+  const t = norm(text);
+  const iso = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  const num = t.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
+  const mot = t.match(new RegExp(`\\b(\\d{1,2})(?:er)? (${MOIS.join('|')})(?: (\\d{4}))?\\b`));
+  const [y, m, d] = iso
+    ? [iso[1], iso[2], iso[3]]
+    : mot
+      ? [mot[3] ?? today.slice(0, 4), String(MOIS.indexOf(mot[2]) + 1), mot[1]]
+      : num
+        ? [num[3] ? (num[3].length === 2 ? `20${num[3]}` : num[3]) : today.slice(0, 4), num[2], num[1]]
+        : [null, null, null];
+  if (!y || !m || !d) return null;
+  const out = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const date = new Date(`${out}T00:00:00Z`);
+  // Date réelle uniquement : « 31/02 » est refusé au lieu de glisser au mois suivant.
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === out ? out : null;
 }
 
 /** Langage naturel → workflow structuré (déclencheur, conditions, actions, limites). Null si incompréhensible. */
