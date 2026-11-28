@@ -1320,10 +1320,14 @@ await test('IA : dossier de 190 pièces → 190 extractions + 1 consolidation, r
   assert.equal(await openJobs(D, 'extract'), 190, 'réactivation : aucun doublon');
   await asService();
   const seen = new Set();
-  for (let i = 0; i < 12; i++) {
-    for (const r of await q(`select id from public.ai_claim_jobs('lot', 20)`)) {
+  // 20261130130000 : les lots sont bornés par compte — chaque travail est terminé avant la réclamation suivante.
+  for (let i = 0; i < 200; i++) {
+    const lot = await q(`select id from public.ai_claim_jobs('lot', 20)`);
+    if (!lot.length) break;
+    for (const r of lot) {
       assert.ok(!seen.has(r.id), 'jamais réclamé deux fois');
       seen.add(r.id);
+      await q('select public.ai_finish_job($1, true)', [r.id]);
     }
   }
   assert.ok(seen.size >= 190, `${seen.size} travaux réclamés`);
@@ -3116,6 +3120,188 @@ console.log('\nAutopilote : réveil immédiat, synthèse sans attente, publicati
     assert.ok(await job(d, 'extract'), 'la file et pg_cron suffisent');
     await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261129120000_autopilot.sql'), 'utf8'));
     assert.equal((await q(`select to_regprocedure('public.ai_worker_kick()')::text as f`))[0].f, 'ai_worker_kick()');
+  });
+}
+
+console.log('\nConcurrence et équité : bornes globale et par compte, réclamation équitable (20261130130000)');
+{
+  const MIGRATION = readFileSync(join(root, 'supabase', 'migrations', '20261130130000_ia_concurrence.sql'), 'utf8');
+  const ROLLBACK = readFileSync(join(root, 'supabase', 'rollback', '20261130130000_ia_concurrence.down.sql'), 'utf8');
+  await asSuperuser();
+  // Les blocs précédents ont réinstallé d'anciennes versions de la file : état de production = cette migration en dernier.
+  await db.exec(MIGRATION);
+  await q(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  const vider = async () => { await asSuperuser(); await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`); };
+  const kicks = async () => { await asSuperuser(); return (await q(`select count(*)::int as n from net.calls where body->>'source' = 'depot'`))[0].n; };
+  const claim = async (n = 1) => { await asService(); return q(`select id, user_id, attempts, locked_by from public.ai_claim_jobs('equite', $1)`, [n]); };
+  const finish = async (id) => { await asService(); await q('select public.ai_finish_job($1, true)', [id]); };
+  const running = async (u = null) => { await asSuperuser(); return (await q(`select count(*)::int as n from public.ai_jobs where status = 'running' and ($1::uuid is null or user_id = $1)`, [u]))[0].n; };
+  const compte = async (email) => {
+    const u = await newUser(email);
+    await subscribe(u, 'essentiel', { status: 'active' });
+    await asSuperuser();
+    await q(`insert into public.entitlement_overrides (user_id, mode, reason, active) values ($1, 'unlimited', 'tests concurrence', true)`, [u]);
+    await asUser(u);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    return u;
+  };
+  /** Dossier de `n` pièces : `n` lectures dues (la synthèse, différée, n'est pas réclamable). */
+  const depot = async (u, n, title) => {
+    const d = await insertDossier(u, { title });
+    for (let i = 0; i < n; i++) await addPiece(u, d, `piece-${i}.pdf`);
+    return d;
+  };
+  const X = await compte('concurrence-x@test.fr');
+  const Y = await compte('concurrence-y@test.fr');
+  const Z = await compte('concurrence-z@test.fr');
+
+  await test('concurrence : bornes par défaut (6 au total, 4 par compte), illisibles et non modifiables par un client', async () => {
+    await asSuperuser();
+    assert.deepEqual(await q(`select max_running, max_running_per_user from public.ai_worker_limits`), [{ max_running: 6, max_running_per_user: 4 }]);
+    await rejects(q(`update public.ai_worker_limits set max_running = 0`), /check constraint/);
+    await asUser(X);
+    await rejects(q(`select * from public.ai_worker_limits`), /permission denied/);
+    await rejects(q(`update public.ai_worker_limits set max_running = 20`), /permission denied/);
+  });
+
+  await test('concurrence : borne par compte — un gros dossier ne dépasse jamais 4 travaux en cours', async () => {
+    await vider();
+    await depot(X, 10, 'Gros dossier');
+    for (let i = 0; i < 10; i++) await claim(1);
+    assert.equal(await running(X), 4);
+    assert.equal((await claim(20)).length, 0, 'par lot non plus');
+  });
+
+  await test('concurrence : borne globale — 6 travaux en cours au plus, les autres comptes gardent leurs places', async () => {
+    await depot(Y, 10, 'Compte Y');
+    await depot(Z, 10, 'Compte Z');
+    const lot = await claim(20);
+    assert.deepEqual(lot.map((j) => j.user_id).sort(), [Y, Z].sort(), 'les 2 places restantes vont aux comptes sans travail en cours');
+    assert.equal(await running(), 6);
+    assert.equal((await claim(20)).length, 0, 'borne globale atteinte');
+    await finish(lot[0].id);
+    assert.equal((await claim(20)).length, 1, 'une place libérée = un travail repris');
+    assert.equal(await running(), 6);
+  });
+
+  await test('concurrence : équité — le compte le moins chargé est servi d’abord ; à charge égale, le plus ancien', async () => {
+    await vider();
+    await depot(X, 10, 'Ancien et volumineux');
+    await depot(Y, 3, 'Récent et petit');
+    const ordre = [];
+    for (let i = 0; i < 8; i++) ordre.push(...(await claim(1)).map((j) => j.user_id));
+    assert.deepEqual(ordre, [X, Y, X, Y, X, Y], 'alternance, puis borne globale');
+    // Même partage quand un seul worker réclame par lot.
+    await vider();
+    await depot(X, 10, 'Lot X');
+    await depot(Y, 3, 'Lot Y');
+    const lot = await claim(20);
+    assert.equal(lot.filter((j) => j.user_id === X).length, 3);
+    assert.equal(lot.filter((j) => j.user_id === Y).length, 3);
+  });
+
+  await test('concurrence : aucune double réclamation — 30 travaux, chacun pris une seule fois, bornes tenues à chaque lot', async () => {
+    await vider();
+    await depot(X, 10, 'Tout X');
+    await depot(Y, 10, 'Tout Y');
+    await depot(Z, 10, 'Tout Z');
+    const seen = new Set();
+    for (let tour = 0; tour < 40; tour++) {
+      const lot = await claim(20);
+      assert.equal((await claim(20)).length, 0, 'un travail en cours n’est jamais rendu une seconde fois');
+      if (!lot.length) break;
+      assert.ok(lot.length <= 6, 'borne globale');
+      for (const u of [X, Y, Z]) assert.ok(lot.filter((j) => j.user_id === u).length <= 4, 'borne par compte');
+      for (const j of lot) {
+        assert.ok(!seen.has(j.id), 'jamais réclamé deux fois');
+        assert.deepEqual([j.attempts, j.locked_by], [1, 'equite']);
+        seen.add(j.id);
+        await finish(j.id);
+      }
+    }
+    // 30 lectures + les 3 synthèses avancées par l'autopilote à la fin de chaque dossier.
+    assert.equal(seen.size, 33);
+    assert.equal(await running(), 0);
+  });
+
+  await test('concurrence : bornes réglables en base, prises en compte dès la réclamation suivante', async () => {
+    await vider();
+    await q(`update public.ai_worker_limits set max_running = 2, max_running_per_user = 1`);
+    await depot(X, 5, 'Réglage X');
+    await depot(Y, 5, 'Réglage Y');
+    const lot = await claim(20);
+    assert.deepEqual(lot.map((j) => j.user_id).sort(), [X, Y].sort());
+    assert.equal((await claim(20)).length, 0);
+    await asSuperuser();
+    await q(`update public.ai_worker_limits set max_running = 6, max_running_per_user = 4`);
+    assert.equal((await claim(20)).length, 4, 'bornes relevées : 4 places de plus, sans redéploiement');
+  });
+
+  await test('concurrence : réveils alignés sur les bornes — rafale, compte saturé, place libre, relais du worker', async () => {
+    await vider();
+    let avant = await kicks();
+    await depot(X, 10, 'Rafale X');
+    assert.equal((await kicks()) - avant, 4, 'un compte : autant de réveils que sa borne');
+    await depot(Y, 10, 'Rafale Y');
+    assert.equal((await kicks()) - avant, 6, 'deux comptes : la borne globale');
+    const lot = await claim(20);
+    assert.equal(lot.length, 6);
+    avant = await kicks();
+    await finish(lot.find((j) => j.user_id === X).id);
+    assert.equal((await kicks()) - avant, 0, 'une seule place libre : le worker qui vient de finir la reprend lui-même');
+    await finish(lot.find((j) => j.user_id === Y).id);
+    assert.equal((await kicks()) - avant, 1, 'deux places libres : un worker de plus');
+    // Un seul gros dossier, compte à sa borne : aucun réveil superflu à chaque pièce lue.
+    await vider();
+    await depot(X, 10, 'Saturé');
+    const quatre = await claim(20);
+    assert.equal(quatre.length, 4);
+    avant = await kicks();
+    await finish(quatre[0].id);
+    assert.equal((await kicks()) - avant, 0);
+    // Relais à la limite de temps : réservé au worker (service role).
+    await asService();
+    await q(`select public.ai_worker_kick()`);
+    assert.equal((await kicks()) - avant, 1);
+    await asUser(X);
+    await rejects(q(`select public.ai_worker_kick()`), /permission denied/);
+  });
+
+  await test('concurrence : la pause d’administration reste respectée (supervision réinstallée, puis cette migration rejouée)', async () => {
+    await asSuperuser();
+    await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261125140000_supervision_fondateur.sql'), 'utf8'));
+    await db.exec(MIGRATION);
+    await vider();
+    await depot(X, 2, 'Pause');
+    await asSuperuser();
+    await q(`update public.ai_engine_control set paused_at = now()`);
+    assert.equal((await claim(20)).length, 0, 'en pause : rien n’est réclamé');
+    await asSuperuser();
+    await q(`update public.ai_engine_control set paused_at = null, paused_by = null, reason = null`);
+    assert.equal((await claim(20)).length, 2);
+  });
+
+  await test('concurrence : retour arrière propre (file d’origine, 3 réveils) puis réinstallation', async () => {
+    await vider();
+    await asSuperuser();
+    await db.exec(ROLLBACK);
+    assert.equal((await q(`select to_regclass('public.ai_worker_limits') as t`))[0].t, null);
+    const avant = await kicks();
+    await depot(X, 10, 'Sans bornes');
+    assert.equal((await kicks()) - avant, 3, 'réveil de 20261129120000');
+    assert.equal((await claim(20)).length, 10, 'réclamation d’origine : sans borne par compte');
+    assert.equal((await claim(20)).length, 0, 'toujours aucune double réclamation');
+    await asUser(X);
+    await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+    await asSuperuser();
+    await db.exec(MIGRATION);
+    assert.deepEqual(await q(`select max_running, max_running_per_user from public.ai_worker_limits`), [{ max_running: 6, max_running_per_user: 4 }]);
+    await vider();
+    await depot(Y, 10, 'Bornes rétablies');
+    assert.equal((await claim(20)).length, 4);
+    await asUser(Y);
+    await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+    await vider();
   });
 }
 

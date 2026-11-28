@@ -4,6 +4,10 @@
 // de l'invocation le permet (une consolidation termine l'invocation). Invoquée
 // toutes les minutes par pg_cron ; n'accepte AUCUNE entrée utilisateur — le
 // corps de la requête est ignoré, seul l'état en base compte.
+// Plusieurs invocations travaillent en parallèle : le nombre de travaux en cours
+// (au total et par compte) est borné en base par ai_claim_jobs (migration
+// 20261130130000, table ai_worker_limits). Une invocation qui s'arrête alors
+// qu'il peut rester du travail réveille UN successeur (ai_worker_kick).
 //
 //   extract      : une pièce → lecture (PDF/images natifs Claude, DOCX/XLSX/CSV/
 //                  texte convertis sans dépendance) → extraction structurée
@@ -42,7 +46,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, isSimpleRead, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
+import { checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -71,6 +75,10 @@ const SITE = 'https://www.clair-dossier.com';
 const BUCKET = 'documents';
 const MAX_FILE_BYTES = 30 * 1024 * 1024; // limite requête Anthropic : 32 Mo
 const TIME_BUDGET_MS = 90_000; // Edge Function : 150 s (gratuit) / 400 s (payant)
+// Une synthèse (appel le plus long, d'autant plus que le dossier est gros) n'est lancée que par une
+// invocation récente : au-delà, elle est rendue à la file et confiée à un successeur qui dispose de
+// toute sa durée (au moins 120 s au lieu de 60 s avant la coupure de la plateforme).
+const CONSOLIDATE_FRESH_MS = 30_000;
 const SCHEMA_VERSION = '2';
 
 const db = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
@@ -174,13 +182,28 @@ async function finish(job: Job, ok: boolean, error?: string): Promise<void> {
   await db.rpc('ai_finish_job', { p_job: job.id, p_ok: ok, p_error: error ?? null });
 }
 
-/** Rend un travail à la file sans consommer de tentative (extractions encore en cours). */
-async function requeue(job: Job, delayMs: number): Promise<void> {
+/**
+ * Rend un travail à la file. Sans `failure` : aucune tentative consommée (extractions encore en
+ * cours). Avec `failure` (erreur passagère du fournisseur, relais d'une synthèse) : l'essai compte
+ * et le motif est conservé jusqu'à la réussite.
+ */
+async function requeue(job: Job, delayMs: number, failure?: string): Promise<void> {
   await db
     .from('ai_jobs')
-    .update({ status: 'queued', lease_until: null, locked_by: null, attempts: Math.max(0, job.attempts - 1), run_after: new Date(Date.now() + delayMs).toISOString() })
+    .update({
+      status: 'queued', lease_until: null, locked_by: null, updated_at: new Date().toISOString(),
+      attempts: failure ? job.attempts : Math.max(0, job.attempts - 1),
+      ...(failure ? { last_error: failure.slice(0, 2000) } : {}),
+      run_after: new Date(Date.now() + delayMs).toISOString(),
+    })
     .eq('id', job.id)
     .eq('status', 'running');
+}
+
+/** Échec définitif immédiat : requête refusée par le fournisseur (la rejouer ne changerait rien) ou essais épuisés. */
+async function failNow(job: Job, error: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.from('ai_jobs').update({ status: 'failed', finished_at: now, lease_until: null, last_error: error.slice(0, 2000), updated_at: now }).eq('id', job.id).eq('status', 'running');
 }
 
 /** Dossier traitable : existant, non supprimé, IA activée, non clôturé. */
@@ -438,13 +461,23 @@ async function render(dossier: { id: string; user_id: string; title: string | nu
 async function publish(dossierId: string, userId: string, files: OutFile[], revision: number, status: 'approved' | 'pending'): Promise<void> {
   const ids: string[] = [];
   const prefix = status === 'pending' ? REVIEW_PREFIX : '';
-  for (const f of files) {
-    const path = `${prefix}${userId}/${dossierId}/deliverable-${Date.now()}-${safeFileName(f.name)}`;
-    const up = await db.storage.from(BUCKET).upload(path, f.bytes, { contentType: f.mime, upsert: false });
-    if (up.error) throw new Error(`stockage ${f.name} : ${up.error.message}`);
-    const ins = await db.from('dossier_documents').insert({ dossier_id: dossierId, user_id: userId, file_path: path, file_name: f.name, size_bytes: f.bytes.byteLength, kind: 'deliverable', generated_by: 'ai', ai_revision: revision, review_status: status }).select('id').single();
+  const stamp = Date.now();
+  const paths = files.map((f) => `${prefix}${userId}/${dossierId}/deliverable-${stamp}-${safeFileName(f.name)}`);
+  // Les fichiers sont indépendants : envoi au stockage en parallèle. Les lignes sont ensuite
+  // enregistrées une à une, dans l'ordre d'origine (ordre d'affichage et de publication inchangé).
+  const uploads = await Promise.all(files.map((f, i) =>
+    db.storage.from(BUCKET).upload(paths[i], f.bytes, { contentType: f.mime, upsert: false })
+      .then((up) => up.error?.message ?? null, (e) => (e instanceof Error ? e.message : String(e)))));
+  const failed = uploads.findIndex((error) => error !== null);
+  if (failed >= 0) {
+    // Aucun fichier orphelin : ce qui a été envoyé est retiré avant de signaler l'échec (le travail sera repris).
+    await db.storage.from(BUCKET).remove(paths.filter((_, i) => uploads[i] === null));
+    throw new Error(`stockage ${files[failed].name} : ${uploads[failed]}`);
+  }
+  for (const [i, f] of files.entries()) {
+    const ins = await db.from('dossier_documents').insert({ dossier_id: dossierId, user_id: userId, file_path: paths[i], file_name: f.name, size_bytes: f.bytes.byteLength, kind: 'deliverable', generated_by: 'ai', ai_revision: revision, review_status: status }).select('id').single();
     if (ins.error) {
-      await db.storage.from(BUCKET).remove([path]);
+      await db.storage.from(BUCKET).remove(paths.slice(i));
       throw new Error(`enregistrement ${f.name} : ${ins.error.message}`);
     }
     ids.push(ins.data.id as string);
@@ -500,11 +533,24 @@ Deno.serve(async (req) => {
   const results: Record<string, string> = {};
   // Un travail à la fois : rien n'est réclamé sans temps pour le traiter ;
   // une consolidation (appel long) clôt l'invocation.
-  while (Date.now() - started < TIME_BUDGET_MS) {
+  // `relay` : l'invocation s'arrête alors qu'il peut rester du travail (limite de temps, synthèse) —
+  // elle réveille UN successeur en sortant. Un successeur qui ne trouve rien s'arrête sans relais :
+  // la chaîne s'éteint d'elle-même, sans boucle.
+  let relay = false;
+  while (true) {
+    if (Date.now() - started >= TIME_BUDGET_MS) { relay = true; break; }
     const { data, error } = await db.rpc('ai_claim_jobs', { p_worker: worker, p_limit: 1 });
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500 });
     const job = ((data ?? []) as Job[])[0];
     if (!job) break;
+    // Un seul relais par synthèse (premier essai uniquement, essai compté) : au second passage elle est
+    // lancée quoi qu'il arrive — jamais de va-et-vient sans fin entre invocations.
+    if (job.kind === 'consolidate' && job.attempts === 1 && Date.now() - started > CONSOLIDATE_FRESH_MS) {
+      await requeue(job, 0, 'relais : synthèse confiée à une invocation récente');
+      results[job.id] = 'consolidate: relais';
+      relay = true;
+      break;
+    }
     try {
       if (job.kind === 'extract') await runExtract(job);
       else if (job.kind === 'render') await runRender(job);
@@ -513,11 +559,20 @@ Deno.serve(async (req) => {
       results[job.id] = `${job.kind}: ok`;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      await finish(job, false, msg);
+      const api = e instanceof Anthropic.APIError ? e : null;
+      const plan = failurePlan(api?.status, job.attempts, parseRetryAfterMs(api?.headers?.get('retry-after')));
+      if (plan.action === 'retry') await requeue(job, plan.delayMs, msg);
+      else if (plan.action === 'fail') await failNow(job, msg);
+      else await finish(job, false, msg);
       results[job.id] = `${job.kind}: échec`; // détail en base (last_error), jamais dans les journaux
+      // Fournisseur saturé ou indisponible (429, 5xx) : cette invocation s'arrête sans relais — moins de
+      // pression tant que la saturation dure ; les travaux qui aboutissent ailleurs rouvrent des places.
+      if (plan.action === 'retry') break;
     }
-    if (job.kind === 'consolidate') break;
+    if (job.kind === 'consolidate') { relay = true; break; }
   }
+  // Réveil unique du successeur (pg_net, non bloquant) ; fonction absente ou erreur : pg_cron reprend dans la minute.
+  if (relay) await db.rpc('ai_worker_kick');
   // Détail des travaux dans les journaux de la fonction seulement ; corps minimal pour l'appelant.
   if (Object.keys(results).length) console.info('ai-worker', worker, JSON.stringify(results));
   return new Response(JSON.stringify({ processed: Object.keys(results).length }), { headers: { 'Content-Type': 'application/json' } });

@@ -100,6 +100,40 @@ export function estimateCostCents(model: string, inputTokens: number, outputToke
   return Math.round(usd * usdToEur * 100 * 100) / 100;
 }
 
+/* ── Reprise après une erreur du fournisseur ────────────────────────────── */
+
+/** Essais au plus d'un travail dont l'échec est passager chez le fournisseur (429, 5xx), puis échec définitif. */
+export const PROVIDER_MAX_ATTEMPTS = 6;
+const PROVIDER_RETRY_BASE_MS = 15_000;
+const PROVIDER_RETRY_MAX_MS = 10 * 60_000;
+
+export type FailurePlan = { action: 'retry'; delayMs: number } | { action: 'fail' } | { action: 'default' };
+
+/**
+ * Suite à donner à un travail en échec, selon le code HTTP du fournisseur (absent : erreur hors fournisseur)
+ * et le nombre d'essais déjà faits (celui-ci compris) :
+ *  - 400, 413, 422 : la même requête échouerait à l'identique → échec définitif, aucune nouvelle tentative ;
+ *  - 408, 409, 429, 5xx : passager → nouvelle tentative différée, attente doublée à chaque essai (15 s, 30 s,
+ *    1 min…), jamais plus courte que le délai demandé par le fournisseur, plafonnée à 10 min ; essais bornés ;
+ *  - tout le reste (réseau, stockage, base, clé ou modèle mal configurés) : règle générale de la file
+ *    (ai_finish_job : 3 essais, attente de 2 puis 4 minutes).
+ */
+export function failurePlan(status: number | undefined, attempts: number, retryAfterMs: number | null = null): FailurePlan {
+  if (status === 400 || status === 413 || status === 422) return { action: 'fail' };
+  if (status === 408 || status === 409 || status === 429 || (status !== undefined && status >= 500)) {
+    if (attempts >= PROVIDER_MAX_ATTEMPTS) return { action: 'fail' };
+    const progressive = PROVIDER_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1);
+    return { action: 'retry', delayMs: Math.min(PROVIDER_RETRY_MAX_MS, Math.max(progressive, retryAfterMs ?? 0)) };
+  }
+  return { action: 'default' };
+}
+
+/** En-tête `retry-after` exprimé en secondes → millisecondes ; null s'il est absent ou illisible. */
+export function parseRetryAfterMs(value: string | null | undefined): number | null {
+  const seconds = Number(value);
+  return value && Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
+}
+
 /* ── Exports texte ──────────────────────────────────────────────────────── */
 
 /**
