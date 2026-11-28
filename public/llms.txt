@@ -54,11 +54,11 @@ ClairDossier ne se présente ni comme un cabinet d'avocats, ni comme un conseil 
 La création de compte est gratuite. Abonnement sans engagement, résiliation à tout moment, remboursement au prorata. Facturation annuelle disponible avec 10 % de réduction.
 
 - Essentiel : 19 €/mois (5 dossiers, 1 utilisateur) — indépendants et entrepreneurs individuels
-- Entrepreneur : 39 €/mois (10 dossiers, 2 utilisateurs) — entrepreneurs et professions libérales
-- Business PME 20 : 49 €/mois (20 dossiers, 5 utilisateurs) — TPE/PME
-- Business PME 50 : 89 €/mois (50 dossiers, 5 utilisateurs) — PME
-- Business / PME Pro : 169 €/mois (dossiers illimités, 15 utilisateurs) — PME et structures multi-collaborateurs
-- Business / PME Premium : 299 €/mois (dossiers illimités, utilisateurs illimités ; marque blanche, API, SSO, audit avancé) — entreprise
+- Entrepreneur : 39 €/mois (10 dossiers) — entrepreneurs et professions libérales
+- Business PME 20 : 49 €/mois (20 dossiers) — TPE/PME
+- Business PME 50 : 89 €/mois (50 dossiers) — PME
+- Business / PME Pro : 169 €/mois (dossiers illimités) — PME et structures à fort volume de dossiers
+- Business / PME Premium : 299 €/mois (dossiers illimités, support entreprise) — entreprise
 - Business / PME personnalisée : sur devis (volumétrie, intégrations ou conformité spécifiques)
 
 ## Sécurité et conformité

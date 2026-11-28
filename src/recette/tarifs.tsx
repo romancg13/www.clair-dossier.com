@@ -17,7 +17,7 @@ export function TarifsLisibles() {
   const cta = (id: string) => (moi?.user ? `/abonnement?formule=${id}` : `/inscription?next=${encodeURIComponent(`/abonnement?formule=${id}`)}`);
   return (
     <Page>
-      <Seo title="Tarifs — comparer les formules" description="Sept formules ClairDossier comparées : nombre de dossiers, utilisateurs et niveau de service." path="/tarifs" noindex />
+      <Seo title="Tarifs — comparer les formules" description="Sept formules ClairDossier comparées : nombre de dossiers et niveau de service." path="/tarifs" noindex />
       <Kicker>Tarifs</Kicker>
       <h1 className="mt-2 font-display text-[38px] leading-tight text-navy-900 sm:text-[46px]">Une formule par volume de dossiers.</h1>
       <p className="mt-3 max-w-2xl text-[16px] text-slate-500">Toutes les formules donnent le même résultat pour chaque dossier : situation, dates, prochaine action. Elles diffèrent par le nombre de dossiers, d’utilisateurs et le niveau d’accompagnement.</p>
