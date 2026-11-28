@@ -3,7 +3,8 @@
 import type { Reply } from "../../supabase/functions/_shared/intelligence/core.ts";
 import { createSseParser } from "../../supabase/functions/_shared/intelligence/sse.ts";
 
-export type AssistantProgress = { type: "step"; label: string } | { type: "delta"; text: string };
+/** « reset » : le texte déjà reçu n'était pas la réponse finale (appel d'outil, refus, flux du modèle rompu). */
+export type AssistantProgress = { type: "step"; label: string } | { type: "delta"; text: string } | { type: "reset" };
 type FullReply = Reply & { notice?: string };
 
 export type StreamOutcome =
@@ -50,6 +51,9 @@ export async function streamAssistant(o: {
         // Un outil vient de répondre : tout texte reçu avant n'était pas la réponse finale.
         partial = "";
         o.onProgress?.({ type: "step", label: d.label });
+      } else if (event === "reset") {
+        partial = "";
+        o.onProgress?.({ type: "reset" });
       } else if (event === "delta" && typeof d.text === "string") {
         partial += d.text;
         o.onProgress?.({ type: "delta", text: d.text });

@@ -257,6 +257,12 @@ async function processable(dossierId: string): Promise<{ id: string; user_id: st
 
 /* ── Lecture d'une pièce ────────────────────────────────────────────────── */
 
+/** Empreinte SHA-256 (hexadécimale) du contenu d'une pièce. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 type Content = Anthropic.MessageParam['content'];
 
 async function documentContent(bytes: Uint8Array, fileName: string, mime: string | null): Promise<{ content: Content; pages: number | null } | { unsupported: string }> {
@@ -297,6 +303,23 @@ async function runExtract(job: Job): Promise<void> {
   // stocké, avant toute lecture en mémoire, conversion ou envoi au modèle.
   if (dl.data.size > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
   const bytes = new Uint8Array(await dl.data.arrayBuffer());
+  // Pièce identique déjà lue dans CE compte (même contenu, octet pour octet) : sa lecture est reprise
+  // telle quelle — aucun appel au modèle, aucune page décomptée. Jamais de rapprochement entre comptes.
+  // Colonne absente (migration 20261130170000 non installée) : lecture normale, sans empreinte.
+  const sha = await sha256Hex(bytes);
+  const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
+    .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
+    .neq('document_id', doc.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const fingerprint = twin.error ? {} : { content_sha256: sha };
+  if (twin.data) {
+    const source = twin.data as { document_id: string; data: unknown; pages: number | null; model: string | null };
+    const reuse = await db.from('ai_extractions').upsert({
+      dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: source.model,
+      schema_version: SCHEMA_VERSION, pages: source.pages, data: source.data, input_tokens: 0, output_tokens: 0, cost_cents: 0,
+      error: null, created_at: new Date().toISOString(), content_sha256: sha, reused_from: source.document_id,
+    }, { onConflict: 'document_id' });
+    if (!reuse.error) return finish(job, true);
+  }
   const prepared = await documentContent(bytes, doc.file_name, dl.data.type || null);
   if ('unsupported' in prepared) return unsupported(prepared.unsupported);
   // Quota de l'offre (pages IA du mois — migration 20261118, configuration
@@ -324,6 +347,7 @@ async function runExtract(job: Job): Promise<void> {
     schema_version: SCHEMA_VERSION, pages: prepared.pages, data: { ...out, verification: { evidence_problems: check.problems } },
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens,
     cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens), error: null, created_at: new Date().toISOString(),
+    ...fingerprint,
   }, { onConflict: 'document_id' });
   await finish(job, true);
 }

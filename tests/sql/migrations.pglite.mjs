@@ -3616,5 +3616,47 @@ console.log('\nSécurité V20 : registre de consommation, coupe-circuit élargi,
   });
 }
 
+console.log('\nPièces identiques : lecture reprise sans appel payé (20261130170000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261130170000_ia_pieces_identiques.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261130170000_ia_pieces_identiques.down.sql'), 'utf8');
+  await asSuperuser();
+  // Le bloc précédent a réinstallé 20261130160000 (ancienne définition du registre) : on rejoue celle-ci.
+  await db.exec(MIG);
+  const J = await newUser('jumelles@test.fr');
+  const dj = await insertDossier(J, { title: 'Pièces identiques' });
+  const p1 = await addPiece(J, dj, 'facture.pdf');
+  const p2 = await addPiece(J, dj, 'facture-copie.pdf');
+  const p3 = await addPiece(J, dj, 'facture-ter.pdf');
+  const registre = async () => {
+    await asSuperuser();
+    const [r] = await q(`select coalesce(sum(pages), 0)::int as pages, coalesce(sum(cost_cents), 0)::float as cout from public.ai_usage_ledger where user_id = $1`, [J]);
+    return [r.pages, r.cout];
+  };
+  const colonnes = async () => {
+    await asSuperuser();
+    return (await q(`select count(*)::int as n from information_schema.columns where table_schema = 'public' and table_name = 'ai_extractions' and column_name in ('content_sha256', 'reused_from')`))[0].n;
+  };
+
+  await test('pièces identiques : la lecture d’origine compte une fois, la lecture reprise ne décompte ni page ni coût', async () => {
+    await asSuperuser();
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents, content_sha256) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 2, '{"summary":"x"}', 1.6, 'empreinte-a')`, [dj, J, p1]);
+    assert.deepEqual(await registre(), [2, 1.6]);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents, content_sha256, reused_from) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 2, '{"summary":"x"}', 0, 'empreinte-a', $4)`, [dj, J, p2, p1]);
+    assert.deepEqual(await registre(), [2, 1.6], 'reprise : registre inchangé');
+    assert.equal((await q(`select count(*)::int as n from public.ai_extractions where dossier_id = $1 and status = 'ok'`, [dj]))[0].n, 2, 'les deux pièces sont lues');
+  });
+
+  await test('pièces identiques : retour arrière propre (lecture normale de nouveau comptée), puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(RETOUR);
+    assert.equal(await colonnes(), 0);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 1, '{"summary":"x"}', 1.2)`, [dj, J, p3]);
+    assert.deepEqual(await registre(), [3, 2.8]);
+    await db.exec(MIG);
+    assert.equal(await colonnes(), 2);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

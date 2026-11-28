@@ -1,6 +1,6 @@
 // Réponse diffusée de la fonction « assistant » (text/event-stream) : écriture d'une trame côté serveur,
 // analyse côté navigateur. Pur et sans dépendance : testé sous Node.
-// Événements : « step » { label }, « delta » { text }, « done » (la réponse complète), « error » { error }.
+// Événements : « step » { label }, « delta » { text }, « reset » {} (efface le texte reçu), « done » (la réponse complète), « error » { error }.
 
 export interface SseEvent {
   event: string;
