@@ -22,6 +22,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { PARTNER_TYPE_LABELS, validateProspect } from './validate.ts';
 import { qualifyProspect, SEUIL_ESCALADE } from './scoring.ts';
+import { escapeHtml } from '../_shared/html.ts';
 
 const SITE = 'https://www.clair-dossier.com';
 // Même destinataire que notify-lead (secret facultatif, repli historique).
@@ -72,14 +73,6 @@ async function sendEmail(to: string, subject: string, html: string): Promise<voi
   if (!res.ok) {
     console.error(`submit-prospect: envoi e-mail ${res.status} — ${await res.text()}`);
   }
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 Deno.serve(async (req) => {

@@ -100,6 +100,56 @@ export function estimateCostCents(model: string, inputTokens: number, outputToke
   return Math.round(usd * usdToEur * 100 * 100) / 100;
 }
 
+/* ── Alerte de budget ───────────────────────────────────────────────────── */
+
+/** Seuils d'alerte, en pourcentage du plafond mensuel. */
+export const BUDGET_ALERT_THRESHOLDS = [70, 90, 100] as const;
+export type BudgetAlertThreshold = (typeof BUDGET_ALERT_THRESHOLDS)[number];
+
+/**
+ * Seuil le plus élevé franchi par la dépense du mois, ou null en dessous de 70 %.
+ * La dépense ne redescend jamais dans le mois : signaler le seul seuil le plus élevé suffit à ne
+ * jamais revenir sur un seuil inférieur. Plafond absent ou valeurs illisibles : aucune alerte.
+ */
+export function budgetAlertThreshold(spentCents: number, budgetCents: number): BudgetAlertThreshold | null {
+  if (!Number.isFinite(spentCents) || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
+  const crossed = BUDGET_ALERT_THRESHOLDS.filter((t) => spentCents * 100 >= budgetCents * t);
+  return crossed.length ? crossed[crossed.length - 1] : null;
+}
+
+export interface BudgetAlert {
+  /** 'global' ou identifiant technique du compte. */
+  scope: string;
+  /** Mois calendaire AAAA-MM. */
+  month: string;
+  threshold: BudgetAlertThreshold;
+  spentCents: number;
+  budgetCents: number;
+}
+
+const euros = (cents: number): string => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+
+/** E-mail d'alerte à l'administrateur : des chiffres seulement, aucune donnée de dossier. */
+export function budgetAlertEmail(a: BudgetAlert): { subject: string; text: string } {
+  const global = a.scope === 'global';
+  return {
+    subject: `ClairDossier — budget d'analyse : ${a.threshold} % du plafond ${global ? 'global' : "d'un compte"} (${a.month})`,
+    text: [
+      `Alerte de budget du moteur d'analyse — seuil de ${a.threshold} % franchi.`,
+      '',
+      `Portée : ${global ? 'plafond global, tous comptes confondus' : `plafond par compte — identifiant technique ${a.scope}`}`,
+      `Mois : ${a.month}`,
+      `Dépense du mois : ${euros(a.spentCents)}`,
+      `Plafond mensuel : ${euros(a.budgetCents)}`,
+      '',
+      'Les nouveaux traitements sont suspendus à l’approche du plafond (réserve de sécurité de 5 %) ; documents et résultats sont conservés.',
+      'Une seule alerte est envoyée par seuil, par portée et par mois.',
+      '',
+      'Notification automatique — ClairDossier. Aucune donnée de dossier dans cet e-mail.',
+    ].join('\n'),
+  };
+}
+
 /* ── Reprise après une erreur du fournisseur ────────────────────────────── */
 
 /** Essais au plus d'un travail dont l'échec est passager chez le fournisseur (429, 5xx), puis échec définitif. */
