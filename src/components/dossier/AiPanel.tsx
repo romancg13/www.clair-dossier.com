@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { applyOverrides, type AnalysisData, type CoverageInfo, type EventOverride } from "../../../supabase/functions/_shared/analysis-model.ts";
 import { AnalysisView } from "./AnalysisView";
 import { ChronologyEditor } from "./ChronologyEditor";
+import { firstResults, unreadPieces, type ExtractionRow } from "../../lib/ai-first-results";
 
 /**
  * Traitement automatique d'un dossier (moteur documentaire IA, migration
@@ -14,7 +15,7 @@ import { ChronologyEditor } from "./ChronologyEditor";
  */
 
 /** Version des conditions acceptées à l'activation (journalisée en base). */
-export const AI_TERMS_VERSION = "ia-2026-10";
+export const AI_TERMS_VERSION = "ia-2026-11";
 
 export type AiProgress = { processing: boolean; detail: string | null; enabled: boolean };
 
@@ -31,15 +32,21 @@ type Props = {
 };
 
 type Settings = { enabled_at: string | null; terms_version: string | null };
+/** Usage du mois et plafonds de l'offre (RPC get_my_ai_quota, migration 20261118) — null si indisponible. */
+type QuotaRow = { pages_limit: number | null; actions_limit: number | null; pages_used: number; actions_used: number };
 type JobRow = { id: string; kind: "extract" | "consolidate" | "render"; status: string; last_error: string | null };
 type AnalysisRow = { revision: number; created_at: string; cost_cents: number | string; coverage: CoverageInfo; data: AnalysisData };
 type OverrideRow = Omit<EventOverride, "author"> & { author_role: "titulaire" | "equipe" };
+
+/** Suivi en direct : assez court pour que la première pièce lue paraisse aussitôt. */
+const POLL_MS = 3_000;
 
 const ERRORS: Record<string, string> = {
   SUBSCRIPTION_REQUIRED: "Un abonnement actif est nécessaire pour activer le traitement automatique.",
   FORBIDDEN: "Seul le titulaire du dossier peut activer ce traitement.",
   DOSSIER_CLOTURE: "Le dossier est clôturé : rouvrez-le pour activer le traitement.",
   AUTH_REQUIRED: "Connectez-vous pour continuer.",
+  ANALYSE_FERMEE: "L'analyse automatique n'est pas encore ouverte pour votre compte.",
 };
 
 export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceCount, documentNames, onProgress, onPublished }: Props) {
@@ -47,12 +54,17 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
   const [settings, setSettings] = useState<Settings | null>(null);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [extracted, setExtracted] = useState(0);
+  // Lectures pièce par pièce (premiers résultats) ; affichées seulement en publication automatique.
+  const [extractions, setExtractions] = useState<ExtractionRow[]>([]);
+  const [autoReview, setAutoReview] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisRow | null>(null);
   const [overrides, setOverrides] = useState<OverrideRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
-  const [seenRevision, setSeenRevision] = useState<number | null>(null);
+  const [quota, setQuota] = useState<QuotaRow | null>(null);
+  // Interrupteur serveur (20261128120000) et acceptation par compte ; null si la migration est absente.
+  const [account, setAccount] = useState<{ gateAllows: boolean; enabled: boolean } | null>(null);
 
   const load = useCallback(async () => {
     const s = await supabase.from("dossier_ai_settings").select("enabled_at,terms_version").eq("dossier_id", dossierId).maybeSingle();
@@ -62,28 +74,43 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
     }
     setAvailable(true);
     setSettings((s.data as Settings | null) ?? { enabled_at: null, terms_version: null });
-    const [j, x, a, o] = await Promise.all([
+    const [j, x, a, o, xr, rm] = await Promise.all([
       supabase.from("ai_jobs").select("id,kind,status,last_error").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(400),
       supabase.from("ai_extractions").select("id", { count: "exact", head: true }).eq("dossier_id", dossierId).in("status", ["ok", "unsupported"]),
       supabase.from("ai_analyses").select("revision,created_at,cost_cents,coverage,data").eq("dossier_id", dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("ai_event_overrides").select("event_key,retained_date,label,hidden,reason,author_role,created_at").eq("dossier_id", dossierId).order("created_at"),
+      supabase.from("ai_extractions").select("document_id,status,error,created_at,doc_type:data->>document_type,summary:data->>summary,dates:data->dates").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(60),
+      supabase.from("dossier_ai_settings").select("review_mode").eq("dossier_id", dossierId).maybeSingle(),
     ]);
+    setExtractions(xr.error ? [] : ((xr.data as unknown as ExtractionRow[] | null) ?? []));
+    setAutoReview(!rm.error && (rm.data as { review_mode?: string } | null)?.review_mode === "auto");
     setJobs((j.data as JobRow[] | null) ?? []);
     setExtracted(x.count ?? 0);
     setAnalysis((a.data as AnalysisRow | null) ?? null);
     setOverrides((o.data as OverrideRow[] | null) ?? []);
-  }, [dossierId]);
+    const acc = await supabase.rpc("my_ai_account");
+    const accRow = Array.isArray(acc.data) ? acc.data[0] : acc.data;
+    setAccount(acc.error || !accRow ? null : { gateAllows: accRow.gate_allows === true, enabled: accRow.enabled === true });
+    // Usage restant de l'offre : lecture du TITULAIRE uniquement (la RPC renvoie
+    // le quota du compte connecté). Migration 20261118 absente → rien d'affiché.
+    if (!isAdmin) {
+      const qr = await supabase.rpc("get_my_ai_quota");
+      const row = Array.isArray(qr.data) ? (qr.data[0] as QuotaRow | undefined) : (qr.data as QuotaRow | null);
+      setQuota(qr.error ? null : row ?? null);
+    }
+  }, [dossierId, isAdmin]);
 
+  // Rechargé à chaque nouvelle pièce : le traitement démarre côté serveur dès le dépôt.
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, pieceCount]);
 
   const open = jobs.filter((j) => j.status === "queued" || j.status === "running");
   const hasOpen = open.length > 0;
   // Suivi en direct tant que des travaux sont ouverts ; l'état vit en base (reprise après fermeture du navigateur).
   useEffect(() => {
     if (!hasOpen) return;
-    const id = setInterval(() => void load(), 15_000);
+    const id = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(id);
   }, [hasOpen, load]);
 
@@ -104,17 +131,29 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
     onProgress?.({ processing: Boolean(settings?.enabled_at) && hasOpen, detail, enabled: Boolean(settings?.enabled_at) });
   }, [settings, hasOpen, detail, onProgress]);
 
+  // Rafraîchit documents et échéances de la page dès qu'une révision paraît (la PREMIÈRE comprise)
+  // et à la fin des travaux (les documents sont publiés juste après l'analyse).
+  const seen = useRef<{ revision: number | null; open: boolean } | null>(null);
   useEffect(() => {
-    if (!analysis) return;
-    if (seenRevision !== null && analysis.revision !== seenRevision) onPublished?.();
-    setSeenRevision(analysis.revision);
-  }, [analysis, seenRevision, onPublished]);
+    if (available !== true) return;
+    const now = { revision: analysis?.revision ?? null, open: hasOpen };
+    const before = seen.current;
+    seen.current = now;
+    if (before && (before.revision !== now.revision || (before.open && !now.open))) onPublished?.();
+  }, [available, analysis, hasOpen, onPublished]);
 
   const history: EventOverride[] = useMemo(
     () => overrides.map((o) => ({ ...o, author: o.author_role === "equipe" ? "Équipe ClairDossier" : "Titulaire du dossier" })),
     [overrides],
   );
   const events = useMemo(() => applyOverrides(analysis?.data?.events ?? [], history), [analysis, history]);
+
+  // Premiers résultats : seulement pendant le traitement, et jamais avant une relecture manuelle.
+  const first = useMemo(
+    () => (hasOpen && autoReview ? firstResults(extractions, documentNames, analysis?.created_at ?? null) : []),
+    [hasOpen, autoReview, extractions, documentNames, analysis],
+  );
+  const unread = useMemo(() => (settings?.enabled_at ? unreadPieces(extractions, documentNames) : []), [settings, extractions, documentNames]);
 
   const toggle = async (enable: boolean) => {
     setBusy(true);
@@ -137,6 +176,9 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
   };
 
   if (available !== true) return null;
+  // Tant que l'analyse n'est pas ouverte pour ce compte, rien n'est proposé au client (aucun bouton inutilisable).
+  const gateAllows = account?.gateAllows === true;
+  if (!isAdmin && !gateAllows && !settings?.enabled_at && !analysis) return null;
 
   return (
     <div className="space-y-5">
@@ -152,6 +194,14 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
                 : "Sur activation, ClairDossier lit vos pièces et prépare vos documents : résumé, tableau de bord, chronologie, dates, échéances et projets de relance."}
             </p>
             {detail && <p className="mt-2 font-mono text-xs text-gold-700">{detail}</p>}
+            {settings?.enabled_at && quota && quota.pages_limit !== null && (
+              <p className="mt-2 text-xs text-slate-500">
+                Pages incluses ce mois-ci : {Math.min(quota.pages_used, quota.pages_limit)} / {quota.pages_limit} utilisées
+                {quota.actions_limit !== null && quota.actions_limit > 0
+                  ? ` · actions : ${Math.min(quota.actions_used, quota.actions_limit)} / ${quota.actions_limit}`
+                  : ""}
+              </p>
+            )}
           </div>
           {canManage && settings?.enabled_at && (
             <button type="button" onClick={() => void toggle(false)} disabled={busy} className="rounded-full border hairline px-4 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-white disabled:opacity-60">
@@ -160,19 +210,19 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
           )}
         </div>
 
-        {!settings?.enabled_at && canManage && !closed && (
+        {!settings?.enabled_at && canManage && !closed && gateAllows && (
           <div className="mt-4 space-y-3">
             <label className="flex items-start gap-3 text-sm leading-relaxed text-slate-700">
               <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>
-                Je demande le traitement automatique de ce dossier : le contenu des pièces déposées est transmis à notre prestataire
+                {account?.enabled ? "Je demande aussi l'analyse des pièces déjà déposées dans ce dossier : leur contenu est transmis" : "Je demande le traitement automatique de ce dossier : le contenu des pièces déposées est transmis"} à notre prestataire
                 d'intelligence artificielle (sous-traitant) pour produire des documents de travail. Ces documents sont générés
-                automatiquement, doivent être vérifiés et ne constituent pas un conseil juridique. Je peux désactiver ce traitement à
+                par intelligence artificielle, doivent être vérifiés et ne constituent pas un conseil juridique. Je peux désactiver ce traitement à
                 tout moment ; les pièces ajoutées ensuite ne seront plus lues.
               </span>
             </label>
             <button type="button" onClick={() => void toggle(true)} disabled={!consent || busy} className="rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50">
-              {busy ? "Activation…" : "Activer le traitement automatique"}
+              {busy ? "Activation…" : account?.enabled ? "Analyser les pièces déjà déposées" : "Activer le traitement automatique"}
             </button>
           </div>
         )}
@@ -183,6 +233,26 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
           <p role="alert" className="mt-3 text-sm text-red-700">
             {error}
           </p>
+        )}
+        {settings?.enabled_at && analysis && !analysis.data?.summary_short && !hasOpen && (
+          <p className="mt-3 text-sm text-amber-800">
+            Aucune pièce de ce dossier n'a pu être lue. Déposez vos documents eux-mêmes, en PDF, image (JPG, PNG), Word ou texte : l'analyse
+            reprend automatiquement.
+          </p>
+        )}
+        {unread.length > 0 && analysis?.data?.summary_short && (
+          <div className="mt-3 text-sm text-amber-800">
+            <p>
+              {unread.length} pièce{unread.length > 1 ? "s" : ""} n'{unread.length > 1 ? "ont" : "a"} pas pu être lue{unread.length > 1 ? "s" : ""} ; le reste du dossier est analysé normalement.
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {unread.map((u) => (
+                <li key={u.id}>
+                  {u.name} — {u.reason}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {failed.length > 0 && !hasOpen && (
           <p className="mt-3 text-sm text-amber-800">
@@ -202,6 +272,33 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
           </details>
         )}
       </section>
+
+      {first.length > 0 && (
+        <section aria-labelledby="ai-first-title" aria-live="polite" className="rounded-2xl border hairline-gold bg-white p-5 shadow-card sm:p-6">
+          <h3 id="ai-first-title" className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+            Premiers résultats
+          </h3>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            Lecture pièce par pièce, générée par intelligence artificielle, à vérifier. La synthèse du dossier et vos documents suivent dans quelques instants.
+          </p>
+          <ul className="mt-4 space-y-4">
+            {first.map((r) => (
+              <li key={r.id} className="border-l-2 border-gold-500/50 pl-4">
+                <p className="text-sm font-medium text-navy-900">
+                  {r.name}
+                  {r.type && <span className="ml-2 font-normal text-slate-500">· {r.type}</span>}
+                </p>
+                {r.summary && <p className="mt-1 text-sm leading-relaxed text-slate-700">{r.summary}</p>}
+                {r.deadlines.map((d) => (
+                  <p key={`${d.date}-${d.label}`} className="mt-1 text-xs text-navy-900">
+                    <span className="font-mono text-gold-700">{d.date}</span> — {d.label}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {analysis?.data?.summary_short && (
         <section className="rounded-2xl border hairline bg-white p-5 shadow-card sm:p-6">

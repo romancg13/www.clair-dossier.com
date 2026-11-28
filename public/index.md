@@ -46,10 +46,10 @@ Centralisez vos documents, retrouvez vos dossiers et suivez vos échéances au m
 
 - **Essentiel** (Indépendant / EI) — 19 €/mois HT. Pour les indépendants et entrepreneurs individuels qui structurent leurs premiers dossiers.
 - **Entrepreneur** (Entrepreneur / prof. libérale) — 39 €/mois HT. Pour les entrepreneurs et professions libérales avec un flux régulier de dossiers.
-- **Business PME 20** (TPE / PME) — 49 €/mois HT. Pour les TPE/PME avec plusieurs dossiers récurrents et une petite équipe.
+- **Business PME 20** (TPE / PME) — 49 €/mois HT. Pour les TPE/PME avec plusieurs dossiers récurrents.
 - **Business PME 50** (PME) — 89 €/mois HT. Pour les PME qui gèrent de nombreux dossiers en parallèle.
-- **Business / PME Pro** (PME / multi-sites) — 169 €/mois HT. Pour les structures multi-collaborateurs avec statistiques et workflows avancés.
-- **Business / PME Premium** (Entreprise) — 299 €/mois HT. Solution entreprise : marque blanche, API, SSO, audit avancé.
+- **Business / PME Pro** (PME / multi-sites) — 169 €/mois HT. Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.
+- **Business / PME Premium** (Entreprise) — 299 €/mois HT. Pour les entreprises à très forte volumétrie : dossiers illimités et support entreprise.
 - **Business / PME personnalisée** (Grand compte) — Sur devis. Volumétrie, intégrations ou conformité spécifiques ? On construit une offre sur-mesure.
 
 Facturation annuelle disponible sur tous les plans payants avec 10 % de réduction sur le cumul mensuel.
@@ -80,7 +80,7 @@ La page détail « Suivi du dossier » affiche 4 états cliquables : dossier cr�
 
 ### La facturation est par utilisateur ou par dossier ?
 
-Selon le plan. Les formules Essentiel à Business PME 50 incluent un nombre défini de dossiers et d'utilisateurs ; les plans Pro et Premium passent en dossiers illimités (15 utilisateurs, puis illimité). Vous montez en gamme quand votre volume augmente — jamais pénalisé à l'usage.
+Par formule, selon le nombre de dossiers. Les formules Essentiel à Business PME 50 incluent un nombre défini de dossiers ; les plans Pro et Premium passent en dossiers illimités. Chaque abonnement correspond aujourd'hui à un compte utilisateur. Vous montez en gamme quand votre volume augmente — jamais pénalisé à l'usage.
 
 ### Puis-je récupérer mes pièces et mon dossier ?
 

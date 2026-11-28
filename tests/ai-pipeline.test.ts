@@ -8,6 +8,10 @@ import {
   deadlineKey,
   detectInputKind,
   estimateCostCents,
+  failurePlan,
+  isSimpleRead,
+  parseRetryAfterMs,
+  PROVIDER_MAX_ATTEMPTS,
   safeFileName,
   toCsv,
 } from '../supabase/functions/_shared/ai-pipeline.ts';
@@ -103,4 +107,38 @@ test("clé d'échéance stable et nom de fichier sûr", () => {
   assert.equal(deadlineKey('Réponse à la mise en demeure', '2026-11-03'), deadlineKey('reponse a la mise en demeure', '2026-11-03'));
   assert.equal(deadlineKey('Échéance', '2026-11-03'), '2026-11-03:echeance');
   assert.equal(safeFileName('Résumé IA r1 (final).pdf'), 'Resume_IA_r1_final_.pdf');
+});
+
+test('lecture simple (modèle rapide) : texte court ou PDF ≤ 2 pages ≤ 300 Ko, jamais une image', () => {
+  assert.equal(isSimpleRead('text', null, 20_000), true);
+  assert.equal(isSimpleRead('pdf', 2, 300_000), true);
+  assert.equal(isSimpleRead('pdf', 3, 50_000), false, 'trop de pages');
+  assert.equal(isSimpleRead('pdf', 1, 300_001), false, 'trop lourd (numérisation probable)');
+  assert.equal(isSimpleRead('image', 1, 10_000), false);
+  assert.equal(isSimpleRead('unsupported', null, 10), false);
+});
+
+test('erreur du fournisseur : 400 jamais rejouée ; 429 et 5xx rejouées avec attente progressive et essais bornés', () => {
+  // Requête refusée : la rejouer ne changerait rien (contexte dépassé, PDF invalide, requête trop lourde).
+  for (const status of [400, 413, 422]) assert.deepEqual(failurePlan(status, 1), { action: 'fail' });
+  // Passager : 15 s, 30 s, 1 min, 2 min, 4 min, puis échec définitif au dernier essai.
+  const waits = [1, 2, 3, 4, 5].map((n) => failurePlan(429, n));
+  assert.deepEqual(waits, [15_000, 30_000, 60_000, 120_000, 240_000].map((delayMs) => ({ action: 'retry', delayMs })));
+  assert.deepEqual(failurePlan(429, PROVIDER_MAX_ATTEMPTS), { action: 'fail' });
+  for (const status of [408, 409, 500, 503, 529]) assert.equal(failurePlan(status, 1).action, 'retry');
+  // Le délai demandé par le fournisseur est respecté s'il est plus long, sans jamais dépasser 10 minutes.
+  assert.deepEqual(failurePlan(429, 1, 40_000), { action: 'retry', delayMs: 40_000 });
+  assert.deepEqual(failurePlan(429, 3, 5_000), { action: 'retry', delayMs: 60_000 });
+  assert.deepEqual(failurePlan(529, 1, 3_600_000), { action: 'retry', delayMs: 600_000 });
+  // Hors fournisseur, ou configuration (clé, droits, modèle) : règle générale de la file, inchangée.
+  for (const status of [undefined, 401, 403, 404]) assert.deepEqual(failurePlan(status, 1), { action: 'default' });
+});
+
+test('en-tête retry-after : secondes lues, valeur absente ou illisible ignorée', () => {
+  assert.equal(parseRetryAfterMs('12'), 12_000);
+  assert.equal(parseRetryAfterMs('0.5'), 500);
+  assert.equal(parseRetryAfterMs(null), null);
+  assert.equal(parseRetryAfterMs(''), null);
+  assert.equal(parseRetryAfterMs('Wed, 21 Oct 2026 07:28:00 GMT'), null);
+  assert.equal(parseRetryAfterMs('-3'), null);
 });

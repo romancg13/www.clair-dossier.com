@@ -11,15 +11,11 @@
  * console se replie proprement tant que la migration n'est pas appliquée.
  */
 
+import { probe } from './admin-cache';
+
 async function client() {
   const { supabase } = await import('./supabase');
   return supabase;
-}
-
-const cache: Record<string, Promise<boolean>> = {};
-function probe(key: string, run: () => Promise<boolean>): Promise<boolean> {
-  if (!(key in cache)) cache[key] = run().catch(() => false);
-  return cache[key];
 }
 
 /** L'appelant est-il super_admin (RPC dédiée) ? Retombe sur is_admin() si la

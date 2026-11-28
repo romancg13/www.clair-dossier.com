@@ -12,6 +12,11 @@
 // du client et un lien vers l'espace administrateur authentifié uniquement.
 // L'échec d'un envoi n'a AUCUN effet sur le dossier, déjà enregistré.
 //
+// Le nom du client est une donnée saisie par lui : tout ce qui entre dans le
+// HTML de l'e-mail est échappé. Chaque envoi porte une clé d'idempotence
+// propre à l'enregistrement (même mécanisme que ai-worker) : rejouer l'appel,
+// possible avec la clé publique, ne produit jamais un second e-mail.
+//
 // Configuration serveur (jamais dans le frontend) :
 //   RESEND_API_KEY                     — e-mail (déjà en place)
 //   ADMIN_NOTIFICATION_EMAIL           — destinataire (repli : adresse historique)
@@ -21,6 +26,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { adminNotificationText } from '../_shared/stripe-sync.ts';
+import { escapeHtml } from '../_shared/html.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const FROM = 'ClairDossier <noreply@clair-dossier.com>';
@@ -54,17 +60,21 @@ function reply(status: number, body: unknown, origin: string | null): Response {
   return new Response(JSON.stringify(body), { status, headers: cors(origin) });
 }
 
-async function sendEmail(subject: string, text: string, link: string): Promise<'sent' | 'failed' | 'not_configured'> {
+/** Clé d'idempotence Resend : caractères sûrs seulement, longueur bornée. */
+const idempotencyKey = (...parts: (string | number)[]): string =>
+  parts.join('-').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 200);
+
+async function sendEmail(subject: string, text: string, link: string, key: string): Promise<'sent' | 'failed' | 'not_configured'> {
   if (!RESEND_API_KEY) return 'not_configured';
   const html = `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0d1b3d">
-    <h2 style="font-size:18px;margin:0 0 12px">${subject}</h2>
-    <p style="margin:4px 0">${text}</p>
-    <p style="margin:16px 0 4px"><a href="${link}" style="color:#0d1b3d;font-weight:600">Ouvrir l’espace administrateur →</a></p>
+    <h2 style="font-size:18px;margin:0 0 12px">${escapeHtml(subject)}</h2>
+    <p style="margin:4px 0">${escapeHtml(text)}</p>
+    <p style="margin:16px 0 4px"><a href="${escapeHtml(link)}" style="color:#0d1b3d;font-weight:600">Ouvrir l’espace administrateur →</a></p>
     <p style="margin-top:16px;font-size:12px;color:#64748b">Notification automatique — ClairDossier. Aucune donnée sensible n’est incluse dans cet e-mail.</p>
   </div>`;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify({ from: FROM, to: [TO], subject, html, text: `${text}\n${link}` }),
   });
   return res.ok ? 'sent' : 'failed';
@@ -87,6 +97,9 @@ async function sendSms(text: string): Promise<'sent' | 'failed' | 'not_configure
 async function notifyDossier(notificationId: string, retry: boolean, authHeader: string | null, origin: string | null) {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
 
+  // Tentative en cours : 0 pour l'envoi automatique, puis le rang de la relance manuelle
+  // (un e-mail au plus par notification et par tentative).
+  let attempt = 0;
   if (retry) {
     // Relance manuelle : administrateur authentifié uniquement.
     const token = authHeader?.replace(/^Bearer\s+/i, '') ?? '';
@@ -104,6 +117,7 @@ async function notifyDossier(notificationId: string, retry: boolean, authHeader:
     const row = current as { retry_count: number; email_status: string; sms_status: string } | null;
     if (!row) return reply(404, { error: 'not_found' }, origin);
     if (row.retry_count >= MAX_RETRIES) return reply(429, { error: 'too_many_retries' }, origin);
+    attempt = row.retry_count + 1;
     await admin
       .from('admin_notifications')
       .update({
@@ -152,7 +166,7 @@ async function notifyDossier(notificationId: string, retry: boolean, authHeader:
   const errors: string[] = [];
   if (claimedEmail?.length) {
     try {
-      result.email_status = await sendEmail('ClairDossier — nouveau dossier', text, link);
+      result.email_status = await sendEmail('ClairDossier — nouveau dossier', text, link, idempotencyKey('notify-dossier', notificationId, attempt));
     } catch {
       result.email_status = 'failed';
     }
@@ -219,16 +233,17 @@ Deno.serve(async (req) => {
     }
 
     const html = `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0d1b3d">
-      <h2 style="font-size:18px;margin:0 0 12px">${subject}</h2>
-      <p style="margin:4px 0">${intro}</p>
-      ${ref ? `<p style="margin:4px 0;color:#64748b">Référence : ${ref}…</p>` : ''}
-      <p style="margin:16px 0 4px"><a href="${link}" style="color:#0d1b3d;font-weight:600">Ouvrir l’espace admin pour consulter le détail →</a></p>
+      <h2 style="font-size:18px;margin:0 0 12px">${escapeHtml(subject)}</h2>
+      <p style="margin:4px 0">${escapeHtml(intro)}</p>
+      ${ref ? `<p style="margin:4px 0;color:#64748b">Référence : ${escapeHtml(ref)}…</p>` : ''}
+      <p style="margin:16px 0 4px"><a href="${escapeHtml(link)}" style="color:#0d1b3d;font-weight:600">Ouvrir l’espace admin pour consulter le détail →</a></p>
       <p style="margin-top:16px;font-size:12px;color:#64748b">Notification automatique — ClairDossier. Aucune donnée sensible n’est incluse dans cet e-mail.</p>
     </div>`;
 
+    // Un e-mail au plus par enregistrement : un rejeu du même appel est écarté par le prestataire.
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey('notify-lead', table, String(record.id ?? '')) },
       body: JSON.stringify({ from: FROM, to: [TO], subject, html }),
     });
     const body = await res.text();

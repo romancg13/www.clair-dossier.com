@@ -9,6 +9,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Campagne DROIT10_2026 (src/data/campagnes.ts), lancée le 06/11/2026 : reconstruction du HTML
+  # prérendu juste après la FIN — 9 novembre 2027, 12:05 UTC = 13:05 Paris. (Un cron n'a pas d'année :
+  # l'exécution du 09/11/2026 ne fait qu'un rebuild identique, sans effet.) Le navigateur applique déjà
+  # la fin à la seconde ; surveillance.yml relance ce déploiement si ce cron n'a pas tourné.
+  schedule:
+    - cron: '5 12 9 11 *'
 
 permissions:
   contents: read
@@ -56,7 +62,18 @@ jobs:
           # Lien PUBLIC du portail client Stripe (factures, abonnement) — variable de dépôt, facultative.
           VITE_STRIPE_PORTAL_URL: ${{ vars.VITE_STRIPE_PORTAL_URL }}
           # Mesure d'audience sans cookie (Plausible) — domaine PUBLIC du site, pas un secret.
-          VITE_PLAUSIBLE_DOMAIN: clair-dossier.com
+          # Étiquette "data-domain" : doit être IDENTIQUE au nom du site dans le
+          # compte Plausible. Aligné sur le domaine canonique servi (www).
+          VITE_PLAUSIBLE_DOMAIN: www.clair-dossier.com
+          # Espace client enrichi (rappels, bilans, préférences ; aucune IA) — variable de dépôt.
+          # Absente ou ≠ "1" : composants inertes. Ne la passer à "1" qu'APRÈS la migration 20261126120000.
+          VITE_INTELLIGENCE: ${{ vars.VITE_INTELLIGENCE }}
+          # Moteur documentaire IA côté client (panneau, résultats) — variable de dépôt. Sans effet
+          # pour les clients tant que l'interrupteur serveur ai_auto_gate est fermé (20261128120000).
+          VITE_AI_ENGINE: ${{ vars.VITE_AI_ENGINE }}
+          # Dépôt par e-mail (onglet Pièces) : affiché seulement si cette variable de dépôt est posée
+          # (sous-domaine de réception Resend) ; absente = rien n'apparaît.
+          VITE_INBOUND_EMAIL_DOMAIN: ${{ vars.VITE_INBOUND_EMAIL_DOMAIN }}
 
       # Repère de version public (aucun secret) : prouve quel commit est servi
       # par le domaine — https://www.clair-dossier.com/version.json

@@ -171,6 +171,10 @@ for (const f of files) {
 const last = files[files.length - 1];
 await db.exec(readFileSync(join(root, 'supabase', 'migrations', last), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
 console.log(`Migrations appliquées : ${files.length} (+ rejeu de ${last})\n`);
+// 20261128120000 : l'interrupteur général est fermé par défaut. Les tests historiques du
+// moteur (activation par dossier) supposent l'analyse ouverte ; les tests de l'activation
+// par compte (fin de fichier) règlent l'interrupteur explicitement.
+await db.exec(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
 
 const A = await newUser('a@test.fr', { meta: { first_name: 'Alice', last_name: 'Martin', company_type: 'pme', company_name: 'Martin SAS', phone: '+33 6 12 34 56 78' } });
 const B = await newUser('b@test.fr', { meta: { first_name: 'Bruno', last_name: 'Durand', company_type: 'particulier', phone: 'pas-un-numero' } });
@@ -204,6 +208,47 @@ await test('client ne peut pas se lever une suspension', async () => {
 console.log('Cloisonnement RLS A/B');
 const dossierA = await insertDossier(A, { title: 'Recouvrement — Société X' });
 const dossierB = await insertDossier(B, { title: 'Dossier de B' });
+await test('pièce : B ne peut ni rattacher ni déplacer une pièce vers le dossier de A (20261125150000)', async () => {
+  await asUser(B);
+  await rejects(
+    q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dossierA, B, `${B}/x.pdf`]),
+    /row-level security/,
+  );
+  const [own] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'y.pdf', 'piece') returning id`, [dossierB, B, `${B}/y.pdf`]);
+  await rejects(q('update public.dossier_documents set dossier_id = $1 where id = $2', [dossierA, own.id]), /row-level security/);
+  await q(`update public.dossier_documents set file_name = 'z.pdf' where id = $1`, [own.id]);
+  await q('delete from public.dossier_documents where id = $1', [own.id]);
+  // Même règle pour le déplacement d'une échéance.
+  const [dl] = await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Isolation', current_date + 7) returning id`, [dossierB, B]);
+  await rejects(q('update public.dossier_deadlines set dossier_id = $1 where id = $2', [dossierA, dl.id]), /row-level security/);
+  await q(`update public.dossier_deadlines set title = 'Isolation 2' where id = $1`, [dl.id]);
+  await q('delete from public.dossier_deadlines where id = $1', [dl.id]);
+  await asSuperuser();
+  const [n] = await q('select count(*)::int as n from public.dossier_documents where dossier_id = $1 and user_id = $2', [dossierA, B]);
+  assert.equal(n.n, 0);
+});
+await test('diagnostic lecture seule : distingue correctif absent / appliqué, sans rien écrire', async () => {
+  const kit = readFileSync(join(root, 'supabase', 'verification', '20261125_isolation_lecture_seule.sql'), 'utf8');
+  const blocs = kit.split(/\n(?=-- \[\d\])/).slice(1).map((b) => b.replace(/^--.*$/gm, '').trim().replace(/;$/, ''));
+  assert.equal(blocs.length, 8);
+  for (const b of blocs) assert.match(b, /^select\b/i, 'chaque bloc est un SELECT');
+  assert.doesNotMatch(kit.replace(/^--.*$/gm, ''), /\b(insert|update|delete|drop|alter|create|grant|truncate)\b/i);
+  await asSuperuser();
+  const verdict = async () => (await q(blocs[0])).map((r) => r.correctif_applique);
+  assert.deepEqual(await verdict(), [true, true, true]);
+  await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261125150000_pieces_dossier_proprietaire.down.sql'), 'utf8'));
+  assert.deepEqual(await verdict(), [false, false, false]);
+  // Sans le correctif, B rattache une pièce au dossier de A : le diagnostic le compte.
+  await asUser(B);
+  const [intrus] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'intrus.pdf', 'piece') returning id`, [dossierA, B, `${B}/intrus.pdf`]);
+  await asSuperuser();
+  assert.equal(Number((await q(blocs[1]))[0].pieces_hors_proprietaire), 1);
+  await q('delete from public.dossier_documents where id = $1', [intrus.id]);
+  await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261125150000_pieces_dossier_proprietaire.sql'), 'utf8'));
+  assert.deepEqual(await verdict(), [true, true, true]);
+  assert.equal(Number((await q(blocs[1]))[0].pieces_hors_proprietaire), 0);
+  for (const b of blocs.slice(2)) await q(b);
+});
 await test('A voit son dossier et jamais celui de B', async () => {
   await asUser(A);
   const rows = await q('select id from public.dossiers');
@@ -1275,10 +1320,14 @@ await test('IA : dossier de 190 pièces → 190 extractions + 1 consolidation, r
   assert.equal(await openJobs(D, 'extract'), 190, 'réactivation : aucun doublon');
   await asService();
   const seen = new Set();
-  for (let i = 0; i < 12; i++) {
-    for (const r of await q(`select id from public.ai_claim_jobs('lot', 20)`)) {
+  // 20261130130000 : les lots sont bornés par compte — chaque travail est terminé avant la réclamation suivante.
+  for (let i = 0; i < 200; i++) {
+    const lot = await q(`select id from public.ai_claim_jobs('lot', 20)`);
+    if (!lot.length) break;
+    for (const r of lot) {
       assert.ok(!seen.has(r.id), 'jamais réclamé deux fois');
       seen.add(r.id);
+      await q('select public.ai_finish_job($1, true)', [r.id]);
     }
   }
   assert.ok(seen.size >= 190, `${seen.size} travaux réclamés`);
@@ -1480,6 +1529,956 @@ await test('IA : bilan de santé quotidien — écrit par la tâche planifiée s
   assert.equal((await q('select * from public.ai_health_reports')).length, 0, 'client : aucune lecture');
 });
 
+// ── Quotas IA par offre (migration 20261118) ────────────────────────────────
+await test('IA : quotas par offre — résolution offre/dérogation, décompte, rôles, cloisonnement', async () => {
+  const QA = await newUser('quota-a@test.local');
+  const QB = await newUser('quota-b@test.local');
+  // Fonctions de décompte : rôle serveur seul ; get_my_ai_quota : titulaire.
+  await asUser(QA);
+  await rejects(q('select * from public.ai_quota_state($1)', [QA]), /permission denied/);
+  await rejects(q('select public.ai_quota_allows_pages($1, 1)', [QA]), /permission denied/);
+  await rejects(q(`select public.ai_consume_action($1, null, 'question')`, [QA]), /permission denied/);
+  const [none] = await q('select * from public.get_my_ai_quota()');
+  assert.equal(none.pages_limit, null, 'sans abonnement : aucune limite applicable (moteur déjà inaccessible)');
+  // Offre Essentiel : 50 pages, 0 action (grille proposée).
+  await subscribe(QA, 'essentiel');
+  await asUser(QA);
+  const [ess] = await q('select * from public.get_my_ai_quota()');
+  assert.equal(ess.pages_limit, 50);
+  assert.equal(ess.actions_limit, 0);
+  assert.equal(ess.pages_used, 0);
+  // 48 pages consommées (extraction réussie) ; l'échec ne consomme rien.
+  const DQ = await insertDossier(QA, { title: 'Quota pages' });
+  await asSuperuser();
+  await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1::uuid, $2::uuid, $2::text || '/' || $1::text || '/q.pdf', 'q.pdf', 'piece')`, [DQ, QA]);
+  const [docQ] = await q('select id from public.dossier_documents where dossier_id = $1 order by created_at desc limit 1', [DQ]);
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages) values ($1, $2, $3, 'ok', 48) on conflict (document_id) do update set status = 'ok', pages = 48`, [DQ, QA, docQ.id]);
+  await asService();
+  assert.equal((await q('select public.ai_quota_allows_pages($1, 2) as a', [QA]))[0].a, true, '48 + 2 ≤ 50');
+  assert.equal((await q('select public.ai_quota_allows_pages($1, 3) as a', [QA]))[0].a, false, '48 + 3 > 50 : pause, rien de consommé');
+  assert.equal((await q('select public.ai_quota_allows_pages($1, null) as a', [QA]))[0].a, true, 'pièce sans pagination = 1 page');
+  // 0 action incluse : refusée et jamais journalisée (pas de décompte sans journal).
+  assert.equal((await q(`select public.ai_consume_action($1, $2, 'question') as a`, [QA, DQ]))[0].a, false);
+  await asSuperuser();
+  assert.equal((await q('select count(*)::int n from public.ai_action_events'))[0].n, 0);
+  // Dérogation (offre personnalisée en recette) : prioritaire sur l'offre.
+  await q(`insert into public.entitlement_overrides (user_id, mode, dossier_limit, reason, ai_pages_month, ai_actions_month)
+           values ($1, 'custom_limit', 100, 'contrat fictif de recette', 10000, 2)`, [QA]);
+  await asService();
+  assert.equal((await q('select public.ai_quota_allows_pages($1, 500) as a', [QA]))[0].a, true, 'plafond contractuel prioritaire');
+  assert.equal((await q(`select public.ai_consume_action($1, $2, 'brouillon') as a`, [QA, DQ]))[0].a, true);
+  assert.equal((await q(`select public.ai_consume_action($1, $2, 'question') as a`, [QA, DQ]))[0].a, true);
+  assert.equal((await q(`select public.ai_consume_action($1, $2, 'question') as a`, [QA, DQ]))[0].a, false, '2 actions épuisées : suspension sans facturation');
+  // Journal et usage : visibles du titulaire seul (cloisonnement A/B).
+  await asUser(QA);
+  assert.equal((await q('select count(*)::int n from public.ai_action_events'))[0].n, 2);
+  assert.equal((await q('select * from public.get_my_ai_quota()'))[0].actions_used, 2);
+  await asUser(QB);
+  assert.equal((await q('select count(*)::int n from public.ai_action_events'))[0].n, 0, 'B ne voit pas les actions de A');
+  await rejects(q(`insert into public.ai_action_events (user_id, kind) values ($1, 'question')`, [QB]), /row-level security/);
+  // « Dossiers illimités » ≠ consommation illimitée : Premium reste plafonnée.
+  await subscribe(QB, 'business-pme-premium');
+  await asUser(QB);
+  const [prem] = await q('select * from public.get_my_ai_quota()');
+  assert.equal(prem.pages_limit, 5000);
+  assert.equal(prem.actions_limit, 1000);
+});
+
+// ── Réception e-mail entrante (migration 20261118130000) ────────────────────
+await test('E-mail entrant : adresse par dossier — offre, format, idempotence, révocation, cloisonnement, clôture', async () => {
+  const EA = await newUser('email-a@test.local');
+  const EB = await newUser('email-b@test.local');
+  // Essentiel : fonctionnalité non incluse (grille de recette).
+  await subscribe(EA, 'essentiel');
+  const DA = await insertDossier(EA, { title: 'Réception e-mail' });
+  await asUser(EA);
+  await rejects(q('select * from public.create_inbound_address($1)', [DA]), /FEATURE_NOT_INCLUDED/);
+  // email_inbound_included : rôle serveur seul.
+  await rejects(q('select public.email_inbound_included($1)', [EA]), /permission denied/);
+  // Entrepreneur : incluse ; adresse non devinable ; rappel idempotent.
+  await subscribe(EA, 'entrepreneur');
+  await asUser(EA);
+  const [a1] = await q('select * from public.create_inbound_address($1)', [DA]);
+  assert.match(a1.local_part, /^d-[0-9a-f]{32}$/);
+  const [a2] = await q('select * from public.create_inbound_address($1)', [DA]);
+  assert.equal(a2.local_part, a1.local_part, 'rappel : même adresse active');
+  // Pas titulaire : refusé ; cloisonnement A/B ; écriture directe interdite.
+  await asUser(EB);
+  await rejects(q('select * from public.create_inbound_address($1)', [DA]), /FORBIDDEN/);
+  assert.equal((await q('select count(*)::int n from public.inbound_addresses'))[0].n, 0, 'B ne voit pas l’adresse de A');
+  await rejects(
+    q(`insert into public.inbound_addresses (user_id, dossier_id, local_part) values ($1, $2, 'd-${'0'.repeat(32)}')`, [EB, DA]),
+    /row-level security/,
+  );
+  // Journal des réceptions : écrit par le serveur, anti-rejeu par unicité, lu par le titulaire seul.
+  await asService();
+  await q(
+    `insert into public.inbound_emails (address_id, user_id, dossier_id, provider_email_id, from_addr, subject, spf, dkim, dmarc)
+     select a.id, a.user_id, a.dossier_id, 're_1', 'exp@externe.fr', 'Facture mars', 'pass', 'pass', 'pass'
+       from public.inbound_addresses a where a.local_part = $1`,
+    [a1.local_part],
+  );
+  await rejects(
+    q(`insert into public.inbound_emails (user_id, dossier_id, provider_email_id) values ($1, $2, 're_1')`, [EA, DA]),
+    /duplicate key/,
+  );
+  await asUser(EA);
+  assert.equal((await q('select count(*)::int n from public.inbound_emails'))[0].n, 1);
+  await asUser(EB);
+  assert.equal((await q('select count(*)::int n from public.inbound_emails'))[0].n, 0, 'B ne voit pas les réceptions de A');
+  await rejects(q(`update public.inbound_emails set subject = 'x' where provider_email_id = 're_1'`).then(async () => {
+    await asSuperuser();
+    const [r] = await q(`select subject from public.inbound_emails where provider_email_id = 're_1'`);
+    if (r.subject !== 'x') throw new Error('row-level security: aucune ligne modifiée');
+  }), /row-level security/);
+  // Révocation : plus d'adresse active, historique conservé, nouvelle adresse différente.
+  await asUser(EA);
+  await q('select public.revoke_inbound_address($1)', [DA]);
+  assert.equal((await q('select count(*)::int n from public.inbound_addresses where revoked_at is null'))[0].n, 0);
+  assert.equal((await q('select count(*)::int n from public.inbound_emails'))[0].n, 1, 'historique conservé');
+  const [a3] = await q('select * from public.create_inbound_address($1)', [DA]);
+  assert.notEqual(a3.local_part, a1.local_part, 'une adresse révoquée n’est jamais réutilisée');
+  // Dossier clôturé : création refusée.
+  await q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'dossier_cloture', 'Dossier clôturé')`, [DA, EA]);
+  await q('select public.revoke_inbound_address($1)', [DA]);
+  await rejects(q('select * from public.create_inbound_address($1)', [DA]), /DOSSIER_CLOTURE/);
+});
+
+// ── Essai prospect (migration 20261125120000) ───────────────────────────────
+const CGU_ESSAI = 'essai-2026-11';
+async function trialOpen(userId) {
+  await asService();
+  return (await q('select * from public.trial_open($1)', [userId]))[0];
+}
+async function trialClaim(userId, dossierId, key, terms = CGU_ESSAI) {
+  await asService();
+  return (await q('select * from public.trial_claim_slot($1, $2, $3, $4)', [userId, dossierId, key, terms]))[0];
+}
+async function trialDossier(userId, title, pieces = 1) {
+  const id = await insertDossier(userId, { status: 'brouillon', title });
+  const docs = [];
+  for (let i = 0; i < pieces; i++) docs.push(await addPiece(userId, id, `piece-${i + 1}.pdf`));
+  return { id, docs };
+}
+async function trialRow(userId) {
+  await asSuperuser();
+  return (await q('select * from public.trial_accounts where user_id = $1', [userId]))[0];
+}
+async function trialSlots(userId) {
+  await asSuperuser();
+  return q('select s.* from public.trial_slots s join public.trial_accounts a on a.id = s.trial_id where a.user_id = $1 order by s.slot_no', [userId]);
+}
+async function trialMotifs(kind) {
+  await asSuperuser();
+  return (await q(`select detail ->> 'motif' as m from public.trial_events where kind = $1 order by created_at`, [kind])).map((r) => r.m);
+}
+const jobOf = async (dossierId, kind) => {
+  await asSuperuser();
+  // Travail ouvert d'abord : deux travaux créés au même instant ne se départagent pas par la date.
+  return (await q(`select id from public.ai_jobs where dossier_id = $1 and kind = $2 order by (status in ('queued', 'running')) desc, created_at desc limit 1`, [dossierId, kind]))[0]?.id;
+};
+const P1 = await newUser('Prospect.Un+promo@GoogleMail.com');
+const P2 = await newUser('prospect-deux@test.local');
+const P3 = await newUser('prospect-trois@test.local');
+const P1D1 = await trialDossier(P1, 'Essai P1 — dossier 1', 2);
+const P1D2 = await trialDossier(P1, 'Essai P1 — dossier 2');
+const P1D3 = await trialDossier(P1, 'Essai P1 — dossier 3');
+
+await test('Essai : inactif par défaut — rien ne s\'ouvre, aucune RPC serveur accessible au client', async () => {
+  await asSuperuser();
+  const [s] = await q('select enabled, max_trials, budget_cents from public.trial_settings');
+  assert.deepEqual([s.enabled, s.max_trials, s.budget_cents], [false, 0, 0], 'fermé, plafond 0, budget 0');
+  assert.equal((await q('select count(*)::int n from public.trial_settings'))[0].n, 1, 'rejeu de la migration : une seule ligne');
+  assert.equal((await trialOpen(P1)).reason, 'ESSAIS_FERMES');
+  assert.equal((await trialClaim(P1, P1D1.id, 'cle-essai-0001')).reason, 'ESSAI_ABSENT');
+  for (const as of [() => asUser(P1), asAnon]) {
+    await as();
+    await rejects(q('select * from public.trial_open($1)', [P1]), /FORBIDDEN|permission denied/);
+    await as();
+    await rejects(q('select * from public.trial_claim_slot($1, $2, $3, $4)', [P1, P1D1.id, 'cle-essai-0001', CGU_ESSAI]), /permission denied/);
+    await as();
+    await rejects(q('select public.trial_allows($1, 1)', [P1D1.id]), /permission denied/);
+    await as();
+    await rejects(q(`select public.trial_check($1, 'extract', null, 1)`, [P1D1.id]), /permission denied/);
+    await as();
+    await rejects(q('select public.trial_admin_configure(true, 100, 14, 500)'), /FORBIDDEN|AUTH_REQUIRED|permission denied/);
+    await as();
+    await rejects(q(`select public.trial_admin_suspend($1, 'motif')`, [P1]), /FORBIDDEN|AUTH_REQUIRED|permission denied/);
+  }
+  await asSuperuser();
+  assert.equal((await q('select enabled from public.trial_settings'))[0].enabled, false);
+  assert.equal((await q('select count(*)::int n from public.trial_accounts'))[0].n, 0);
+});
+
+await test('Essai : ouverture — réglages propriétaire exigés, e-mail vérifié, empreinte normalisée (casse, +tag, points Gmail)', async () => {
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(true, null, null, null)');
+  assert.equal((await trialOpen(P1)).reason, 'BUDGET_NON_FIXE', 'aucune dépense sans budget fixé');
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(null, null, null, 500)');
+  assert.equal((await trialOpen(P1)).reason, 'PLAFOND_GLOBAL_ATTEINT', 'plafond global 0');
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(null, 3, 14, null)');
+  assert.equal((await trialOpen(UNVERIFIED)).reason, 'EMAIL_NON_VERIFIE');
+  const o = await trialOpen(P1);
+  assert.deepEqual([o.ok, o.reason], [true, 'OUVERT']);
+  const again = await trialOpen(P1);
+  assert.deepEqual([again.ok, again.reason, again.trial_id], [true, 'DEJA_OUVERT', o.trial_id], 'un seul essai par compte');
+  // Alias du même titulaire (points, +tag, casse, googlemail) : refusé.
+  for (const alias of ['prospectun@gmail.com', 'P.r.o.s.p.e.c.t.u.n+autre@gmail.com']) {
+    const twin = await newUser(alias);
+    const r = await trialOpen(twin);
+    assert.deepEqual([r.ok, r.reason], [false, 'EMAIL_DEJA_UTILISE'], alias);
+  }
+  await asSuperuser();
+  const [f] = await q(`select public.trial_email_fingerprint('a.b+x@test.fr') = public.trial_email_fingerprint('A.B@test.fr') as tag,
+                              public.trial_email_fingerprint('a.b@test.fr') = public.trial_email_fingerprint('ab@test.fr') as points,
+                              public.trial_email_fingerprint('sans-arobase') as invalide`);
+  assert.deepEqual([f.tag, f.points, f.invalide], [true, false, null], 'points significatifs hors Gmail');
+  const t = await trialRow(P1);
+  assert.match(t.email_fingerprint, /^[0-9a-f]{64}$/, 'adresse jamais conservée en clair');
+  assert.equal(t.budget_cents, 500);
+  assert.ok(new Date(t.expires_at) > new Date(Date.now() + 13 * 86400000), 'expiration à 14 jours');
+  assert.equal((await q('select count(*)::int n from public.trial_accounts'))[0].n, 1);
+});
+
+await test('Essai : 2 analyses OK, 3e refusée (y compris via API) ; idempotence ; manifeste figé au lancement', async () => {
+  const r1 = await trialClaim(P1, P1D1.id, 'cle-essai-0001');
+  assert.deepEqual([r1.ok, r1.reason, r1.slot, r1.replayed], [true, 'RESERVE', 1, false]);
+  const [s1] = await trialSlots(P1);
+  assert.equal(s1.piece_count, 2);
+  assert.deepEqual(s1.manifest.map((m) => m.id).sort(), [...P1D1.docs].sort(), 'manifeste = pièces présentes au lancement');
+  assert.ok(s1.manifest.every((m) => /^[0-9a-f]{64}$/.test(m.empreinte)));
+  const [set] = await q('select enabled_at, enabled_by, terms_version from public.dossier_ai_settings where dossier_id = $1', [P1D1.id]);
+  assert.ok(set.enabled_at);
+  assert.equal(set.terms_version, CGU_ESSAI, 'consentement tracé');
+  assert.equal(await openJobs(P1D1.id, 'extract'), 2);
+  assert.equal(await openJobs(P1D1.id, 'consolidate'), 1);
+  // Reprise technique : même clé → même emplacement, aucun décompte, aucun travail en double.
+  const replay = await trialClaim(P1, P1D1.id, 'cle-essai-0001');
+  assert.deepEqual([replay.ok, replay.reason, replay.slot, replay.replayed], [true, 'REJEU', 1, true]);
+  const other = await trialClaim(P1, P1D1.id, 'cle-essai-autre');
+  assert.deepEqual([other.ok, other.reason, other.slot, other.replayed], [true, 'DOSSIER_DEJA_RESERVE', 1, true]);
+  const conflict = await trialClaim(P1, P1D2.id, 'cle-essai-0001');
+  assert.deepEqual([conflict.ok, conflict.reason], [false, 'CLE_IDEMPOTENCE_CONFLIT']);
+  assert.equal((await trialClaim(P1, P1D2.id, 'court')).reason, 'CLE_IDEMPOTENCE_INVALIDE');
+  assert.equal((await trialSlots(P1)).length, 1, 'un seul emplacement consommé');
+  assert.equal(await openJobs(P1D1.id, 'extract'), 2);
+  // Conditions exigées ; dossier d'autrui refusé.
+  assert.equal((await trialClaim(P1, P1D2.id, 'cle-essai-0002', ' ')).reason, 'CONDITIONS_REQUISES');
+  assert.equal((await trialClaim(P1, dossierA, 'cle-essai-0002')).reason, 'DOSSIER_INTROUVABLE');
+  const r2 = await trialClaim(P1, P1D2.id, 'cle-essai-0002');
+  assert.deepEqual([r2.ok, r2.slot], [true, 2]);
+  // Troisième : refusée, rien n'est activé ni mis en file.
+  const r3 = await trialClaim(P1, P1D3.id, 'cle-essai-0003');
+  assert.deepEqual([r3.ok, r3.reason, r3.slot], [false, 'EMPLACEMENTS_EPUISES', null]);
+  assert.equal((await trialSlots(P1)).length, 2);
+  assert.equal((await q('select 1 from public.dossier_ai_settings where dossier_id = $1', [P1D3.id])).length, 0);
+  assert.equal((await q('select 1 from public.ai_jobs where dossier_id = $1', [P1D3.id])).length, 0);
+  // Via l'API, en tant que prospect : aucune voie.
+  await asUser(P1);
+  await rejects(q('select public.enable_ai_processing($1, $2)', [P1D3.id, CGU_ESSAI]), /SUBSCRIPTION_REQUIRED/);
+  await asUser(P1);
+  await rejects(q('select * from public.trial_claim_slot($1, $2, $3, $4)', [P1, P1D3.id, 'cle-essai-0004', CGU_ESSAI]), /permission denied/);
+  await asUser(P1);
+  await rejects(q(`insert into public.trial_slots (trial_id, slot_no, idempotency_key, dossier_id, manifest, manifest_hash, piece_count)
+                   values ($1, 1, 'cle-directe-01', $2, '[]', 'x', 1)`, [s1.trial_id, P1D3.id]), /row-level security/);
+  await asUser(P1);
+  await rejects(q(`insert into public.ai_jobs (dossier_id, user_id, kind) values ($1, $2, 'consolidate')`, [P1D3.id, P1]), /row-level security/);
+  await asUser(P1);
+  await rejects(q('insert into public.dossier_ai_settings (dossier_id, user_id, enabled_at) values ($1, $2, now())', [P1D3.id, P1]), /row-level security/);
+  await asUser(P1);
+  await q(`update public.trial_accounts set budget_cents = 999999, expires_at = now() + interval '10 years' where user_id = $1`, [P1]);
+  await q('update public.trial_slots set analysis_done_at = null, pages_used = 0');
+  assert.equal((await trialRow(P1)).budget_cents, 500, 'écriture client sans effet (RLS)');
+  const motifs = await trialMotifs('emplacement_refuse');
+  assert.ok(motifs.includes('EMPLACEMENTS_EPUISES') && motifs.includes('CLE_IDEMPOTENCE_CONFLIT'), 'refus journalisés');
+});
+
+await test('Essai : concurrence simulée — la contrainte interdit tout 3e emplacement ou doublon, même hors RPC', async () => {
+  // PGlite n'a qu'une connexion : on rejoue ce que tenterait une transaction
+  // concurrente ayant franchi le contrôle (insertion directe, rôle serveur).
+  const [s1, s2] = await trialSlots(P1);
+  const ins = (no, key, dossier) => q(
+    `insert into public.trial_slots (trial_id, slot_no, idempotency_key, dossier_id, manifest, manifest_hash, piece_count)
+     values ($1, $2, $3, $4, '[]', 'x', 1)`, [s1.trial_id, no, key, dossier]);
+  await asService();
+  await rejects(ins(3, 'cle-course-0003', P1D3.id), /check constraint/);
+  await rejects(ins(2, 'cle-course-0002', P1D3.id), /unique|duplicate/);
+  await rejects(ins(1, 'cle-course-0001', P1D3.id), /unique|duplicate/);
+  await rejects(ins(0, 'cle-course-0000', P1D3.id), /check constraint/);
+  // Consommation jamais effacée ni réécrite, quel que soit le rôle.
+  await rejects(q('delete from public.trial_slots where id = $1', [s2.id]), /ESSAI_IMMUABLE/);
+  await rejects(q('update public.trial_slots set dossier_id = $1 where id = $2', [P1D3.id, s2.id]), /ESSAI_IMMUABLE/);
+  await rejects(q(`update public.trial_slots set manifest = '[]' where id = $1`, [s1.id]), /ESSAI_IMMUABLE/);
+  await rejects(q('delete from public.trial_accounts where id = $1', [s1.trial_id]), /ESSAI_IMMUABLE/);
+  await rejects(q('truncate public.trial_slots'), /ESSAI_IMMUABLE|permission denied/);
+  await asSuperuser();
+  await rejects(q('truncate public.trial_slots, public.trial_events, public.trial_accounts cascade'), /ESSAI_IMMUABLE/);
+  await rejects(q(`update public.trial_events set kind = 'efface'`), /ESSAI_JOURNAL_IMMUABLE/);
+  await rejects(q('delete from public.trial_events'), /ESSAI_JOURNAL_IMMUABLE/);
+  assert.equal((await trialSlots(P1)).length, 2);
+});
+
+await test('Essai : garde de mise en file et du worker — manifeste seul, pages, reprise sans double décompte, une analyse par emplacement', async () => {
+  // Pièce ajoutée APRÈS le lancement : jamais mise en file.
+  const late = await addPiece(P1, P1D1.id, 'ajout-tardif.pdf');
+  await asSuperuser();
+  assert.equal((await q('select 1 from public.ai_jobs where document_id = $1', [late])).length, 0, 'pièce hors manifeste : aucun travail');
+  assert.ok((await trialMotifs('mise_en_file_refusee')).includes('PIECE_HORS_MANIFESTE'));
+  assert.equal((await trialSlots(P1))[0].piece_count, 2, 'manifeste inchangé');
+  await asService();
+  const check = async (kind, doc, pages = null) => (await q('select public.trial_check($1, $2, $3, $4) as r', [P1D1.id, kind, doc, pages]))[0].r;
+  assert.equal(await check('extract', late), 'PIECE_HORS_MANIFESTE');
+  assert.equal(await check('extract', P1D1.docs[0], 5), null);
+  assert.equal(await check('extract', P1D1.docs[0], 61), 'PAGES_ESSAI_EPUISEES', 'plafond de pages par analyse (60)');
+  assert.equal(await check('render', null), null, 'rendu : aucun appel IA');
+  assert.equal(await check('publish', null), null);
+  // Worker : travail d'extraction du manifeste permis ; rien n'est décompté par le contrôle.
+  const jx = await jobOf(P1D1.id, 'extract');
+  const jc = await jobOf(P1D1.id, 'consolidate');
+  await asService();
+  assert.equal((await q('select public.trial_allows($1, 3) as r', [jx]))[0].r, null);
+  assert.equal((await q('select public.trial_allows($1, 61) as r', [jx]))[0].r, 'PAGES_ESSAI_EPUISEES');
+  // Consolidation : reprise du MÊME travail (tentatives 2, 3…) = un seul décompte.
+  for (let i = 0; i < 3; i++) assert.equal((await q('select public.trial_allows($1, null) as r', [jc]))[0].r, null);
+  let [s1] = await trialSlots(P1);
+  assert.deepEqual([s1.analysis_job_id, s1.analysis_job_count], [jc, 1], 'reprise technique : pas de double décompte');
+  // Résultats réels (écrits par le worker) : pages et dépense reportées sur l'essai.
+  await asService();
+  const ext = (doc, pages, cost) => q(
+    `insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages, cost_cents, created_at)
+     values ($1, $2, $3, 'ok', $4, $5, clock_timestamp())
+     on conflict (document_id) do update set status = 'ok', pages = excluded.pages, cost_cents = excluded.cost_cents, created_at = excluded.created_at`,
+    [P1D1.id, P1, doc, pages, cost]);
+  await ext(P1D1.docs[0], 4, 12.5);
+  await ext(P1D1.docs[1], null, 7.5);
+  await q(`update public.ai_extractions set data = '{}' where document_id = $1`, [P1D1.docs[0]]);
+  [s1] = await trialSlots(P1);
+  assert.equal(s1.pages_used, 5, '4 pages + 1 pièce sans pagination ; mise à jour sans relecture non comptée');
+  assert.equal(Number((await trialRow(P1)).spent_cents), 20);
+  // « Aucune pièce exploitable » (model null) n'est pas une analyse ; l'analyse réelle clôt l'emplacement.
+  await asService();
+  await q(`insert into public.ai_analyses (dossier_id, user_id, revision, model, data) values ($1, $2, 1, null, '{}')`, [P1D1.id, P1]);
+  assert.equal((await trialSlots(P1))[0].analysis_done_at, null);
+  await asService();
+  await q(`insert into public.ai_analyses (dossier_id, user_id, revision, model, data, cost_cents) values ($1, $2, 2, 'modele-test', '{"summary_short":"x"}', 30)`, [P1D1.id, P1]);
+  [s1] = await trialSlots(P1);
+  assert.ok(s1.analysis_done_at, 'analyse livrée');
+  assert.equal(Number((await trialRow(P1)).spent_cents), 50);
+  await asService();
+  assert.equal((await q('select public.trial_allows($1, null) as r', [jc]))[0].r, 'ANALYSE_DEJA_LIVREE');
+  // Aucune nouvelle consolidation en file (corbeille / restauration d'une pièce, réouverture…).
+  await asSuperuser();
+  await q(`update public.ai_jobs set status = 'done', finished_at = now() where dossier_id = $1 and status in ('queued', 'running')`, [P1D1.id]);
+  await q(`select public.ai_enqueue($1, 'consolidate', null)`, [P1D1.id]);
+  await q(`select public.ai_enqueue($1, 'extract', $2)`, [P1D1.id, late]);
+  assert.equal(await openJobs(P1D1.id, 'consolidate'), 0, 'analyse déjà livrée : pas de seconde');
+  assert.equal(await openJobs(P1D1.id, 'extract'), 0);
+  await q(`select public.ai_enqueue($1, 'render', null)`, [P1D1.id]);
+  assert.equal(await openJobs(P1D1.id, 'render'), 1, 'rendu après correction toujours possible');
+  // Pièce du manifeste modifiée après coup (chemin / taille) : refusée.
+  await q(`update public.dossier_documents set size_bytes = 424242 where id = $1`, [P1D2.docs[0]]);
+  await asService();
+  assert.equal((await q(`select public.trial_check($1, 'extract', $2, 1) as r`, [P1D2.id, P1D2.docs[0]]))[0].r, 'PIECE_MODIFIEE');
+  await asSuperuser();
+  await q(`update public.dossier_documents set size_bytes = null where id = $1`, [P1D2.docs[0]]);
+  // Au plus trois travaux de consolidation distincts par emplacement (échecs compris).
+  for (let i = 1; i <= 4; i++) {
+    const j = await jobOf(P1D2.id, 'consolidate');
+    await asService();
+    const r = (await q('select public.trial_allows($1, null) as r', [j]))[0].r;
+    assert.equal(r, i <= 3 ? null : 'TENTATIVES_ANALYSE_EPUISEES', `travail distinct n° ${i}`);
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'failed', finished_at = now() where id = $1`, [j]);
+    await q(`select public.ai_enqueue($1, 'consolidate', null)`, [P1D2.id]);
+  }
+  assert.equal((await trialSlots(P1))[1].analysis_job_count, 3);
+  assert.ok((await trialMotifs('controle_refuse')).includes('TENTATIVES_ANALYSE_EPUISEES'));
+});
+
+await test('Essai : suppression (pièces, dossier, compte) puis nouvelle tentative — toujours refusée, dépense conservée', async () => {
+  await asSuperuser();
+  await q('delete from public.dossier_documents where dossier_id = $1', [P1D1.id]);
+  await q('delete from public.dossiers where id = $1', [P1D1.id]);
+  await q('update public.dossiers set deleted_at = now() where id = $1', [P1D2.id]);
+  assert.equal((await q('select 1 from public.ai_extractions where dossier_id = $1', [P1D1.id])).length, 0, 'résultats partis avec le dossier');
+  assert.equal((await trialSlots(P1)).length, 2, 'emplacements conservés');
+  assert.equal(Number((await trialRow(P1)).spent_cents), 50, 'dépense conservée');
+  const D4 = await trialDossier(P1, 'Essai P1 — dossier 4');
+  const r = await trialClaim(P1, D4.id, 'cle-essai-0005');
+  assert.deepEqual([r.ok, r.reason], [false, 'EMPLACEMENTS_EPUISES']);
+  // Nouvelle session / réémission d'accès : rien n'est lié à la session.
+  assert.equal((await trialOpen(P1)).reason, 'DEJA_OUVERT');
+  // Compte supprimé puis recréé (alias de la même adresse) : l'essai existant est rattaché.
+  const before = await trialRow(P1);
+  await asSuperuser();
+  await q('delete from auth.users where id = $1', [P1]);
+  assert.equal((await q('select count(*)::int n from public.trial_accounts where id = $1', [before.id]))[0].n, 1, 'essai conservé sans le compte');
+  const P1BIS = await newUser('p.rospect.un+retour@gmail.com');
+  const o = await trialOpen(P1BIS);
+  assert.deepEqual([o.ok, o.reason, o.trial_id], [true, 'RATTACHE', before.id]);
+  assert.equal((await trialSlots(P1BIS)).length, 2);
+  const D5 = await trialDossier(P1BIS, 'Essai P1 bis');
+  assert.equal((await trialClaim(P1BIS, D5.id, 'cle-essai-0006')).reason, 'EMPLACEMENTS_EPUISES');
+  assert.equal((await q('select count(*)::int n from public.trial_accounts'))[0].n, 1);
+});
+
+const P2D1 = await trialDossier(P2, 'Essai P2 — dossier 1');
+const P2D2 = await trialDossier(P2, 'Essai P2 — dossier 2');
+await test('Essai : expiration — plus aucune réservation ni lecture, résultats conservés', async () => {
+  assert.equal((await trialOpen(P2)).reason, 'OUVERT');
+  assert.equal((await trialClaim(P2, P2D1.id, 'cle-p2-0001')).slot, 1);
+  const jx = await jobOf(P2D1.id, 'extract');
+  await asSuperuser();
+  await q(`update public.trial_accounts set expires_at = now() - interval '1 minute' where user_id = $1`, [P2]);
+  const r = await trialClaim(P2, P2D2.id, 'cle-p2-0002');
+  assert.deepEqual([r.ok, r.reason], [false, 'ESSAI_EXPIRE']);
+  await asService();
+  assert.equal((await q('select public.trial_allows($1, 1) as r', [jx]))[0].r, 'ESSAI_EXPIRE');
+  assert.equal((await q(`select public.trial_check($1, 'consolidate', null, null) as r`, [P2D1.id]))[0].r, 'ESSAI_EXPIRE');
+  assert.equal((await q(`select public.trial_check($1, 'render', null, null) as r`, [P2D1.id]))[0].r, null);
+  // Reprise d'une réservation déjà faite : toujours reconnue, sans rien relancer.
+  assert.equal((await trialClaim(P2, P2D1.id, 'cle-p2-0001')).reason, 'REJEU');
+  assert.equal((await trialSlots(P2)).length, 1);
+});
+
+const P3D1 = await trialDossier(P3, 'Essai P3 — dossier 1');
+const P3D2 = await trialDossier(P3, 'Essai P3 — dossier 2');
+await test('Essai : suspension par un administrateur, budget individuel, plafond global', async () => {
+  assert.equal((await trialOpen(P3)).reason, 'OUVERT');
+  const P4 = await newUser('prospect-quatre@test.local');
+  assert.equal((await trialOpen(P4)).reason, 'PLAFOND_GLOBAL_ATTEINT', '3 essais ouverts, plafond 3');
+  assert.equal((await trialClaim(P3, P3D1.id, 'cle-p3-0001')).slot, 1);
+  assert.equal(await openJobs(P3D1.id, 'extract'), 1);
+  await asUser(P3);
+  await rejects(q(`select public.trial_admin_suspend($1, 'auto-suspension')`, [P3]), /FORBIDDEN/);
+  await asUser(P3);
+  await rejects(q('select public.trial_admin_resume($1)', [P3]), /FORBIDDEN/);
+  await asUser(P3);
+  await rejects(q('select public.trial_admin_set_budget($1, 99999)', [P3]), /FORBIDDEN/);
+  await asUser(ADMIN);
+  await rejects(q(`select public.trial_admin_suspend($1, ' ')`, [P3]), /MOTIF_REQUIS/);
+  await asUser(ADMIN);
+  await q(`select public.trial_admin_suspend($1, 'usage abusif présumé')`, [P3]);
+  const jx = await jobOf(P3D1.id, 'extract');
+  assert.equal(await openJobs(P3D1.id, 'extract'), 0, 'travaux en attente annulés');
+  assert.equal(await openJobs(P3D1.id, 'consolidate'), 0);
+  assert.equal((await trialClaim(P3, P3D2.id, 'cle-p3-0002')).reason, 'ESSAI_SUSPENDU');
+  await asService();
+  assert.equal((await q('select public.trial_allows($1, 1) as r', [jx]))[0].r, 'ESSAI_SUSPENDU');
+  await asSuperuser();
+  await q(`select public.ai_enqueue($1, 'extract', $2)`, [P3D1.id, P3D1.docs[0]]);
+  assert.equal(await openJobs(P3D1.id, 'extract'), 0, 'suspendu : rien n\'est remis en file');
+  // Reprise, puis budget individuel épuisé.
+  await asUser(ADMIN);
+  await q('select public.trial_admin_resume($1)', [P3]);
+  await asUser(ADMIN);
+  await q('select public.trial_admin_set_budget($1, 0)', [P3]);
+  assert.equal((await trialClaim(P3, P3D2.id, 'cle-p3-0002')).reason, 'BUDGET_ESSAI_EPUISE');
+  await asService();
+  assert.equal((await q(`select public.trial_check($1, 'extract', $2, 1) as r`, [P3D1.id, P3D1.docs[0]]))[0].r, 'BUDGET_ESSAI_EPUISE');
+  await asUser(ADMIN);
+  await q('select public.trial_admin_set_budget($1, 500)', [P3]);
+  assert.equal((await trialClaim(P3, P3D2.id, 'cle-p3-0002')).slot, 2);
+  // Interrupteur global : fermeture = arrêt immédiat des lectures d'essai.
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(false, null, null, null)');
+  await asService();
+  assert.equal((await q(`select public.trial_check($1, 'extract', $2, 1) as r`, [P3D2.id, P3D2.docs[0]]))[0].r, 'ESSAIS_FERMES');
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(true, null, null, null)');
+  await asSuperuser();
+  const kinds = (await q(`select kind from public.trial_events where user_id = $1`, [P3])).map((e) => e.kind);
+  for (const k of ['ouverture', 'suspension', 'reprise', 'budget_modifie', 'emplacement_reserve', 'emplacement_refuse']) assert.ok(kinds.includes(k), `journal : ${k}`);
+});
+
+await test('Essai : isolation RLS — un prospect ne voit que son essai ; journal et réglages réservés à l\'administration', async () => {
+  await asUser(P2);
+  const mine = await q('select user_id from public.trial_accounts');
+  assert.deepEqual(mine.map((r) => r.user_id), [P2]);
+  const slots = await q('select dossier_id from public.trial_slots');
+  assert.deepEqual(slots.map((r) => r.dossier_id), [P2D1.id]);
+  assert.equal((await q('select 1 from public.trial_events')).length, 0, 'journal privé');
+  assert.equal((await q('select 1 from public.trial_settings')).length, 0);
+  await asUser(P3);
+  assert.deepEqual((await q('select user_id from public.trial_accounts')).map((r) => r.user_id), [P3]);
+  assert.equal((await q('select 1 from public.trial_slots where dossier_id = $1', [P2D1.id])).length, 0, 'P3 ne voit pas l\'emplacement de P2');
+  assert.equal((await q('select 1 from public.trial_events')).length, 0, 'motif de suspension invisible du prospect');
+  await asUser(A);
+  assert.equal((await q('select 1 from public.trial_accounts')).length, 0);
+  assert.equal((await q('select 1 from public.trial_slots')).length, 0);
+  await asAnon();
+  assert.equal((await q('select 1 from public.trial_accounts').catch(() => [])).length, 0);
+  assert.equal((await q('select 1 from public.trial_slots').catch(() => [])).length, 0);
+  await asUser(P3);
+  await rejects(q(`insert into public.trial_events (kind) values ('faux')`), /row-level security/);
+  await asUser(P3);
+  await rejects(q(`insert into public.trial_accounts (user_id, email_fingerprint, expires_at, budget_cents) values ($1, 'x', now() + interval '1 day', 1)`, [A]), /row-level security/);
+  await asUser(ADMIN);
+  assert.equal((await q('select 1 from public.trial_accounts')).length, 3);
+  assert.ok((await q('select 1 from public.trial_events')).length > 10);
+  assert.equal((await q('select 1 from public.trial_settings')).length, 1);
+});
+
+await test('Essai : abonnés strictement inchangés ; un prospect devenu abonné sort du périmètre de l\'essai', async () => {
+  // Abonné sans essai : même mise en file qu'avant, aucun passage par le journal d'essai.
+  await asSuperuser();
+  const events = (await q('select count(*)::int n from public.trial_events'))[0].n;
+  const SUB = await newUser('abonne-sans-essai@test.local');
+  await subscribe(SUB, 'essentiel');
+  const D = await insertDossier(SUB, { title: 'Abonné — dossier' });
+  await addPiece(SUB, D, 'avant.pdf');
+  await asUser(SUB);
+  await q('select public.enable_ai_processing($1, $2)', [D, 'ia-2026-10']);
+  const second = await addPiece(SUB, D, 'apres.pdf');
+  assert.equal(await openJobs(D, 'extract'), 2, 'pièce ajoutée après activation : mise en file (pas de manifeste)');
+  assert.equal(await openJobs(D, 'consolidate'), 1);
+  const jx = await jobOf(D, 'extract');
+  const jc = await jobOf(D, 'consolidate');
+  await asService();
+  assert.equal((await q('select public.trial_allows($1, 9999) as r', [jx]))[0].r, null);
+  assert.equal((await q('select public.trial_allows($1, null) as r', [jc]))[0].r, null);
+  assert.equal((await q(`select public.trial_check($1, 'extract', $2, 9999) as r`, [D, second]))[0].r, null);
+  assert.equal((await q('select public.ai_quota_allows_pages($1, 51) as a', [SUB]))[0].a, false, 'quota de l\'offre toujours appliqué');
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages, cost_cents) values ($1, $2, $3, 'ok', 2, 5)`, [D, SUB, second]);
+  await asSuperuser();
+  assert.equal((await q('select count(*)::int n from public.trial_events'))[0].n, events, 'aucune trace d\'essai pour un abonné');
+  assert.equal((await q('select count(*)::int n from public.trial_accounts where user_id = $1', [SUB]))[0].n, 0);
+  // Une fermeture des essais n'affecte pas l'abonné.
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(false, null, null, null)');
+  await addPiece(SUB, D, 'encore.pdf');
+  assert.equal(await openJobs(D, 'extract'), 3);
+  await asUser(ADMIN);
+  await q('select public.trial_admin_configure(true, null, null, null)');
+  // Prospect P3 (2 emplacements pris) : pièce tardive refusée, puis il s'abonne → règles de l'offre.
+  const late = await addPiece(P3, P3D2.id, 'tardive.pdf');
+  await asSuperuser();
+  assert.equal((await q('select 1 from public.ai_jobs where document_id = $1', [late])).length, 0);
+  await subscribe(P3, 'essentiel');
+  const after = await addPiece(P3, P3D2.id, 'apres-abonnement.pdf');
+  await asSuperuser();
+  assert.equal((await q(`select 1 from public.ai_jobs where document_id = $1 and status = 'queued'`, [after])).length, 1, 'abonné : plus de manifeste');
+  const D3 = await insertDossier(P3, { title: 'P3 abonné — 3e dossier' });
+  await asUser(P3);
+  await q('select public.enable_ai_processing($1, $2)', [D3, 'ia-2026-10']);
+  assert.ok((await q('select enabled_at from public.dossier_ai_settings where dossier_id = $1', [D3]))[0].enabled_at, 'troisième dossier : par abonnement uniquement');
+});
+
+await test('Essai : prospect devenu abonné — paiement en retard ou résiliation en période payée = toujours abonné ; abonnement terminé = essai de nouveau', async () => {
+  // Revue adverse : la garde ne retenait que « active / trialing ». Or l'abonnement
+  // courant (dossier_entitlement, quotas de l'offre) couvre aussi la période de grâce
+  // Stripe (past_due) et la résiliation tant que la période payée court : un client
+  // payant voyait ses deux premiers dossiers (ceux de l'essai) cesser d'être traités,
+  // en silence, alors que ses autres dossiers continuaient.
+  for (const [status, label] of [['past_due', 'paiement en retard'], ['canceled', 'résilié, période payée en cours']]) {
+    await subscribe(P3, 'essentiel', { status });
+    await asService();
+    assert.ok((await q('select pages_limit from public.ai_quota_state($1)', [P3]))[0].pages_limit > 0, `${label} : quota de l'offre toujours ouvert`);
+    const piece = await addPiece(P3, P3D2.id, `client-${status}.pdf`);
+    await asSuperuser();
+    assert.equal((await q(`select 1 from public.ai_jobs where document_id = $1 and status = 'queued'`, [piece])).length, 1, `${label} : dossier d'essai traité comme les autres dossiers du client`);
+    const j = await jobOf(P3D2.id, 'extract');
+    await asService();
+    assert.equal((await q('select public.trial_allows($1, 9999) as r', [j]))[0].r, null, `${label} : worker non bloqué par l'essai`);
+  }
+  // Abonnement réellement terminé (période payée échue) : la garde d'essai s'applique de nouveau.
+  await subscribe(P3, 'essentiel', { status: 'canceled', start: new Date(Date.now() - 40 * 86400000).toISOString(), end: new Date(Date.now() - 86400000).toISOString() });
+  const apres = await addPiece(P3, P3D2.id, 'apres-fin-abonnement.pdf');
+  await asSuperuser();
+  assert.equal((await q('select 1 from public.ai_jobs where document_id = $1', [apres])).length, 0, 'abonnement terminé : pièce hors manifeste refusée');
+  await asUser(P3);
+  await rejects(q('select public.enable_ai_processing($1, $2)', [P3D1.id, 'ia-2026-10']), /SUBSCRIPTION_REQUIRED/);
+  // État attendu par le test de retour arrière : P3 abonné actif.
+  await subscribe(P3, 'essentiel');
+});
+
+await test('Essai : retour arrière niveau 1 — garde retirée, dossiers d\'essai non abonnés désactivés, compteurs conservés', async () => {
+  await asSuperuser();
+  const slots = (await q('select count(*)::int n from public.trial_slots'))[0].n;
+  const journal = (await q('select count(*)::int n from public.trial_events'))[0].n;
+  await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261125120000_essai_prospect.down.sql'), 'utf8'));
+  const [r] = await q(`select to_regprocedure('public.trial_claim_slot(uuid, uuid, text, text)') as c, to_regprocedure('public.trial_allows(uuid, integer)') as a,
+                              to_regclass('public.trial_slots') as t,
+                              (select count(*)::int from pg_trigger where tgname = 'ai_jobs_trial_gate') as g`);
+  assert.deepEqual([r.c, r.a, r.g], [null, null, 0]);
+  assert.ok(r.t, 'tables conservées');
+  assert.equal((await q('select count(*)::int n from public.trial_slots'))[0].n, slots);
+  assert.equal((await q('select count(*)::int n from public.trial_events'))[0].n, journal);
+  assert.equal((await q('select enabled from public.trial_settings'))[0].enabled, false);
+  assert.equal((await q('select enabled_at from public.dossier_ai_settings where dossier_id = $1', [P2D1.id]))[0].enabled_at, null, 'dossier d\'essai (non abonné) désactivé');
+  assert.equal(await openJobs(P2D1.id, 'extract'), 0);
+  assert.ok((await q('select enabled_at from public.dossier_ai_settings where dossier_id = $1', [P3D2.id]))[0].enabled_at, 'prospect devenu abonné : dossier laissé actif');
+  await rejects(q('delete from public.trial_slots'), /ESSAI_IMMUABLE/);
+});
+
+// ── Messagerie directe (migration 20261125130000) ───────────────────────────
+const MAIL_ENC = 'v1.' + 'A'.repeat(16) + '.' + 'B'.repeat(40);
+await test('Messagerie directe : droit par offre, cloisonnement, jetons inaccessibles et jamais en clair', async () => {
+  const MA = await newUser('mail-a@test.local');
+  const MB = await newUser('mail-b@test.local');
+  await subscribe(MA, 'essentiel');
+  await asUser(MA);
+  assert.equal((await q('select public.mail_connect_access() as ok'))[0].ok, false, 'Essentiel : non inclus');
+  await rejects(q('select public.mail_connect_included($1)', [MA]), /permission denied/);
+  await rejects(q('select public.mail_connection_has_reception($1)', [MA]), /permission denied/);
+  await subscribe(MA, 'entrepreneur');
+  await asUser(MA);
+  assert.equal((await q('select public.mail_connect_access() as ok'))[0].ok, true, 'Entrepreneur : inclus');
+  await asAnon();
+  await rejects(q('select public.mail_connect_access()'), /permission denied/);
+
+  // Aucune écriture directe par un client : ni connexion, ni message, ni jeton.
+  await asUser(MA);
+  await rejects(q(`insert into public.mail_connections (user_id, provider) values ($1, 'gmail')`, [MA]), /row-level security/);
+  await asSuperuser();
+  const [c] = await q(`insert into public.mail_connections (user_id, provider, address) values ($1, 'gmail', 'a@example.com') returning id, status, history_import, import_since`, [MA]);
+  assert.equal(c.status, 'pending');
+  assert.equal(c.history_import, false, 'historique global désactivé par défaut');
+  assert.ok(Math.abs(Date.now() - new Date(c.import_since).getTime()) < 60_000, 'périmètre : à partir de la connexion');
+  await rejects(q(`insert into public.mail_connections (user_id, provider) values ($1, 'yahoo')`, [MB]), /check/);
+
+  // Jetons : format chiffré imposé par la base, table sans aucun accès client.
+  await rejects(q(`insert into public.mail_connection_tokens (connection_id, refresh_token_enc) values ($1, '1//jeton-en-clair')`, [c.id]), /check/);
+  await rejects(q(`insert into public.mail_connection_tokens (connection_id, refresh_token_enc, access_token_enc) values ($1, $2, 'ya29.en-clair')`, [c.id, MAIL_ENC]), /check/);
+  await q(`insert into public.mail_connection_tokens (connection_id, refresh_token_enc, access_token_enc) values ($1, $2, $2)`, [c.id, MAIL_ENC]);
+  for (const who of [MA, MB]) {
+    await asUser(who);
+    await rejects(q('select * from public.mail_connection_tokens'), /permission denied/);
+    await rejects(q(`insert into public.mail_connection_tokens (connection_id, refresh_token_enc) values ($1, $2)`, [c.id, MAIL_ENC]), /permission denied/);
+    await rejects(q('delete from public.mail_connection_tokens'), /permission denied/);
+  }
+  await asAnon();
+  await rejects(q('select * from public.mail_connection_tokens'), /permission denied/);
+  await asSuperuser();
+  const [rls] = await (q(`select relrowsecurity as on, (select count(*)::int from pg_policies where tablename = 'mail_connection_tokens') as policies from pg_class where oid = 'public.mail_connection_tokens'::regclass`));
+  assert.equal(rls.on, true);
+  assert.equal(rls.policies, 0, 'aucune policy : rôle serveur seul');
+
+  // Cloisonnement : le titulaire lit sa connexion, pas un autre compte.
+  await asUser(MA);
+  assert.equal((await q('select count(*)::int n from public.mail_connections'))[0].n, 1);
+  await q(`update public.mail_connections set status = 'connected', address = 'pirate@example.com'`);
+  await asUser(MB);
+  assert.equal((await q('select count(*)::int n from public.mail_connections'))[0].n, 0, 'B ne voit pas la connexion de A');
+  await asSuperuser();
+  const [still] = await q('select status, address from public.mail_connections where id = $1', [c.id]);
+  assert.deepEqual([still.status, still.address], ['pending', 'a@example.com'], 'aucune mise à jour directe par le client');
+
+  // Une boîte n'est reliée qu'à un compte ; une connexion active par fournisseur.
+  await rejects(q(`insert into public.mail_connections (user_id, provider, address) values ($1, 'gmail', 'A@Example.com')`, [MB]), /mail_connections_mailbox_once/);
+  await rejects(q(`insert into public.mail_connections (user_id, provider, address) values ($1, 'gmail', 'autre@example.com')`, [MA]), /mail_connections_one_active/);
+});
+
+await test('Messagerie directe : « connected » après réception réelle, dédup, classement, pause/reprise, déconnexion', async () => {
+  const MA = await newUser('mail-c@test.local');
+  const MB = await newUser('mail-d@test.local');
+  await subscribe(MA, 'entrepreneur');
+  await subscribe(MB, 'entrepreneur');
+  const DA = await insertDossier(MA, { title: 'Dossier messagerie' });
+  const DB = await insertDossier(MB, { title: 'Dossier de B' });
+  await asSuperuser();
+  const [c] = await q(`insert into public.mail_connections (user_id, provider, address, sync_cursor, subscription_id, watch_expires_at) values ($1, 'microsoft', 'c@contoso.com', 'https://graph.microsoft.com/v1.0/x', 'sub-1', now() + interval '3 days') returning id`, [MA]);
+  await q(`insert into public.mail_connection_tokens (connection_id, refresh_token_enc) values ($1, $2)`, [c.id, MAIL_ENC]);
+
+  // « connected » refusé tant qu'aucun message réel n'est enregistré.
+  await rejects(q(`update public.mail_connections set status = 'connected' where id = $1`, [c.id]), /MAIL_CONNECTED_REQUIRES_RECEPTION/);
+  await rejects(q(`insert into public.mail_connections (user_id, provider, status) values ($1, 'gmail', 'connected')`, [MA]), /MAIL_CONNECTED_REQUIRES_RECEPTION/);
+  // Un message hors périmètre (filtered) ou en cours (received) ne confirme rien.
+  await q(`insert into public.mail_messages (connection_id, user_id, provider, message_id, status) values ($1, $2, 'microsoft', 'hors-perimetre', 'filtered'), ($1, $2, 'microsoft', 'en-cours', 'received')`, [c.id, MA]);
+  await rejects(q(`update public.mail_connections set status = 'connected' where id = $1`, [c.id]), /MAIL_CONNECTED_REQUIRES_RECEPTION/);
+  const [m1] = await q(`insert into public.mail_messages (connection_id, user_id, provider, message_id, from_addr, subject, status, suggested_dossier_id) values ($1, $2, 'microsoft', 'M1', 'f@example.org', 'Contrat', 'a_classer', $3) returning id`, [c.id, MA, DA]);
+  await q(`update public.mail_connections set status = 'connected' where id = $1`, [c.id]);
+
+  // Dédup : fournisseur + identifiant, par compte.
+  await rejects(q(`insert into public.mail_messages (connection_id, user_id, provider, message_id) values ($1, $2, 'microsoft', 'M1')`, [c.id, MA]), /mail_messages_dedup/);
+  const [cb] = await q(`insert into public.mail_connections (user_id, provider, address) values ($1, 'microsoft', 'd@contoso.com') returning id`, [MB]);
+  await q(`insert into public.mail_messages (connection_id, user_id, provider, message_id, status) values ($1, $2, 'microsoft', 'M1', 'a_classer')`, [cb.id, MB]);
+
+  // Cloisonnement des messages et du journal ; aucune écriture directe.
+  await asUser(MB);
+  assert.equal((await q(`select count(*)::int n from public.mail_messages where user_id = $1`, [MA]))[0].n, 0, 'B ne voit pas les messages de A');
+  await rejects(q('select public.mail_message_assign($1, $2)', [m1.id, DB]), /FORBIDDEN/);
+  await rejects(q('select public.mail_message_ignore($1)', [m1.id]), /FORBIDDEN/);
+  await rejects(q('select public.mail_connection_pause($1)', [c.id]), /FORBIDDEN/);
+  await rejects(q('select public.mail_connection_resume($1)', [c.id]), /FORBIDDEN/);
+  await rejects(q('select public.mail_connection_disconnect($1)', [c.id]), /FORBIDDEN/);
+  await asUser(MA);
+  assert.equal((await q('select count(*)::int n from public.mail_messages'))[0].n, 3);
+  await q(`update public.mail_messages set status = 'stored', dossier_id = $1`, [DA]);
+  await rejects(q(`insert into public.mail_messages (connection_id, user_id, provider, message_id) values ($1, $2, 'microsoft', 'faux')`, [c.id, MA]), /row-level security/);
+  await rejects(q(`insert into public.mail_connection_events (connection_id, user_id, type) values ($1, $2, 'faux')`, [c.id, MA]), /row-level security/);
+  assert.equal((await q(`select status from public.mail_messages where id = $1`, [m1.id]))[0].status, 'a_classer', 'aucune mise à jour directe');
+  // Aucune remise à zéro par suppression directe (dédup, réception, journal).
+  await q('delete from public.mail_messages');
+  await q('delete from public.mail_connection_events');
+  await q('delete from public.mail_connections');
+  assert.equal((await q('select count(*)::int n from public.mail_messages'))[0].n, 3, 'aucune suppression directe');
+  assert.equal((await q('select count(*)::int n from public.mail_connections'))[0].n, 1, 'aucune suppression directe');
+  // Le classement ne vaut que pour SON message : celui d'un autre compte, même
+  // vers le dossier de ce compte, est refusé (paramètres d'un autre utilisateur).
+  await asUser(MB);
+  await rejects(q('select public.mail_message_assign($1, $2)', [m1.id, DA]), /FORBIDDEN/);
+  await asUser(MA);
+
+  // Classement par le titulaire : dossier d'un autre refusé, puis mise en file.
+  await rejects(q('select public.mail_message_assign($1, $2)', [m1.id, DB]), /FORBIDDEN/);
+  await q('select public.mail_message_assign($1, $2)', [m1.id, DA]);
+  const [queued] = await q('select status, dossier_id, classified_at from public.mail_messages where id = $1', [m1.id]);
+  assert.deepEqual([queued.status, queued.dossier_id], ['queued', DA]);
+  assert.ok(queued.classified_at);
+  await rejects(q('select public.mail_message_assign($1, $2)', [m1.id, DA]), /MAIL_MESSAGE_NOT_PENDING/);
+  await rejects(q('select public.mail_message_ignore($1)', [m1.id]), /MAIL_MESSAGE_NOT_PENDING/);
+  await asSuperuser();
+  const [m2] = await q(`insert into public.mail_messages (connection_id, user_id, provider, message_id, status) values ($1, $2, 'microsoft', 'M2', 'a_classer') returning id`, [c.id, MA]);
+  await q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'dossier_cloture', 'Dossier clôturé')`, [DA, MA]);
+  await asUser(MA);
+  await rejects(q('select public.mail_message_assign($1, $2)', [m2.id, DA]), /DOSSIER_CLOTURE/);
+  await q('select public.mail_message_ignore($1)', [m2.id]);
+  assert.equal((await q('select status from public.mail_messages where id = $1', [m2.id]))[0].status, 'ignored');
+
+  // Pause puis reprise : le périmètre repart de maintenant, curseur remis à zéro.
+  await asSuperuser();
+  await q(`update public.mail_connections set import_since = now() - interval '10 days' where id = $1`, [c.id]);
+  await asUser(MA);
+  await q('select public.mail_connection_pause($1)', [c.id]);
+  await q('select public.mail_connection_pause($1)', [c.id]);
+  assert.equal((await q('select status from public.mail_connections where id = $1', [c.id]))[0].status, 'paused');
+  await subscribe(MA, 'essentiel');
+  await asUser(MA);
+  await rejects(q('select public.mail_connection_resume($1)', [c.id]), /FEATURE_NOT_INCLUDED/);
+  await subscribe(MA, 'entrepreneur');
+  await asUser(MA);
+  await q('select public.mail_connection_resume($1)', [c.id]);
+  const [res] = await q('select status, sync_cursor, watch_expires_at, import_since from public.mail_connections where id = $1', [c.id]);
+  assert.equal(res.status, 'connected', 'déjà confirmée par une réception réelle');
+  assert.equal(res.sync_cursor, null);
+  assert.equal(res.watch_expires_at, null);
+  assert.ok(Date.now() - new Date(res.import_since).getTime() < 60_000, 'rien de la pause n’est importé');
+  assert.equal((await q(`select count(*)::int n from public.mail_connection_events where connection_id = $1 and type in ('pause', 'reprise')`, [c.id]))[0].n, 2);
+  // Reprise d'une connexion jamais confirmée : retour à « pending », pas « connected ».
+  await asSuperuser();
+  await q(`delete from public.mail_messages where connection_id = $1`, [cb.id]);
+  await asUser(MB);
+  await q('select public.mail_connection_pause($1)', [cb.id]);
+  await q('select public.mail_connection_resume($1)', [cb.id]);
+  assert.equal((await q('select status from public.mail_connections where id = $1', [cb.id]))[0].status, 'pending');
+
+  // Déconnexion : statut révoqué ET jetons effacés ; historique conservé ; terminal.
+  await asUser(MA);
+  await q('select public.mail_connection_disconnect($1)', [c.id]);
+  const [rev] = await q('select status, revoked_at, sync_cursor, subscription_id from public.mail_connections where id = $1', [c.id]);
+  assert.equal(rev.status, 'revoked');
+  assert.ok(rev.revoked_at);
+  assert.deepEqual([rev.sync_cursor, rev.subscription_id], [null, null]);
+  assert.equal((await q('select count(*)::int n from public.mail_messages where connection_id = $1', [c.id]))[0].n, 4, 'historique conservé');
+  await rejects(q('select public.mail_connection_resume($1)', [c.id]), /MAIL_CONNECTION_REVOKED/);
+  await rejects(q('select public.mail_connection_pause($1)', [c.id]), /MAIL_CONNECTION_REVOKED/);
+  await q('select public.mail_connection_disconnect($1)', [c.id]);
+  await asSuperuser();
+  assert.equal((await q('select count(*)::int n from public.mail_connection_tokens where connection_id = $1', [c.id]))[0].n, 0, 'jetons effacés');
+  await rejects(q(`update public.mail_connections set status = 'pending' where id = $1`, [c.id]), /MAIL_CONNECTION_REVOKED/);
+  // Reconnecter = nouvelle connexion (nouvelle autorisation), même boîte possible.
+  await q(`insert into public.mail_connections (user_id, provider, address) values ($1, 'microsoft', 'c@contoso.com')`, [MA]);
+});
+
+await test('Messagerie directe : retour arrière niveau 1 — jetons effacés, connexions révoquées, historique conservé', async () => {
+  await asSuperuser();
+  const messages = (await q('select count(*)::int n from public.mail_messages'))[0].n;
+  assert.ok((await q(`select count(*)::int n from public.mail_connections where status <> 'revoked'`))[0].n > 0);
+  await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261125130000_messagerie_directe.down.sql'), 'utf8'));
+  assert.equal((await q('select count(*)::int n from public.mail_connection_tokens'))[0].n, 0);
+  assert.equal((await q(`select count(*)::int n from public.mail_connections where status <> 'revoked'`))[0].n, 0);
+  assert.equal((await q('select count(*)::int n from public.mail_messages'))[0].n, messages, 'historique conservé');
+  const [r] = await q(`select to_regprocedure('public.mail_connection_resume(uuid)') as r, to_regprocedure('public.mail_connect_access()') as a, to_regclass('public.mail_connections') as t`);
+  assert.equal(r.r, null);
+  assert.equal(r.a, null);
+  assert.ok(r.t, 'tables conservées');
+  // La migration est rejouable après le retour arrière (idempotente).
+  await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261125130000_messagerie_directe.sql'), 'utf8'));
+  assert.ok((await q(`select to_regprocedure('public.mail_connection_resume(uuid)') as r`))[0].r);
+});
+
+// ── Supervision fondateur (migration 20261125140000) ────────────────────────
+await test('Supervision : lecture agrégée — non-admin refusé, agrégats exacts, aucun contenu', async () => {
+  const alerte = (o, code) => o.alertes.find((a) => a.code === code)?.valeur ?? 0;
+  const overview = async () => (await q('select public.admin_supervision_overview() as o'))[0].o;
+  // Refus : anonyme, client, écriture directe des réglages.
+  await asAnon();
+  await rejects(q('select public.admin_supervision_overview()'), /permission denied/);
+  await asUser(A);
+  await rejects(q('select public.admin_supervision_overview()'), /FORBIDDEN/);
+  await rejects(q(`select public.ai_admin_set_pause(true, 'tentative client')`), /FORBIDDEN/);
+  await rejects(q('select public.ai_admin_set_budget_alert(100)'), /FORBIDDEN/);
+  assert.equal((await q('select * from public.ai_engine_control')).length, 0, 'client : réglages illisibles');
+  await asUser(ADMIN);
+  await q('update public.ai_engine_control set paused_at = now()');
+  await asSuperuser();
+  assert.equal((await q('select paused_at from public.ai_engine_control'))[0].paused_at, null, 'aucune écriture directe, même admin');
+
+  await asUser(ADMIN);
+  const before = await overview();
+  assert.equal(before.version, 1);
+  assert.equal(before.moteur.installe, true);
+  assert.equal(before.moteur.en_pause, false);
+
+  // Données fictives : deux comptes, pièces, extractions, travaux, e-mails.
+  const S1 = await newUser('supervision-1@test.local');
+  const S2 = await newUser('supervision-2@test.local');
+  await subscribe(S1, 'essentiel'); // 50 pages, 0 action
+  await subscribe(S2, 'entrepreneur'); // 150 pages, 20 actions
+  const D1 = await insertDossier(S1, { title: 'Titre confidentiel S1' });
+  const D2 = await insertDossier(S2, { title: 'Titre confidentiel S2' });
+  await asSuperuser();
+  const doc = async (d, u, name, size, deleted = false) => (await q(
+    `insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, size_bytes, deleted_at)
+     values ($1::uuid, $2::uuid, $2::text || '/' || $1::text || '/' || $3::text, $3::text, 'piece', $4::bigint,
+             case when $5::boolean then now() end) returning id`,
+    [d, u, name, size, deleted],
+  ))[0].id;
+  const d1a = await doc(D1, S1, 'secret-contrat.pdf', 1000);
+  await doc(D1, S1, 'secret-corbeille.pdf', 2500, true);
+  await doc(D1, S1, 'secret-sans-taille.pdf', null);
+  const d2a = await doc(D2, S2, 'secret-facture.pdf', 4000);
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages, cost_cents, data)
+           values ($1, $2, $3, 'ok', 45, 12.5, '{"texte":"contenu extrait confidentiel"}')`, [D1, S1, d1a]);
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages, cost_cents)
+           values ($1, $2, $3, 'ok', 150, 30)`, [D2, S2, d2a]);
+  await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, cost_cents)
+           values ($1, $2, 1, '{"resume":"synthèse confidentielle"}', 7.5)`, [D1, S1]);
+  const job = async (kind, status, attempts, runAfter, lastError, finished) => (await q(
+    `insert into public.ai_jobs (dossier_id, user_id, kind, status, attempts, run_after, last_error, finished_at)
+     values ($1, $2, $3, $4, $5, now() - $6::interval, $7, case when $8::boolean then now() end) returning id`,
+    [D1, S1, kind, status, attempts, runAfter, lastError, finished],
+  ))[0].id;
+  const stuck = await job('consolidate', 'queued', 1, '2 hours', 'erreur passagère boom', false);
+  await job('extract', 'failed', 3, '0 seconds', 'erreur définitive boom', true);
+  await job('render', 'failed', 3, '0 seconds', 'erreur définitive boom', true);
+  await job('extract', 'failed', 3, '0 seconds', 'traitement interrompu (délai dépassé ou panne du worker)', true);
+  await job('extract', 'failed', 1, '0 seconds', 'BUDGET: plafond mensuel atteint — traitement en pause', true);
+  await job('publish', 'done', 1, '0 seconds', null, true);
+  await q(`insert into public.inbound_emails (user_id, dossier_id, provider_email_id, from_addr, subject, status)
+           values ($1, $2, 'sup_err', 'exp@externe.fr', 'Objet confidentiel', 'error'),
+                  ($1, $2, 'sup_ok', 'exp@externe.fr', 'Objet confidentiel', 'stored')`, [S1, D1]);
+
+  await asUser(ADMIN);
+  const o = await overview();
+  const at = (obj, path) => path.split('.').reduce((v, k) => v?.[k], obj) ?? 0;
+  const delta = (path) => at(o, path) - at(before, path);
+  // File : états, reprises, blocages, échecs par catégorie.
+  assert.equal(delta('file.par_statut.queued'), 1);
+  assert.equal(delta('file.par_statut.failed'), 4);
+  assert.equal(delta('file.par_statut.done'), 1);
+  assert.equal(delta('file.bloques'), 1);
+  assert.equal(delta('file.reprises_en_cours'), 1);
+  assert.equal(delta('file.termines_24h'), 1);
+  assert.equal(delta('file.echecs_24h'), 4);
+  assert.equal(delta('file.echecs_definitifs_7j'), 3, 'hors pauses budget');
+  assert.equal(delta('file.pauses_budget_mois'), 1);
+  assert.equal(delta('file.erreurs_30j.budget_ou_quota'), 1);
+  assert.equal(delta('file.erreurs_30j.interruption'), 1);
+  assert.equal(delta('file.erreurs_30j.autre'), 2);
+  assert.equal(delta('file.dossiers_multi_echecs_7j'), 1);
+  assert.equal(delta('file.ouverts_par_type.consolidate'), 1);
+  // Traitements, coût global, e-mails, stockage, abonnements.
+  assert.equal(delta('traitements_mois.extractions_ok'), 2);
+  assert.equal(delta('traitements_mois.pages_lues'), 195);
+  assert.equal(delta('traitements_mois.analyses'), 1);
+  assert.equal(delta('budget.cout_global_mois_cents'), 50);
+  assert.equal(delta('emails_entrants.recus_30j'), 2);
+  assert.equal(delta('emails_entrants.stockes_30j'), 1);
+  assert.equal(delta('emails_entrants.en_erreur_7j'), 1);
+  assert.equal(delta('stockage.octets'), 7500);
+  assert.equal(delta('stockage.documents'), 4);
+  assert.equal(delta('stockage.documents_sans_taille'), 1);
+  assert.equal(delta('stockage.octets_corbeille'), 2500);
+  assert.equal(delta('abonnements.par_statut.active'), 2);
+  assert.equal(delta('abonnements.en_cours_par_offre.essentiel'), 1);
+  assert.equal(delta('abonnements.en_cours_par_offre.entrepreneur'), 1);
+  assert.equal(delta('comptes_total'), 2);
+  // Par compte : valeurs exactes.
+  const c1 = o.comptes.find((c) => c.user_id === S1);
+  const c2 = o.comptes.find((c) => c.user_id === S2);
+  assert.deepEqual(c1, {
+    user_id: S1, offre: 'essentiel', statut_abonnement: 'active', cout_ia_mois_cents: 20,
+    pages_utilisees: 45, pages_limite: 50, actions_utilisees: 0, actions_limite: 0, quota_pct: 90,
+    octets: 3500, documents: 3, dossiers: 1,
+  });
+  assert.equal(c2.cout_ia_mois_cents, 30);
+  assert.equal(c2.quota_pct, 100);
+  assert.equal(c2.pages_limite, 150);
+  assert.equal(c2.actions_limite, 20);
+  assert.equal(c2.octets, 4000);
+  assert.ok(o.comptes.indexOf(c2) < o.comptes.indexOf(c1), 'tri : coût décroissant');
+  // Alertes de saturation.
+  assert.equal(alerte(o, 'QUOTA_80') - alerte(before, 'QUOTA_80'), 1);
+  assert.equal(alerte(o, 'QUOTA_ATTEINT') - alerte(before, 'QUOTA_ATTEINT'), 1);
+  assert.equal(alerte(o, 'FILE_BLOQUEE'), o.file.bloques);
+  assert.equal(alerte(o, 'ECHECS_REPETES'), o.file.echecs_definitifs_7j);
+  assert.equal(alerte(o, 'PAUSES_BUDGET'), o.file.pauses_budget_mois);
+  assert.equal(alerte(o, 'EMAILS_EN_ERREUR'), o.emails_entrants.en_erreur_7j);
+  assert.equal(alerte(o, 'BUDGET_GLOBAL_80') + alerte(o, 'BUDGET_GLOBAL_ATTEINT'), 0, 'sans repère : aucune alerte budget');
+  // Repère d'alerte du budget global : 80 % puis atteint ; valeur invalide refusée.
+  const G = o.budget.cout_global_mois_cents;
+  await rejects(q('select public.ai_admin_set_budget_alert(0)'), /PARAMETRE_INVALIDE/);
+  await q('select public.ai_admin_set_budget_alert($1)', [Math.ceil(G / 0.9)]);
+  const o80 = await overview();
+  assert.ok(alerte(o80, 'BUDGET_GLOBAL_80') >= 80 && alerte(o80, 'BUDGET_GLOBAL_80') < 100);
+  assert.equal(o80.budget.repere_alerte_cents, Math.ceil(G / 0.9));
+  await q('select public.ai_admin_set_budget_alert($1)', [Math.max(1, Math.floor(G))]);
+  assert.ok(alerte(await overview(), 'BUDGET_GLOBAL_ATTEINT') >= 100);
+  await q('select public.ai_admin_set_budget_alert(null)');
+  assert.equal((await overview()).budget.repere_alerte_cents, null);
+  // Aucun contenu : ni nom de fichier, ni titre, ni texte extrait, ni libellé d'erreur, ni e-mail.
+  const brut = JSON.stringify(o);
+  for (const interdit of ['secret-', 'onfidentiel', 'boom', 'plafond mensuel', '@']) {
+    assert.ok(!brut.includes(interdit), `fuite : ${interdit}`);
+  }
+  // Historique des actions : super admin seul ; l'admin support lit le reste.
+  assert.equal(o.actions_admin.visible, true);
+  assert.ok(o.actions_admin.dernieres.length <= 30);
+  await asUser(SUPPORT);
+  const os = await overview();
+  assert.equal(os.actions_admin.visible, false);
+  assert.equal(os.actions_admin.dernieres, undefined);
+  assert.equal(os.abonnements.derogations_actives, null);
+  assert.equal(os.file.par_statut.failed, o.file.par_statut.failed);
+
+  // Pause sécurisée : motif obligatoire, plus rien n'est réclamé, journalisée, réversible.
+  await asUser(ADMIN);
+  await rejects(q(`select public.ai_admin_set_pause(true, ' ')`), /MOTIF_REQUIS/);
+  await q(`select public.ai_admin_set_pause(true, 'maintenance de recette')`);
+  const op = await overview();
+  assert.equal(op.moteur.en_pause, true);
+  assert.equal(alerte(op, 'MOTEUR_EN_PAUSE'), 1);
+  assert.equal(alerte(op, 'FILE_BLOQUEE'), 0, 'en pause : l’attente en file n’est pas une alerte');
+  assert.ok(!JSON.stringify(op).includes('maintenance de recette'), 'le motif reste hors de la lecture agrégée');
+  const depuis = op.moteur.en_pause_depuis;
+  await q(`select public.ai_admin_set_pause(true, 'second appel')`);
+  assert.equal((await overview()).moteur.en_pause_depuis, depuis, 'pause idempotente : date d’origine conservée');
+  await asService();
+  assert.equal((await q(`select id from public.ai_claim_jobs('pause', 20)`)).length, 0, 'en pause : rien n’est réclamé');
+  await asUser(A);
+  await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+  await asSuperuser();
+  const [still] = await q('select status, attempts from public.ai_jobs where id = $1', [stuck]);
+  assert.deepEqual(still, { status: 'queued', attempts: 1 }, 'travail intact pendant la pause');
+  await asUser(ADMIN);
+  await q('select public.ai_admin_set_pause(false)');
+  assert.equal((await overview()).moteur.en_pause, false);
+  await asService();
+  const repris = await q(`select id from public.ai_claim_jobs('reprise', 20)`);
+  assert.ok(repris.some((j) => j.id === stuck), 'reprise : le travail en attente est réclamé');
+  await asSuperuser();
+  const journal = await q(`select action, actor_id, metadata from public.audit_logs where action like 'ia_moteur_%' order by created_at, action`);
+  assert.deepEqual(journal.map((j) => j.action).sort(), ['ia_moteur_pause', 'ia_moteur_pause', 'ia_moteur_reprise']);
+  assert.ok(journal.every((j) => j.actor_id === ADMIN));
+  assert.ok(journal.some((j) => j.metadata.motif === 'maintenance de recette'));
+  await asUser(ADMIN);
+  assert.ok((await overview()).actions_admin.par_action_30j.ia_moteur_reprise >= 1);
+});
+
 // Dernier test : le retour arrière modifie le schéma pour la suite.
 await test('IA : retour arrière niveau 1 — moteur neutralisé, données conservées', async () => {
   const D = await insertDossier(IA_C, { title: 'Avant retour arrière' });
@@ -1508,6 +2507,1156 @@ await test('IA : retour arrière 20261104 — fonctions retirées, bilans conser
   assert.equal(r.h, null);
   assert.ok(r.t, 'table des bilans conservée');
 });
+
+await test('Supervision : retour arrière 20261125 — lecture retirée, file restaurée, réglages conservés', async () => {
+  await asSuperuser();
+  await q('update public.ai_engine_control set paused_at = now()');
+  await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261125140000_supervision_fondateur.down.sql'), 'utf8'));
+  const [r] = await q(`select to_regprocedure('public.admin_supervision_overview()') as o,
+                              to_regprocedure('public.ai_admin_set_pause(boolean, text)') as p,
+                              to_regclass('public.ai_engine_control') as t,
+                              pg_get_functiondef('public.ai_claim_jobs(text, integer)'::regprocedure) as def`);
+  assert.equal(r.o, null);
+  assert.equal(r.p, null);
+  assert.ok(r.t, 'réglages conservés');
+  assert.ok(!r.def.includes('ai_engine_control'), 'ai_claim_jobs : corps d’origine');
+  await asService();
+  await q(`select id from public.ai_claim_jobs('apres-retour', 1)`);
+  await asUser(A);
+  await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+});
+
+// Production au 2026-11-25 : moteur IA non installé (20261023 → 20261118 absentes).
+// La supervision doit s'installer et répondre quand même (blocs IA à null).
+await test('Supervision : installation sans le moteur IA — lecture disponible, blocs IA à null', async () => {
+  const db2 = new PGlite();
+  await db2.exec(STUBS);
+  const insert = async (email) =>
+    (await db2.query(`insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id`, [email])).rows[0].id;
+  const admin2 = await insert('prestige.seller@icloud.com');
+  const sansIa = files.filter((f) => f < '20261023' || f.startsWith('20261103') || f.startsWith('20261125140000') || f.startsWith('20261125150000'));
+  assert.ok(sansIa.includes('20261125140000_supervision_fondateur.sql'));
+  for (const f of sansIa) {
+    await db2.exec(readFileSync(join(root, 'supabase', 'migrations', f), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+  }
+  const client2 = await insert('client@test.local');
+  const as = (id) => db2.exec(`set role authenticated; set request.jwt.claims = '${JSON.stringify({ sub: id, role: 'authenticated' })}';`);
+  const overview = async () => (await db2.query('select public.admin_supervision_overview() as o')).rows[0].o;
+  await as(client2);
+  await rejects(overview(), /FORBIDDEN/);
+  await as(admin2);
+  const o = await overview();
+  assert.equal(o.moteur.installe, false);
+  assert.equal(o.file, null);
+  assert.equal(o.traitements_mois, null);
+  assert.equal(o.emails_entrants, null);
+  assert.equal(o.budget.cout_global_mois_cents, 0);
+  assert.deepEqual(o.alertes, []);
+  assert.equal(o.stockage.documents, 0);
+  assert.equal(o.actions_admin.visible, true);
+  await db2.query(`select public.ai_admin_set_pause(true, 'pause sans moteur')`);
+  assert.equal((await overview()).moteur.en_pause, true);
+  await db2.close();
+});
+
+console.log('\nClairDossier Intelligence dans l’espace client (20261126120000)');
+await test('intelligence : installable sans le moteur IA (même base que la production actuelle)', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db3 = new PGlite();
+  await db3.exec(STUBS);
+  const sansIa = files.filter((f) => f < '20261023' || f.startsWith('20261103') || f.startsWith('20261125140000') || f.startsWith('20261125150000') || f.startsWith('20261126120000'));
+  for (const f of sansIa) await db3.exec(readFileSync(join(root, 'supabase', 'migrations', f), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+  const r = await db3.query(`select to_regclass('public.client_automations') as t, to_regclass('public.ai_jobs') as ia`);
+  assert.equal(r.rows[0].t, 'client_automations');
+  assert.equal(r.rows[0].ia, null, 'le moteur IA n’est pas installé');
+  await db3.close();
+});
+const IA = await newUser('ia.titulaire@test.fr');
+const IB = await newUser('ia.autre@test.fr');
+const IS = await newUser('ia.sans.abonnement@test.fr');
+await subscribe(IA, 'essentiel', { status: 'active' });
+await subscribe(IB, 'essentiel', { status: 'active' });
+const dIA = await insertDossier(IA, { title: 'Bail commercial' });
+const dIB = await insertDossier(IB, { title: 'Dossier de B' });
+await test('intelligence : historique et préférences privés, rattachement au dossier d’autrui refusé', async () => {
+  await asUser(IA);
+  await q(`insert into public.assistant_turns (user_id, dossier_id, author, body) values ($1, $2, 'vous', 'Résume ce dossier')`, [IA, dIA]);
+  await rejects(q(`insert into public.assistant_turns (user_id, dossier_id, author, body) values ($1, $2, 'vous', 'intrusion')`, [IA, dIB]), /row-level security/);
+  await q(`insert into public.assistant_preferences (user_id, body) values ($1, 'Vouvoyer mes interlocuteurs')`, [IA]);
+  await rejects(q(`insert into public.assistant_preferences (user_id, body) values ($1, 'VOUVOYER mes interlocuteurs')`, [IA]), /duplicate|unique/);
+  await rejects(q(`insert into public.assistant_preferences (user_id, body) values ($1, 'x')`, [IB]), /row-level security/);
+  for (let i = 0; i < 11; i++) await q(`insert into public.assistant_preferences (user_id, body) values ($1, $2)`, [IA, `Règle ${i}`]);
+  await rejects(q(`insert into public.assistant_preferences (user_id, body) values ($1, 'Règle de trop')`, [IA]), /PREFERENCES_PLEINES/);
+  await asUser(IB);
+  assert.equal((await q('select count(*)::int as n from public.assistant_turns')).at(0).n, 0);
+  assert.equal((await q('select count(*)::int as n from public.assistant_preferences')).at(0).n, 0);
+});
+await test('intelligence : automatisation créée seulement par un abonné, par fonction, rejouable sans doublon', async () => {
+  await asUser(IS);
+  await rejects(q(`select * from public.create_client_automation('bilan_dossiers', 'hebdo', 5::smallint, 8::smallint)`), /SUBSCRIPTION_REQUIRED/);
+  await asUser(IA);
+  await rejects(q(`insert into public.client_automations (user_id, action, frequence, title) values ($1, 'bilan_dossiers', 'quotidien', 'x')`, [IA]), /row-level security/);
+  const [a1] = await q(`select * from public.create_client_automation('bilan_dossiers', 'hebdo', 5::smallint, 8::smallint)`);
+  const [a2] = await q(`select * from public.create_client_automation('bilan_dossiers', 'hebdo', 5::smallint, 8::smallint)`);
+  assert.equal(a1.id, a2.id, 'même demande confirmée deux fois = une seule automatisation');
+  assert.ok(a1.next_run_at, 'prochaine échéance calculée');
+  const local = (await q(`select to_char($1::timestamptz at time zone 'Europe/Paris', 'ID HH24:MI') as l`, [a1.next_run_at]))[0].l;
+  assert.equal(local, '5 08:00', 'vendredi 8 h, heure de Paris');
+  await asUser(IB);
+  await rejects(q(`select * from public.set_client_automation_status($1, 'annuler')`, [a1.id]), /AUTOMATISATION_INTROUVABLE/);
+  assert.equal((await q('select count(*)::int as n from public.client_automations')).at(0).n, 0, 'B ne voit pas l’automatisation de A');
+  await rejects(q(`select public.run_client_automations()`), /permission denied/);
+});
+await test('intelligence : exécution par la base — une preuve par échéance, alertes sans doublon, bilan, arrêt sans abonnement', async () => {
+  await asSuperuser();
+  const auj = (await q(`select (now() at time zone 'Europe/Paris')::date as d`))[0].d;
+  await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Réponse au bailleur', $3::date + 6)`, [dIA, IA, auj]);
+  await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Lointaine', $3::date + 90)`, [dIA, IA, auj]);
+  await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Secret de B', $3::date + 2)`, [dIB, IB, auj]);
+  await asUser(IA);
+  const [al] = await q(`select * from public.create_client_automation('prevenir_echeances', 'quotidien', null, 8::smallint)`);
+  await asSuperuser();
+  await q(`update public.client_automations set next_run_at = now() - interval '1 minute'`);
+  const r1 = (await q(`select public.run_client_automations() as r`))[0].r;
+  assert.equal(r1.executees, 2, 'les deux automatisations dues de A');
+  const r2 = (await q(`select public.run_client_automations(now() + interval '1 second') as r`))[0].r;
+  assert.equal(r2.executees, 0, 'rien n’est refait avant la prochaine échéance');
+  await asUser(IA);
+  const notes = await q('select kind, title, body from public.client_notifications order by kind');
+  assert.deepEqual(notes.map((n) => n.kind), ['bilan', 'echeance']);
+  assert.match(notes[1].title, /dans 6 jours/);
+  assert.doesNotMatch(JSON.stringify(notes), /Secret de B|Lointaine/);
+  await rejects(q(`update public.client_notifications set read_at = now()`).then(async () => {
+    if ((await q('select count(*)::int as n from public.client_notifications where read_at is not null'))[0].n) throw new Error('écriture directe acceptée');
+    throw new Error('row-level security : aucune ligne modifiable');
+  }), /row-level security/);
+  assert.equal((await q('select public.mark_client_notifications_read() as n'))[0].n, 2);
+  await asUser(IB);
+  assert.equal((await q('select public.mark_client_notifications_read() as n'))[0].n, 0, 'B ne touche pas aux notifications de A');
+  await asUser(IA);
+  const runs = await q('select status from public.client_automation_runs where automation_id = $1', [al.id]);
+  assert.deepEqual(runs.map((x) => x.status), ['faite']);
+  // Rejouer la même échéance (deux passages simultanés) : aucune seconde exécution, aucune seconde alerte.
+  await asSuperuser();
+  const due = (await q('select due from public.client_automation_runs where automation_id = $1', [al.id]))[0].due;
+  await q(`update public.client_automations set next_run_at = $2 where id = $1`, [al.id, due]);
+  assert.equal((await q(`select public.run_client_automations() as r`))[0].r.ignorees, 1);
+  assert.equal((await q(`select count(*)::int as n from public.client_notifications where user_id = $1 and kind = 'echeance'`, [IA]))[0].n, 1);
+  // Abonnement terminé : arrêt avec motif, aucune exécution.
+  await q(`update public.client_automations set next_run_at = now() - interval '1 minute' where id = $1`, [al.id]);
+  await q(`update public.subscriptions set status = 'canceled' where user_id = $1`, [IA]);
+  await q(`select public.run_client_automations()`);
+  const [st] = await q('select status, motif from public.client_automations where id = $1', [al.id]);
+  assert.deepEqual([st.status, st.motif], ['arretee', 'Abonnement inactif']);
+  await q(`update public.subscriptions set status = 'active' where user_id = $1`, [IA]);
+});
+await test('intelligence : « à chaque pièce reçue » devient dû au dépôt d’une pièce', async () => {
+  await asUser(IA);
+  const [p] = await q(`select * from public.create_client_automation('bilan_dossiers', 'piece', null, 8::smallint)`);
+  assert.equal(p.next_run_at, null);
+  await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'facture.pdf', 'piece')`, [dIA, IA, `${IA}/facture.pdf`]);
+  await asSuperuser();
+  assert.notEqual((await q('select next_run_at from public.client_automations where id = $1', [p.id]))[0].next_run_at, null);
+});
+await test('intelligence : retour arrière propre puis réinstallation', async () => {
+  await asSuperuser();
+  await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261126120000_intelligence_espace_client.down.sql'), 'utf8'));
+  assert.equal((await q(`select to_regclass('public.client_automations') as t`))[0].t, null);
+  await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261126120000_intelligence_espace_client.sql'), 'utf8'));
+  assert.equal((await q(`select to_regclass('public.client_automations') as t`))[0].t, 'client_automations');
+});
+
+console.log('\nAnalyse automatique par compte (20261128120000)');
+{
+  const setGate = async (mode) => { await asSuperuser(); await q(`update public.ai_auto_gate set mode = $1 where id = 1`, [mode]); };
+  const adminGate = async (mode) => { await asUser(ADMIN, 'aal2'); return (await q(`select public.ai_admin_set_auto_gate($1) as m`, [mode]))[0].m; };
+  const settings = async (d) => { await asSuperuser(); return (await q(`select enabled_at, consent_reference, review_mode from public.dossier_ai_settings where dossier_id = $1`, [d]))[0] ?? null; };
+  const extractJobs = async (d) => { await asSuperuser(); return (await q(`select document_id from public.ai_jobs where dossier_id = $1 and kind = 'extract' and status in ('queued','running')`, [d])).map((r) => r.document_id); };
+  // Le test « retour arrière niveau 1 » a retiré le déclencheur de mise en file et le droit
+  // d'activation : on rétablit l'état de production (moteur installé) pour ces tests.
+  await asSuperuser();
+  await q('grant execute on function public.enable_ai_processing(uuid, text) to authenticated');
+  await db.exec(`drop trigger if exists documents_ai_enqueue on public.dossier_documents;
+    create trigger documents_ai_enqueue after insert or update of deleted_at on public.dossier_documents
+    for each row execute function public.documents_ai_enqueue();`);
+  const CA = await newUser('compte.a@test.fr');
+  const CB = await newUser('compte.b@test.fr');
+  const CS = await newUser('compte.sans.abonnement@test.fr');
+  await subscribe(CA, 'essentiel', { status: 'active' });
+  await subscribe(CB, 'essentiel', { status: 'active' });
+  // Plus de 5 dossiers de test pour A : dérogation illimitée (ne change rien à l'éligibilité, déjà acquise).
+  await asSuperuser();
+  await q(`insert into public.entitlement_overrides (user_id, mode, reason, active) values ($1, 'unlimited', 'tests compte', true)`, [CA]);
+  const vieux = await insertDossier(CA, { title: 'Dossier antérieur' });
+  const ancienne = await addPiece(CA, vieux, 'ancienne.pdf');
+
+  await test('compte : interrupteur fermé par défaut → acceptation refusée, aucune activation, lecture réservée à l’admin', async () => {
+    await setGate('ferme');
+    await asUser(CA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    await rejects(q(`select public.enable_ai_processing($1, 'ia-2026-11')`, [vieux]), /ANALYSE_FERMEE/);
+    assert.equal((await q(`select count(*)::int as n from public.ai_auto_gate`))[0].n, 0, 'un client ne lit pas l’interrupteur');
+    await addPiece(CA, vieux, 'pendant-fermeture.pdf');
+    assert.equal(await settings(vieux), null);
+  });
+
+  await test('compte : pilote → réservé aux administrateurs ; version de conditions en liste blanche', async () => {
+    await setGate('pilote');
+    await asUser(CA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    await asUser(ADMIN);
+    await rejects(q(`select public.accept_ai_account('nimporte-quoi')`), /TERMS_VERSION_INVALIDE/);
+    const [st] = await q(`select * from public.my_ai_account()`);
+    assert.deepEqual([st.gate_allows, st.enabled], [true, false]);
+  });
+
+  await test('compte : ouvert → acceptation horodatée, versionnée, lisible par le seul titulaire', async () => {
+    await setGate('ouvert');
+    await asUser(CA);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    const [st] = await q(`select * from public.my_ai_account()`);
+    assert.deepEqual([st.enabled, st.terms_version, st.eligible], [true, 'ia-2026-11', true]);
+    assert.ok(st.accepted_at);
+    await asUser(CB);
+    assert.equal((await q(`select count(*)::int as n from public.ai_account_settings`))[0].n, 0, 'B ne voit pas le réglage de A');
+    await rejects(q(`insert into public.ai_account_settings (user_id, enabled_at, terms_version) values ($1, now(), 'x')`, [CB]), /row-level security|permission denied/);
+  });
+
+  await test('compte : nouvelle pièce → dossier activé et mis en file, sans relire les anciennes pièces', async () => {
+    const nouvelle = await addPiece(CA, vieux, 'nouvelle.pdf');
+    const s = await settings(vieux);
+    assert.ok(s?.enabled_at);
+    assert.match(s.consent_reference, /^compte:ia-2026-11:/);
+    assert.equal(s.review_mode, 'auto');
+    assert.deepEqual(await extractJobs(vieux), [nouvelle], 'seule la nouvelle pièce est lue');
+    assert.equal(await openJobs(vieux, 'consolidate'), 1);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.dossier_events where dossier_id = $1 and type = 'ia_activee'`, [vieux]))[0].n, 1, 'un seul événement');
+  });
+
+  await test('compte : réouverture d’un dossier activé par le compte → anciennes pièces toujours non lues', async () => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'done', finished_at = now() where dossier_id = $1`, [vieux]);
+    await q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'dossier_rouvert', 'test')`, [vieux, CA]);
+    assert.ok(!(await extractJobs(vieux)).includes(ancienne), 'la pièce antérieure n’est pas relue');
+  });
+
+  await test('compte : pièce de B dans le dossier de A refusée, sans aucun effet', async () => {
+    const d = await insertDossier(CA, { title: 'Dossier de A' });
+    await asUser(CB);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2::uuid, $2::text || '/x', 'intrus.pdf', 'piece')`, [d, CB]), /row-level security|permission denied/);
+    assert.equal(await settings(d), null);
+  });
+
+  await test('compte : nouveau dossier, isolement entre comptes, sans abonnement ignoré', async () => {
+    const d = await insertDossier(CA, { title: 'Nouveau dossier' });
+    await addPiece(CA, d, 'contrat.pdf');
+    assert.ok((await settings(d))?.enabled_at);
+    const dB = await insertDossier(CB, { title: 'Dossier de B' });
+    await addPiece(CB, dB, 'b.pdf');
+    assert.equal(await settings(dB), null, 'B n’a rien accepté');
+    await asUser(CS);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    const dS = await insertDossier(CS, { title: 'Sans abonnement' });
+    await addPiece(CS, dS, 's.pdf');
+    assert.equal(await settings(dS), null, 'pas d’abonnement : pas d’analyse');
+  });
+
+  await test('compte : coupe-circuit — fermeture par l’admin annule les travaux et bloque toute nouvelle mise en file', async () => {
+    await setGate('ouvert');
+    const d = await insertDossier(CA, { title: 'Coupe-circuit' });
+    await addPiece(CA, d, 'avant.pdf');
+    assert.equal((await extractJobs(d)).length, 1);
+    assert.equal(await adminGate('ferme'), 'ferme');
+    assert.equal((await extractJobs(d)).length, 0, 'travaux en file annulés');
+    await addPiece(CA, d, 'apres.pdf');
+    assert.equal((await extractJobs(d)).length, 0, 'aucune nouvelle mise en file');
+    await setGate('ouvert');
+  });
+
+  await test('compte : fin d’abonnement → plus aucune mise en file pour les dossiers du compte', async () => {
+    const CF = await newUser('compte.fin.abonnement@test.fr');
+    await subscribe(CF, 'essentiel', { status: 'active' });
+    await asUser(CF);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    const d = await insertDossier(CF, { title: 'Abonnement' });
+    await addPiece(CF, d, 'un.pdf');
+    await asSuperuser();
+    await q(`update public.subscriptions set status = 'canceled' where user_id = $1`, [CF]);
+    await addPiece(CF, d, 'deux.pdf');
+    assert.equal((await extractJobs(d)).length, 1, 'seule la pièce déposée sous abonnement');
+  });
+
+  await test('compte : pilote → publication automatique (20261129) ; désactivation explicite d’un dossier respectée', async () => {
+    await setGate('pilote');
+    await asUser(ADMIN);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await asSuperuser();
+    await q(`insert into public.entitlement_overrides (user_id, mode, reason, active) values ($1, 'unlimited', 'test pilote', true)`, [ADMIN]);
+    const d = await insertDossier(ADMIN, { title: 'Pilote' });
+    await addPiece(ADMIN, d, 'p.pdf');
+    assert.equal((await settings(d))?.review_mode, 'auto');
+    await asUser(ADMIN);
+    await q(`select public.disable_ai_processing($1)`, [d]);
+    await addPiece(ADMIN, d, 'p2.pdf');
+    assert.equal((await settings(d)).enabled_at, null, 'un dossier désactivé ne se réactive pas seul');
+    await setGate('ouvert');
+  });
+
+  await test('compte : désactivation → tous les dossiers coupés (par compte ET par dossier), travaux annulés, journalisé', async () => {
+    const parDossier = await insertDossier(CA, { title: 'Activé à la main' });
+    await addPiece(CA, parDossier, 'ancien.pdf');
+    await asUser(CA);
+    await q(`select public.enable_ai_processing($1, 'ia-2026-11')`, [parDossier]);
+    assert.equal((await settings(parDossier)).consent_reference, null, 'demande expresse : pièces antérieures incluses');
+    await asUser(CA);
+    await q(`select public.disable_ai_account()`);
+    assert.equal((await settings(vieux)).enabled_at, null);
+    assert.equal((await settings(parDossier)).enabled_at, null, 'le dossier activé à la main est coupé aussi');
+    assert.equal(await openJobs(parDossier, 'extract'), 0);
+    await asSuperuser();
+    assert.ok((await q(`select count(*)::int as n from public.dossier_events where dossier_id = $1 and type = 'ia_desactivee'`, [vieux]))[0].n >= 1);
+    const d = await insertDossier(CA, { title: 'Après désactivation' });
+    await addPiece(CA, d, 'x.pdf');
+    assert.equal(await settings(d), null);
+    await asUser(CA);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].enabled, false);
+  });
+
+  await test('compte : nouvelle acceptation → les dossiers coupés depuis Mon compte reprennent à la pièce suivante', async () => {
+    await asUser(CA);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await addPiece(CA, vieux, 'reprise.pdf');
+    assert.ok((await settings(vieux)).enabled_at, 'dossier « par compte » réactivé');
+  });
+
+  await test('compte : interrupteur réservé à l’administration ; écriture directe sans effet ; visiteur refusé', async () => {
+    await asUser(CA);
+    await rejects(q(`select public.ai_admin_set_auto_gate('ouvert')`), /FORBIDDEN/);
+    await setGate('ferme');
+    await asUser(CA);
+    await q(`update public.ai_auto_gate set mode = 'ouvert'`).catch(() => {});
+    await asSuperuser();
+    assert.equal((await q(`select mode from public.ai_auto_gate`))[0].mode, 'ferme', 'écriture directe sans effet');
+    await asAnon();
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /permission denied|AUTH_REQUIRED/);
+  });
+
+  await test('compte : retour arrière → dossiers « par compte » coupés, preuve archivée, puis réinstallation', async () => {
+    await setGate('ouvert');
+    await asSuperuser();
+    const avant = (await q(`select count(*)::int as n from public.ai_account_settings`))[0].n;
+    await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261128120000_ia_activation_compte.down.sql'), 'utf8'));
+    assert.equal((await q(`select to_regclass('public.ai_account_settings') as t`))[0].t, null);
+    assert.equal((await q(`select count(*)::int as n from public.ai_account_settings_archive`))[0].n, avant, 'acceptations archivées');
+    assert.equal((await q(`select count(*)::int as n from public.dossier_ai_settings where consent_reference like 'compte%' and enabled_at is not null`))[0].n, 0);
+    await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261128120000_ia_activation_compte.sql'), 'utf8'));
+    assert.equal((await q(`select mode from public.ai_auto_gate`))[0].mode, 'ferme');
+  });
+}
+
+console.log('\nComptes pilotes (20261130120000)');
+{
+  const MIGRATION = readFileSync(join(root, 'supabase', 'migrations', '20261130120000_ia_comptes_pilotes.sql'), 'utf8');
+  const ROLLBACK = readFileSync(join(root, 'supabase', 'rollback', '20261130120000_ia_comptes_pilotes.down.sql'), 'utf8');
+  const setGate = async (mode) => { await asSuperuser(); await q(`update public.ai_auto_gate set mode = $1 where id = 1`, [mode]); };
+  const extractJobs = async (d) => { await asSuperuser(); return (await q(`select document_id from public.ai_jobs where dossier_id = $1 and kind = 'extract' and status in ('queued','running')`, [d])).map((r) => r.document_id); };
+  const gateFn = async () => { await asSuperuser(); return (await q(`select pg_get_functiondef('public.ai_auto_gate_allows(uuid)'::regprocedure) as def, proacl::text as acl from pg_proc where oid = 'public.ai_auto_gate_allows(uuid)'::regprocedure`))[0]; };
+  // Le bloc précédent vient de réinstaller 20261128120000 : ai_auto_gate_allows est celle d'origine.
+  const origine = await gateFn();
+  await asSuperuser();
+  await db.exec(MIGRATION);
+  const PA = await newUser('pilote.a@test.fr');
+  const PB = await newUser('pilote.b@test.fr');
+  await subscribe(PA, 'essentiel', { status: 'active' });
+  await subscribe(PB, 'essentiel', { status: 'active' });
+  const dA = await insertDossier(PA, { title: 'Dossier pilote A' });
+
+  await test('pilotes : en pilote, compte éligible hors liste refusé (ANALYSE_FERMEE), aucun travail', async () => {
+    await setGate('pilote');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    const [st] = await q(`select * from public.my_ai_account()`);
+    assert.deepEqual([st.gate_allows, st.eligible], [false, true]);
+    await addPiece(PA, dA, 'hors-liste.pdf');
+    assert.deepEqual(await extractJobs(dA), []);
+  });
+
+  await test('pilotes : un non-administrateur ne peut ni ajouter, ni lister, ni lire ou écrire la table ; visiteur refusé', async () => {
+    await asUser(PA);
+    await rejects(q(`select public.ai_admin_set_pilot_account($1, true, 'moi')`, [PA]), /FORBIDDEN/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', 'moi')`), /FORBIDDEN/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('inconnu@test.fr', 'sonde')`), /FORBIDDEN/);
+    await rejects(q(`select * from public.ai_admin_list_pilot_accounts()`), /FORBIDDEN/);
+    await rejects(q(`insert into public.ai_pilot_accounts (user_id, note) values ($1, 'x')`, [PA]), /row-level security|permission denied/);
+    await rejects(q(`select public.ai_auto_gate_allows($1)`, [PA]), /permission denied/);
+    await asAnon();
+    await rejects(q(`select public.ai_admin_set_pilot_account($1, true, 'x')`, [PA]), /permission denied|AUTH_REQUIRED/);
+    await rejects(q(`select * from public.ai_admin_list_pilot_accounts()`), /permission denied|AUTH_REQUIRED/);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0);
+  });
+
+  await test('pilotes : ajout par un administrateur (e-mail résolu côté serveur, note obligatoire, compte existant), journalisé', async () => {
+    await asUser(ADMIN, 'aal2');
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', '   ')`), /NOTE_REQUISE/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('pilote.a@test.fr', $1)`, ['x'.repeat(201)]), /NOTE_TROP_LONGUE/);
+    await rejects(q(`select public.ai_admin_add_pilot_account_by_email('inconnu@test.fr', 'note')`), /COMPTE_INTROUVABLE/);
+    await rejects(q(`select public.ai_admin_set_pilot_account(gen_random_uuid(), true, 'note')`), /COMPTE_INTROUVABLE/);
+    const [r] = await q(`select public.ai_admin_add_pilot_account_by_email('  Pilote.A@test.fr ', 'Compte de test fictif') as id`);
+    assert.equal(r.id, PA);
+    const liste = await q(`select * from public.ai_admin_list_pilot_accounts()`);
+    assert.deepEqual(liste.map((l) => [l.user_id, l.email, l.note]), [[PA, 'pilote.a@test.fr', 'Compte de test fictif']]);
+    assert.ok(liste[0].created_at);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 1, 'lecture directe réservée à l’administration');
+    await asUser(PB);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0, 'un client ne lit pas la liste');
+    await asSuperuser();
+    const [log] = await q(`select actor_id, metadata from public.audit_logs where action = 'ia_compte_pilote_ajoute' and target_user_id = $1`, [PA]);
+    assert.equal(log.actor_id, ADMIN);
+    assert.equal(log.metadata.note, 'Compte de test fictif');
+  });
+
+  await test('pilotes : compte de la liste → acceptation possible, un dépôt met un travail en file ; les autres restent refusés', async () => {
+    await asUser(PA);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true);
+    const piece = await addPiece(PA, dA, 'pilote.pdf');
+    assert.deepEqual(await extractJobs(dA), [piece]);
+    await asUser(PB);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+  });
+
+  await test('pilotes : retrait → travaux en file annulés, nouveau dépôt sans travail, acceptation de nouveau refusée, journalisé', async () => {
+    assert.equal((await extractJobs(dA)).length, 1);
+    await asUser(ADMIN, 'aal2');
+    assert.equal((await q(`select public.ai_admin_set_pilot_account($1, false, null) as r`, [PA]))[0].r, false);
+    assert.equal((await q(`select * from public.ai_admin_list_pilot_accounts()`)).length, 0);
+    assert.deepEqual(await extractJobs(dA), [], 'travaux en file annulés');
+    await addPiece(PA, dA, 'apres-retrait.pdf');
+    assert.deepEqual(await extractJobs(dA), [], 'aucune nouvelle mise en file');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    await asSuperuser();
+    const [log] = await q(`select metadata from public.audit_logs where action = 'ia_compte_pilote_retire' and target_user_id = $1`, [PA]);
+    assert.ok(log.metadata.travaux_annules >= 1);
+  });
+
+  await test('pilotes : en « fermé » la liste ne donne aucun droit ; en « ouvert » elle n’en retire aucun', async () => {
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_set_pilot_account($1, true, 'Compte de test fictif')`, [PA]);
+    await setGate('ferme');
+    await asUser(PA);
+    await rejects(q(`select public.accept_ai_account('ia-2026-11')`), /ANALYSE_FERMEE/);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, false);
+    await addPiece(PA, dA, 'pendant-fermeture.pdf');
+    assert.deepEqual(await extractJobs(dA), []);
+    await setGate('ouvert');
+    await asUser(PB);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true);
+    await setGate('pilote');
+    const reprise = await addPiece(PA, dA, 'reprise-pilote.pdf');
+    assert.deepEqual(await extractJobs(dA), [reprise], 'de retour en pilote, le compte de la liste repasse');
+  });
+
+  await test('pilotes : retour arrière → fonction d’origine à l’identique, travaux coupés, liste archivée ; réinstallation rejouable', async () => {
+    await asSuperuser();
+    const avant = (await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n;
+    assert.equal(avant, 1);
+    await db.exec(ROLLBACK);
+    assert.deepEqual(await gateFn(), origine, 'ai_auto_gate_allows : corps, attributs et droits d’origine');
+    assert.equal((await q(`select to_regclass('public.ai_pilot_accounts') as t`))[0].t, null);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts_archive`))[0].n, avant, 'liste archivée');
+    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('ai_admin_set_pilot_account', 'ai_admin_add_pilot_account_by_email', 'ai_admin_list_pilot_accounts')`))[0].n, 0);
+    assert.deepEqual(await extractJobs(dA), [], 'le compte pilote ne passe plus : travaux annulés');
+    await asUser(ADMIN);
+    assert.equal((await q(`select * from public.my_ai_account()`))[0].gate_allows, true, 'les administrateurs passent toujours en pilote');
+    await asSuperuser();
+    await db.exec(ROLLBACK);
+    await db.exec(MIGRATION);
+    await db.exec(MIGRATION);
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts`))[0].n, 0, 'réinstallation : liste vide, à reconstituer');
+    assert.equal((await q(`select count(*)::int as n from public.ai_pilot_accounts_archive`))[0].n, avant);
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_add_pilot_account_by_email('pilote.b@test.fr', 'Après réinstallation')`);
+    await asUser(PB);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await asUser(ADMIN, 'aal2');
+    await q(`select public.ai_admin_set_pilot_account($1, false, null)`, [PB]);
+    await setGate('ferme');
+  });
+}
+
+console.log('\nAssistant avec modèle : comptabilité (20261128130000)');
+{
+  const UA = await newUser('assistant.a@test.fr');
+  const UB = await newUser('assistant.b@test.fr');
+  const pot = async (u) => {
+    await asSuperuser();
+    return (await q(`select reserved_micro::int as r, spent_micro::int as s from public.assistant_pots where month = to_char(now() at time zone 'UTC', 'YYYY-MM') and user_id is not distinct from $1`, [u]))[0] ?? { r: 0, s: 0 };
+  };
+  const reserve = async (u, micro, g = 1_000_000, perUser = 400_000) => { await asSuperuser(); return (await q(`select public.assistant_reserve($1, $2, $3, $4) as ok`, [u, micro, g, perUser]))[0].ok; };
+  const settle = async (u, r, a) => { await asSuperuser(); await q(`select public.assistant_settle($1, $2, $3)`, [u, r, a]); };
+
+  await test('assistant : réservation dans les plafonds, refus au-delà (compte puis global), rien réservé en cas de refus', async () => {
+    assert.equal(await reserve(UA, 300_000), true);
+    assert.equal(await reserve(UA, 200_000), false, 'plafond du compte (400 000)');
+    assert.deepEqual(await pot(UA), { r: 300_000, s: 0 }, 'le refus ne réserve rien');
+    assert.equal(await reserve(UB, 400_000), true);
+    assert.equal(await reserve(UB, 1), false, 'plafond du compte B atteint');
+    assert.equal(await reserve(UA, 100_000), true);
+    assert.equal(await reserve(UA, 1, 800_000), false, 'plafond global atteint (800 000 réservés)');
+  });
+
+  await test('assistant : réconciliation au coût réel (réservation libérée, dépense comptée)', async () => {
+    await settle(UA, 300_000, 12_345);
+    assert.deepEqual(await pot(UA), { r: 100_000, s: 12_345 });
+    const g = await pot(null);
+    assert.equal(g.r, 500_000);
+    assert.equal(g.s, 12_345);
+    await settle(UA, 999_999_999, 0);
+    assert.equal((await pot(UA)).r, 0, 'jamais négatif');
+  });
+
+  await test('assistant : fonctions réservées au serveur ; journal lisible par le seul titulaire', async () => {
+    await asUser(UA);
+    await rejects(q(`select public.assistant_reserve($1, 1, 1000000, 1000000)`, [UA]), /permission denied/);
+    await rejects(q(`select public.assistant_settle($1, 0, 1)`, [UA]), /permission denied/);
+    await asSuperuser();
+    await q(`insert into public.assistant_usage (user_id, model, status, actual_micro) values ($1, 'claude-haiku-5-5', 'ok', 42), ($2, 'claude-haiku-5-5', 'ok', 7)`, [UA, UB]);
+    await asUser(UA);
+    const rows = await q(`select user_id from public.assistant_usage`);
+    assert.deepEqual(rows.map((r) => r.user_id), [UA], 'A ne voit que ses appels');
+    await rejects(q(`insert into public.assistant_usage (user_id, model, status) values ($1, 'x', 'ok')`, [UA]), /row-level security|permission denied/);
+    assert.equal((await q(`select count(*)::int as n from public.assistant_pots where user_id is null`))[0].n, 0, 'le pot global n’est visible que de l’administration');
+  });
+
+  await test('assistant : retour arrière propre puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261128130000_assistant_budget.down.sql'), 'utf8'));
+    assert.equal((await q(`select to_regclass('public.assistant_pots') as t`))[0].t, null);
+    await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261128130000_assistant_budget.sql'), 'utf8'));
+    assert.equal((await q(`select to_regclass('public.assistant_usage') as t`))[0].t, 'assistant_usage');
+  });
+}
+
+console.log('\nAutopilote : réveil immédiat, synthèse sans attente, publication automatique (20261129120000)');
+{
+  await asSuperuser();
+  // Les retours arrière testés plus haut ont réinstallé d'anciennes versions : on rejoue la migration.
+  await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261129120000_autopilot.sql'), 'utf8'));
+  await q(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`);
+  const kicks = async () => { await asSuperuser(); return (await q(`select count(*)::int as n from net.calls where body->>'source' = 'depot'`))[0].n; };
+  const job = async (d, kind) => { await asSuperuser(); return (await q(`select id, status, run_after <= now() as du from public.ai_jobs where dossier_id = $1 and kind = $2 and status in ('queued','running') limit 1`, [d, kind]))[0] ?? null; };
+  const P = await newUser('autopilote@test.fr');
+  await subscribe(P, 'essentiel', { status: 'active' });
+  await asSuperuser();
+  await q(`insert into public.entitlement_overrides (user_id, mode, reason, active) values ($1, 'unlimited', 'tests autopilote', true)`, [P]);
+  await asUser(P);
+  await q(`select public.accept_ai_account('ia-2026-11')`);
+
+  await test('autopilote : un dépôt réveille le worker aussitôt, sans clic ; publication automatique par défaut', async () => {
+    const avant = await kicks();
+    const d = await insertDossier(P, { title: 'Dépôt simple' });
+    await addPiece(P, d, 'contrat.pdf');
+    assert.equal((await kicks()) - avant, 1, 'un réveil pour la pièce déposée');
+    await asSuperuser();
+    assert.equal((await q(`select review_mode from public.dossier_ai_settings where dossier_id = $1`, [d]))[0].review_mode, 'auto');
+    assert.equal((await job(d, 'consolidate')).du, false, 'synthèse différée tant que la lecture est en cours');
+  });
+
+  await test('autopilote : dernière lecture terminée → synthèse immédiate et nouveau réveil', async () => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`);
+    const d = await insertDossier(P, { title: 'Deux pièces' });
+    await addPiece(P, d, 'a.pdf');
+    await addPiece(P, d, 'b.pdf');
+    await asSuperuser();
+    const [e1, e2] = await q(`select id from public.ai_jobs where dossier_id = $1 and kind = 'extract' order by created_at, id`, [d]);
+    await q(`update public.ai_jobs set status = 'running' where id in ($1, $2)`, [e1.id, e2.id]);
+    await q(`update public.ai_jobs set status = 'done', finished_at = now() where id = $1`, [e1.id]);
+    assert.equal((await job(d, 'consolidate')).du, false, 'une lecture reste en cours : pas encore de synthèse');
+    const avant = await kicks();
+    await q(`update public.ai_jobs set status = 'done', finished_at = now() where id = $1`, [e2.id]);
+    assert.equal((await job(d, 'consolidate')).du, true, 'synthèse avancée');
+    assert.equal((await kicks()) - avant, 1, 'un seul réveil pour la synthèse');
+  });
+
+  await test('autopilote : rafale de dépôts → 3 réveils au plus ; aucun réveil au-delà de 3 travaux en cours', async () => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`);
+    const d = await insertDossier(P, { title: 'Rafale' });
+    const avant = await kicks();
+    for (let i = 0; i < 8; i++) await addPiece(P, d, `piece-${i}.pdf`);
+    assert.equal((await kicks()) - avant, 3);
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'running' where id in (select id from public.ai_jobs where dossier_id = $1 and kind = 'extract' and status = 'queued' limit 3)`, [d]);
+    const milieu = await kicks();
+    await addPiece(P, d, 'encore.pdf');
+    assert.equal((await kicks()) - milieu, 0, '3 travaux en cours : les workers enchaînent seuls');
+  });
+
+  await test('autopilote : réveil jamais bloquant (réseau absent) ; fonctions internes non appelables par un client', async () => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`);
+    await db.exec(`alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_absent`);
+    const d = await insertDossier(P, { title: 'Sans réseau' });
+    await addPiece(P, d, 'ok.pdf');
+    assert.ok(await job(d, 'extract'), 'le dépôt aboutit et le travail est en file');
+    await db.exec(`alter function net.http_post_absent(text, jsonb, jsonb, jsonb, integer) rename to http_post`);
+    await asUser(P);
+    await rejects(q(`select public.ai_worker_kick()`), /permission denied/);
+  });
+
+  await test('autopilote : retour arrière propre puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(readFileSync(join(root, 'supabase', 'rollback', '20261129120000_autopilot.down.sql'), 'utf8'));
+    assert.equal((await q(`select to_regprocedure('public.ai_worker_kick()') as f`))[0].f, null);
+    const avant = await kicks();
+    const d = await insertDossier(P, { title: 'Sans autopilote' });
+    await addPiece(P, d, 'x.pdf');
+    assert.equal((await kicks()) - avant, 0);
+    assert.ok(await job(d, 'extract'), 'la file et pg_cron suffisent');
+    await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261129120000_autopilot.sql'), 'utf8'));
+    assert.equal((await q(`select to_regprocedure('public.ai_worker_kick()')::text as f`))[0].f, 'ai_worker_kick()');
+  });
+}
+
+console.log('\nConcurrence et équité : bornes globale et par compte, réclamation équitable (20261130130000)');
+{
+  const MIGRATION = readFileSync(join(root, 'supabase', 'migrations', '20261130130000_ia_concurrence.sql'), 'utf8');
+  const ROLLBACK = readFileSync(join(root, 'supabase', 'rollback', '20261130130000_ia_concurrence.down.sql'), 'utf8');
+  await asSuperuser();
+  // Les blocs précédents ont réinstallé d'anciennes versions de la file : état de production = cette migration en dernier.
+  await db.exec(MIGRATION);
+  await q(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  const vider = async () => { await asSuperuser(); await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`); };
+  const kicks = async () => { await asSuperuser(); return (await q(`select count(*)::int as n from net.calls where body->>'source' = 'depot'`))[0].n; };
+  const claim = async (n = 1) => { await asService(); return q(`select id, user_id, attempts, locked_by from public.ai_claim_jobs('equite', $1)`, [n]); };
+  const finish = async (id) => { await asService(); await q('select public.ai_finish_job($1, true)', [id]); };
+  const running = async (u = null) => { await asSuperuser(); return (await q(`select count(*)::int as n from public.ai_jobs where status = 'running' and ($1::uuid is null or user_id = $1)`, [u]))[0].n; };
+  const compte = async (email) => {
+    const u = await newUser(email);
+    await subscribe(u, 'essentiel', { status: 'active' });
+    await asSuperuser();
+    await q(`insert into public.entitlement_overrides (user_id, mode, reason, active) values ($1, 'unlimited', 'tests concurrence', true)`, [u]);
+    await asUser(u);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    return u;
+  };
+  /** Dossier de `n` pièces : `n` lectures dues (la synthèse, différée, n'est pas réclamable). */
+  const depot = async (u, n, title) => {
+    const d = await insertDossier(u, { title });
+    for (let i = 0; i < n; i++) await addPiece(u, d, `piece-${i}.pdf`);
+    return d;
+  };
+  const X = await compte('concurrence-x@test.fr');
+  const Y = await compte('concurrence-y@test.fr');
+  const Z = await compte('concurrence-z@test.fr');
+
+  await test('concurrence : bornes par défaut (6 au total, 4 par compte), illisibles et non modifiables par un client', async () => {
+    await asSuperuser();
+    assert.deepEqual(await q(`select max_running, max_running_per_user from public.ai_worker_limits`), [{ max_running: 6, max_running_per_user: 4 }]);
+    await rejects(q(`update public.ai_worker_limits set max_running = 0`), /check constraint/);
+    await asUser(X);
+    await rejects(q(`select * from public.ai_worker_limits`), /permission denied/);
+    await rejects(q(`update public.ai_worker_limits set max_running = 20`), /permission denied/);
+  });
+
+  await test('concurrence : borne par compte — un gros dossier ne dépasse jamais 4 travaux en cours', async () => {
+    await vider();
+    await depot(X, 10, 'Gros dossier');
+    for (let i = 0; i < 10; i++) await claim(1);
+    assert.equal(await running(X), 4);
+    assert.equal((await claim(20)).length, 0, 'par lot non plus');
+  });
+
+  await test('concurrence : borne globale — 6 travaux en cours au plus, les autres comptes gardent leurs places', async () => {
+    await depot(Y, 10, 'Compte Y');
+    await depot(Z, 10, 'Compte Z');
+    const lot = await claim(20);
+    assert.deepEqual(lot.map((j) => j.user_id).sort(), [Y, Z].sort(), 'les 2 places restantes vont aux comptes sans travail en cours');
+    assert.equal(await running(), 6);
+    assert.equal((await claim(20)).length, 0, 'borne globale atteinte');
+    await finish(lot[0].id);
+    assert.equal((await claim(20)).length, 1, 'une place libérée = un travail repris');
+    assert.equal(await running(), 6);
+  });
+
+  await test('concurrence : équité — le compte le moins chargé est servi d’abord ; à charge égale, le plus ancien', async () => {
+    await vider();
+    await depot(X, 10, 'Ancien et volumineux');
+    await depot(Y, 3, 'Récent et petit');
+    const ordre = [];
+    for (let i = 0; i < 8; i++) ordre.push(...(await claim(1)).map((j) => j.user_id));
+    assert.deepEqual(ordre, [X, Y, X, Y, X, Y], 'alternance, puis borne globale');
+    // Même partage quand un seul worker réclame par lot.
+    await vider();
+    await depot(X, 10, 'Lot X');
+    await depot(Y, 3, 'Lot Y');
+    const lot = await claim(20);
+    assert.equal(lot.filter((j) => j.user_id === X).length, 3);
+    assert.equal(lot.filter((j) => j.user_id === Y).length, 3);
+  });
+
+  await test('concurrence : aucune double réclamation — 30 travaux, chacun pris une seule fois, bornes tenues à chaque lot', async () => {
+    await vider();
+    await depot(X, 10, 'Tout X');
+    await depot(Y, 10, 'Tout Y');
+    await depot(Z, 10, 'Tout Z');
+    const seen = new Set();
+    for (let tour = 0; tour < 40; tour++) {
+      const lot = await claim(20);
+      assert.equal((await claim(20)).length, 0, 'un travail en cours n’est jamais rendu une seconde fois');
+      if (!lot.length) break;
+      assert.ok(lot.length <= 6, 'borne globale');
+      for (const u of [X, Y, Z]) assert.ok(lot.filter((j) => j.user_id === u).length <= 4, 'borne par compte');
+      for (const j of lot) {
+        assert.ok(!seen.has(j.id), 'jamais réclamé deux fois');
+        assert.deepEqual([j.attempts, j.locked_by], [1, 'equite']);
+        seen.add(j.id);
+        await finish(j.id);
+      }
+    }
+    // 30 lectures + les 3 synthèses avancées par l'autopilote à la fin de chaque dossier.
+    assert.equal(seen.size, 33);
+    assert.equal(await running(), 0);
+  });
+
+  await test('concurrence : bornes réglables en base, prises en compte dès la réclamation suivante', async () => {
+    await vider();
+    await q(`update public.ai_worker_limits set max_running = 2, max_running_per_user = 1`);
+    await depot(X, 5, 'Réglage X');
+    await depot(Y, 5, 'Réglage Y');
+    const lot = await claim(20);
+    assert.deepEqual(lot.map((j) => j.user_id).sort(), [X, Y].sort());
+    assert.equal((await claim(20)).length, 0);
+    await asSuperuser();
+    await q(`update public.ai_worker_limits set max_running = 6, max_running_per_user = 4`);
+    assert.equal((await claim(20)).length, 4, 'bornes relevées : 4 places de plus, sans redéploiement');
+  });
+
+  await test('concurrence : réveils alignés sur les bornes — rafale, compte saturé, place libre, relais du worker', async () => {
+    await vider();
+    let avant = await kicks();
+    await depot(X, 10, 'Rafale X');
+    assert.equal((await kicks()) - avant, 4, 'un compte : autant de réveils que sa borne');
+    await depot(Y, 10, 'Rafale Y');
+    assert.equal((await kicks()) - avant, 6, 'deux comptes : la borne globale');
+    const lot = await claim(20);
+    assert.equal(lot.length, 6);
+    avant = await kicks();
+    await finish(lot.find((j) => j.user_id === X).id);
+    assert.equal((await kicks()) - avant, 0, 'une seule place libre : le worker qui vient de finir la reprend lui-même');
+    await finish(lot.find((j) => j.user_id === Y).id);
+    assert.equal((await kicks()) - avant, 1, 'deux places libres : un worker de plus');
+    // Un seul gros dossier, compte à sa borne : aucun réveil superflu à chaque pièce lue.
+    await vider();
+    await depot(X, 10, 'Saturé');
+    const quatre = await claim(20);
+    assert.equal(quatre.length, 4);
+    avant = await kicks();
+    await finish(quatre[0].id);
+    assert.equal((await kicks()) - avant, 0);
+    // Relais à la limite de temps : réservé au worker (service role).
+    await asService();
+    await q(`select public.ai_worker_kick()`);
+    assert.equal((await kicks()) - avant, 1);
+    await asUser(X);
+    await rejects(q(`select public.ai_worker_kick()`), /permission denied/);
+  });
+
+  await test('concurrence : la pause d’administration reste respectée (supervision réinstallée, puis cette migration rejouée)', async () => {
+    await asSuperuser();
+    await db.exec(readFileSync(join(root, 'supabase', 'migrations', '20261125140000_supervision_fondateur.sql'), 'utf8'));
+    await db.exec(MIGRATION);
+    await vider();
+    await depot(X, 2, 'Pause');
+    await asSuperuser();
+    await q(`update public.ai_engine_control set paused_at = now()`);
+    assert.equal((await claim(20)).length, 0, 'en pause : rien n’est réclamé');
+    await asSuperuser();
+    await q(`update public.ai_engine_control set paused_at = null, paused_by = null, reason = null`);
+    assert.equal((await claim(20)).length, 2);
+  });
+
+  await test('concurrence : retour arrière propre (file d’origine, 3 réveils) puis réinstallation', async () => {
+    await vider();
+    await asSuperuser();
+    await db.exec(ROLLBACK);
+    assert.equal((await q(`select to_regclass('public.ai_worker_limits') as t`))[0].t, null);
+    const avant = await kicks();
+    await depot(X, 10, 'Sans bornes');
+    assert.equal((await kicks()) - avant, 3, 'réveil de 20261129120000');
+    assert.equal((await claim(20)).length, 10, 'réclamation d’origine : sans borne par compte');
+    assert.equal((await claim(20)).length, 0, 'toujours aucune double réclamation');
+    await asUser(X);
+    await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+    await asSuperuser();
+    await db.exec(MIGRATION);
+    assert.deepEqual(await q(`select max_running, max_running_per_user from public.ai_worker_limits`), [{ max_running: 6, max_running_per_user: 4 }]);
+    await vider();
+    await depot(Y, 10, 'Bornes rétablies');
+    assert.equal((await claim(20)).length, 4);
+    await asUser(Y);
+    await rejects(q(`select * from public.ai_claim_jobs('client', 1)`), /FORBIDDEN|permission denied/);
+    await vider();
+  });
+}
+
+console.log('\nSécurité V20 : registre de consommation, coupe-circuit élargi, colonnes réservées, alertes de budget (20261130160000)');
+{
+  const MIGRATION = readFileSync(join(root, 'supabase', 'migrations', '20261130160000_ia_registre_consommation.sql'), 'utf8');
+  const ROLLBACK = readFileSync(join(root, 'supabase', 'rollback', '20261130160000_ia_registre_consommation.down.sql'), 'utf8');
+  await asSuperuser();
+  // Les blocs précédents ont réinstallé d'anciennes versions (ai_enqueue, compteurs) : état de production = cette migration en dernier.
+  await db.exec(MIGRATION);
+  await q(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where status in ('queued', 'running')`);
+  const quota = async (u) => { await asService(); return (await q('select pages_used, pages_limit from public.ai_quota_state($1)', [u]))[0]; };
+  const cout = async (u) => { await asService(); return Number((await q('select public.ai_month_cost_cents($1) as c', [u]))[0].c); };
+  const coutGlobal = async () => { await asService(); return Number((await q('select public.ai_global_month_cost_cents() as c'))[0].c); };
+  const adminGate = async (mode) => { await asUser(ADMIN, 'aal2'); await q(`select public.ai_admin_set_auto_gate($1)`, [mode]); };
+  /** Lecture payée d'une pièce, comme le worker : upsert sur la pièce, horodatage renouvelé. */
+  const lecture = async (dossier, user, doc, pages, cost) => {
+    await asService();
+    await q(
+      `insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, cost_cents, created_at)
+       values ($1, $2, $3, 'ok', 'modele-test', $4, $5, clock_timestamp())
+       on conflict (document_id) do update set status = excluded.status, pages = excluded.pages, cost_cents = excluded.cost_cents, created_at = excluded.created_at`,
+      [dossier, user, doc, pages, cost]);
+  };
+  const etat = async (u) => [(await quota(u)).pages_used, await cout(u)];
+
+  // ── S1. Registre de consommation ──────────────────────────────────────────
+  const U = await newUser('registre@test.fr');
+  await subscribe(U, 'essentiel', { status: 'active' }); // 50 pages par mois
+  const D = await insertDossier(U, { title: 'Registre' });
+  const P1 = await addPiece(U, D, 'contrat.pdf');
+  const P2 = await addPiece(U, D, 'annexe.pdf');
+
+  await test('registre : chaque lecture payée et chaque synthèse comptent une fois ; une relecture est un nouvel appel', async () => {
+    await lecture(D, U, P1, 10, 3);
+    assert.deepEqual(await etat(U), [10, 3]);
+    // Mise à jour sans relecture (même horodatage) : rien de plus.
+    await q(`update public.ai_extractions set data = '{"note":"corrigée"}' where document_id = $1`, [P1]);
+    assert.deepEqual(await etat(U), [10, 3]);
+    // Relecture payée de la même pièce (upsert du worker) : l'extraction est remplacée, la dépense s'ajoute.
+    await lecture(D, U, P1, 10, 2);
+    assert.deepEqual(await etat(U), [20, 5]);
+    // Pièce devenue illisible (aucun appel payé) et pièce jamais lisible : rien de plus.
+    await q(`update public.ai_extractions set status = 'unsupported', error = 'illisible', created_at = clock_timestamp() where document_id = $1`, [P1]);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, error) values ($1, $2, $3, 'unsupported', 'format')`, [D, U, P2]);
+    assert.deepEqual(await etat(U), [20, 5]);
+    // Synthèse payée : dépense seulement, aucune page. « Aucune pièce exploitable » : rien.
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, model, data, cost_cents) values ($1, $2, 1, 'modele-test', '{}', 4)`, [D, U]);
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data) values ($1, $2, 2, '{}')`, [D, U]);
+    assert.deepEqual(await etat(U), [20, 9]);
+    await asSuperuser();
+    assert.deepEqual(
+      await q(`select kind, pages, cost_cents::float as cost from public.ai_usage_ledger where user_id = $1 order by created_at`, [U]),
+      [{ kind: 'lecture', pages: 10, cost: 3 }, { kind: 'lecture', pages: 10, cost: 2 }, { kind: 'synthese', pages: 0, cost: 4 }]);
+  });
+
+  await test('registre : supprimer une pièce puis le dossier ne rend ni pages ni budget ; le quota refuse au même seuil', async () => {
+    const avant = await coutGlobal();
+    // Le titulaire supprime sa pièce (politique docs_delete_own) : l'extraction part en cascade.
+    await asUser(U);
+    await q('delete from public.dossier_documents where id = $1', [P1]);
+    await asSuperuser();
+    assert.equal((await q('select 1 from public.ai_extractions where document_id = $1', [P1])).length, 0, 'extraction supprimée en cascade');
+    assert.deepEqual([...(await etat(U)), await coutGlobal()], [20, 9, avant], 'après suppression de la pièce');
+    // Puis le dossier entier (analyses comprises).
+    await asSuperuser();
+    await q('delete from public.dossiers where id = $1', [D]);
+    assert.equal((await q('select 1 from public.ai_analyses where dossier_id = $1', [D])).length, 0, 'analyses supprimées en cascade');
+    assert.deepEqual([...(await etat(U)), await coutGlobal()], [20, 9, avant], 'après suppression du dossier');
+    // Offre Essentiel : 50 pages. 20 déjà lues → 30 passent, 31 non.
+    await asService();
+    assert.equal((await q('select public.ai_quota_allows_pages($1, 30) as a', [U]))[0].a, true);
+    assert.equal((await q('select public.ai_quota_allows_pages($1, 31) as a', [U]))[0].a, false);
+    await asUser(U);
+    assert.equal((await q('select pages_used from public.get_my_ai_quota()'))[0].pages_used, 20, 'affichage du titulaire inchangé');
+    // Compte supprimé : la dépense globale du mois ne baisse pas (registre sans clé étrangère).
+    await asSuperuser();
+    await q('delete from auth.users where id = $1', [U]);
+    assert.equal(await coutGlobal(), avant);
+  });
+
+  await test('registre : aucun accès client ; compteurs réservés au rôle serveur, attributs d’origine conservés', async () => {
+    const V = await newUser('registre-lecteur@test.fr');
+    for (const role of [() => asUser(V), asAnon]) {
+      await role();
+      await rejects(q('select * from public.ai_usage_ledger'), /permission denied/);
+      await rejects(q(`insert into public.ai_usage_ledger (user_id, kind, pages) values ($1, 'lecture', 0)`, [V]), /permission denied/);
+      await rejects(q('delete from public.ai_usage_ledger'), /permission denied/);
+      await rejects(q('select * from public.ai_quota_state($1)', [V]), /permission denied/);
+      await rejects(q('select public.ai_month_cost_cents($1)', [V]), /permission denied/);
+      await rejects(q('select public.ai_global_month_cost_cents()'), /permission denied/);
+    }
+    await asSuperuser();
+    const attrs = await q(`select proname, prosecdef, provolatile, proconfig::text as conf from pg_proc
+                            where pronamespace = 'public'::regnamespace
+                              and proname in ('ai_quota_state', 'ai_month_cost_cents', 'ai_global_month_cost_cents') order by proname`);
+    assert.deepEqual(attrs, [
+      { proname: 'ai_global_month_cost_cents', prosecdef: true, provolatile: 's', conf: '{search_path=public}' },
+      { proname: 'ai_month_cost_cents', prosecdef: true, provolatile: 'v', conf: '{search_path=public}' },
+      { proname: 'ai_quota_state', prosecdef: true, provolatile: 's', conf: '{search_path=public}' },
+    ]);
+    const [rls] = await q(`select relrowsecurity as on, (select count(*)::int from pg_policies where tablename = 'ai_usage_ledger') as policies
+                             from pg_class where oid = 'public.ai_usage_ledger'::regclass`);
+    assert.deepEqual([rls.on, rls.policies], [true, 0]);
+  });
+
+  // ── S2. Coupe-circuit pour les dossiers activés un par un ─────────────────
+  const T1 = await newUser('coupe-titulaire@test.fr');
+  await subscribe(T1, 'essentiel', { status: 'active' });
+  const d1 = await insertDossier(T1, { title: 'Activé un par un' });
+
+  await test('coupe-circuit : dossier activé un par un — interrupteur fermé → travaux annulés, plus aucune mise en file', async () => {
+    await asUser(T1);
+    await q(`select public.enable_ai_processing($1, 'ia-2026-11')`, [d1]);
+    await asSuperuser();
+    const [s] = await q('select consent_reference, enabled_by from public.dossier_ai_settings where dossier_id = $1', [d1]);
+    assert.deepEqual([s.consent_reference, s.enabled_by], [null, T1], 'activation dossier par dossier : aucune référence « compte »');
+    await addPiece(T1, d1, 'a.pdf');
+    assert.equal(await openJobs(d1, 'extract'), 1);
+    await adminGate('ferme');
+    assert.equal(await openJobs(d1, 'extract') + await openJobs(d1, 'consolidate'), 0, 'travaux en file annulés à la fermeture');
+    await addPiece(T1, d1, 'b.pdf');
+    assert.equal(await openJobs(d1, 'extract') + await openJobs(d1, 'consolidate'), 0, 'interrupteur fermé : rien de nouveau');
+    await adminGate('ouvert');
+    await addPiece(T1, d1, 'c.pdf');
+    assert.equal(await openJobs(d1, 'extract'), 1, 'interrupteur rouvert : le dossier reprend');
+  });
+
+  await test('coupe-circuit : dossier activé un par un — abonnement expiré → aucun nouveau travail, file annulée', async () => {
+    await subscribe(T1, 'essentiel', { status: 'canceled', start: new Date(Date.now() - 40 * 86400000).toISOString(), end: new Date(Date.now() - 86400000).toISOString() });
+    await addPiece(T1, d1, 'd.pdf');
+    assert.equal(await openJobs(d1, 'extract'), 1, 'seul le travail d’avant l’expiration reste');
+    await asSuperuser();
+    assert.ok((await q('select public.ai_account_cutoff() as n'))[0].n >= 1);
+    assert.equal(await openJobs(d1, 'extract') + await openJobs(d1, 'consolidate'), 0);
+    await asUser(T1);
+    await rejects(q('select public.ai_account_cutoff()'), /permission denied/);
+    await rejects(q('select public.ai_cutoff_applies($1, $2, $2, null)', [d1, T1]), /permission denied/);
+    await rejects(q('select public.ai_dossier_is_trial($1)', [d1]), /permission denied/);
+  });
+
+  await test('coupe-circuit : activation par un administrateur et dossier d’essai non touchés ; même réglage sans essai → coupé', async () => {
+    // Activation par l'équipe (accord écrit) : titulaire sans abonnement, interrupteur fermé.
+    const T2 = await newUser('coupe-admin@test.fr');
+    const d2 = await insertDossier(T2, { title: 'Activé par l’équipe' });
+    await asUser(ADMIN, 'aal2');
+    await q('select public.ai_admin_enable($1, $2, $3)', [d2, 'ia-2026-11', 'Accord écrit du titulaire du 30 novembre 2026']);
+    // Dossier d'essai (emplacement trial_slots) et dossier témoin identique sans emplacement.
+    const T3 = await newUser('coupe-essai@test.fr');
+    const d3 = await insertDossier(T3, { title: 'Essai' });
+    const T4 = await newUser('coupe-temoin@test.fr');
+    const d4 = await insertDossier(T4, { title: 'Témoin' });
+    await asSuperuser();
+    const [essai] = await q(`insert into public.trial_accounts (user_id, email_fingerprint, expires_at, budget_cents)
+                             values ($1, 'empreinte-securite-v20', now() + interval '7 days', 100) returning id`, [T3]);
+    await q(`insert into public.trial_slots (trial_id, slot_no, idempotency_key, dossier_id, manifest, manifest_hash, piece_count)
+             values ($1, 1, 'cle-securite-v20', $2, '[]', 'h', 1)`, [essai.id, d3]);
+    await q(`insert into public.dossier_ai_settings (dossier_id, user_id, enabled_at, enabled_by, terms_version)
+             values ($1, $2, now(), $2, 'ia-2026-11'), ($3, $4, now(), $4, 'ia-2026-11')`, [d3, T3, d4, T4]);
+    await adminGate('ferme');
+    await addPiece(T2, d2, 'a.pdf');
+    await addPiece(T3, d3, 'a.pdf');
+    await addPiece(T4, d4, 'a.pdf');
+    assert.deepEqual([await openJobs(d2, 'extract'), await openJobs(d3, 'extract'), await openJobs(d4, 'extract')], [1, 1, 0]);
+    await asSuperuser();
+    await q('select public.ai_account_cutoff()');
+    assert.deepEqual([await openJobs(d2, 'extract'), await openJobs(d3, 'extract')], [1, 1], 'le coupe-circuit ne les annule pas');
+    await adminGate('ouvert');
+  });
+
+  // ── S7. Colonnes réservées au serveur sur dossier_documents ───────────────
+  const C = await newUser('colonnes@test.fr');
+  const dc = await insertDossier(C, { title: 'Colonnes réservées' });
+  const AUTRE = await newUser('colonnes-autre@test.fr');
+  const cols = async (id) => { await asSuperuser(); return (await q('select kind, generated_by, ai_revision, review_status, file_path, file_name, deleted_at from public.dossier_documents where id = $1', [id]))[0]; };
+  const moteur = async (id) => { const r = await cols(id); return [r.kind, r.generated_by, r.ai_revision, r.review_status]; };
+
+  await test('pièces : à l’insertion, un client ne pose ni colonne du moteur, ni livrable, ni chemin hors de son espace', async () => {
+    await asUser(C);
+    const [r] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, generated_by, ai_revision, review_status)
+                         values ($1, $2, $3, 'faux.pdf', 'piece', 'ai', 7, 'approved') returning id`, [dc, C, `${C}/${dc}/faux.pdf`]);
+    assert.deepEqual(await moteur(r.id), ['piece', null, null, null]);
+    const insert = async (path, kind) => {
+      await asUser(C);
+      return q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', $4)`, [dc, C, path, kind]);
+    };
+    await rejects(insert(`${C}/${dc}/livrable.pdf`, 'deliverable'), /LIVRABLE_RESERVE/);
+    await rejects(insert(`${AUTRE}/${dc}/x.pdf`, 'piece'), /CHEMIN_HORS_ESPACE/);
+    await rejects(insert(`ai-review/${C}/${dc}/x.pdf`, 'piece'), /CHEMIN_HORS_ESPACE/);
+    await rejects(insert(`${C}`, 'piece'), /CHEMIN_HORS_ESPACE/);
+    await asSuperuser();
+    assert.equal((await q('select count(*)::int as n from public.dossier_documents where dossier_id = $1', [dc]))[0].n, 1);
+  });
+
+  await test('pièces : à la mise à jour, colonnes du moteur et type figés ; parcours légitimes du site intacts', async () => {
+    const piece = await addPiece(C, dc, 'piece.pdf');
+    // Livrable publié par le moteur (rôle serveur) : écrit tel quel.
+    await asService();
+    const [liv] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, generated_by, ai_revision, review_status)
+                           values ($1, $2, $3, 'resume.pdf', 'deliverable', 'ai', 2, 'approved') returning id`, [dc, C, `${C}/${dc}/deliverable-resume.pdf`]);
+    assert.deepEqual(await moteur(liv.id), ['deliverable', 'ai', 2, 'approved']);
+    await asUser(C);
+    await q(`update public.dossier_documents set kind = 'deliverable', generated_by = 'ai', ai_revision = 9, review_status = 'approved' where id = $1`, [piece]);
+    await q(`update public.dossier_documents set kind = 'piece', generated_by = null, ai_revision = null, review_status = null where id = $1`, [liv.id]);
+    assert.deepEqual(await moteur(piece), ['piece', null, null, null]);
+    assert.deepEqual(await moteur(liv.id), ['deliverable', 'ai', 2, 'approved']);
+    // Renommer, reclasser, corbeille, restauration, réimport dans son espace : inchangés.
+    await asUser(C);
+    await q(`update public.dossier_documents set file_name = 'renommee.pdf', category = 'contrat' where id = $1`, [piece]);
+    await q(`update public.dossier_documents set deleted_at = now(), deleted_by = $2 where id = $1`, [piece, C]);
+    await q(`update public.dossier_documents set deleted_at = null, deleted_by = null where id = $1`, [piece]);
+    await q(`update public.dossier_documents set file_path = $2, size_bytes = 10 where id = $1`, [piece, `${C}/${dc}/reimport.pdf`]);
+    const row = await cols(piece);
+    assert.deepEqual([row.file_name, row.file_path, row.deleted_at], ['renommee.pdf', `${C}/${dc}/reimport.pdf`, null]);
+    // Rediriger la ligne vers le fichier d'un autre compte ou vers les livrables en relecture : refusé.
+    await asUser(C);
+    await rejects(q(`update public.dossier_documents set file_path = $2 where id = $1`, [piece, `${AUTRE}/${dc}/piece.pdf`]), /CHEMIN_HORS_ESPACE/);
+    await asUser(C);
+    await rejects(q(`update public.dossier_documents set file_path = $2 where id = $1`, [piece, `ai-review/${C}/${dc}/x.pdf`]), /CHEMIN_HORS_ESPACE/);
+    // Ligne historique dont le chemin n'est pas préfixé : toujours renommable (chemin non modifié).
+    await asService();
+    const [vieux] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, 'ancien/chemin.pdf', 'ancien.pdf', 'piece') returning id`, [dc, C]);
+    await asUser(C);
+    await q(`update public.dossier_documents set file_name = 'ancien-renomme.pdf' where id = $1`, [vieux.id]);
+    assert.equal((await cols(vieux.id)).file_name, 'ancien-renomme.pdf');
+  });
+
+  await test('pièces : administrateur et rôle serveur non concernés (livrable manuel, relecture, publication)', async () => {
+    await asUser(ADMIN, 'aal2');
+    const [manuel] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'livrable-manuel.pdf', 'deliverable') returning id`, [dc, C, `${C}/${dc}/deliverable-manuel.pdf`]);
+    assert.equal((await cols(manuel.id)).kind, 'deliverable');
+    await asService();
+    const [attente] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, generated_by, ai_revision, review_status)
+                               values ($1, $2, $3, 'attente.pdf', 'deliverable', 'ai', 3, 'pending') returning id`, [dc, C, `ai-review/${C}/${dc}/deliverable-attente.pdf`]);
+    await q(`update public.dossier_documents set file_path = $2, review_status = 'approved' where id = $1`, [attente.id, `${C}/${dc}/deliverable-attente.pdf`]);
+    const row = await cols(attente.id);
+    assert.deepEqual([row.review_status, row.file_path], ['approved', `${C}/${dc}/deliverable-attente.pdf`]);
+    await asUser(ADMIN, 'aal2');
+    await q(`update public.dossier_documents set review_status = 'rejected' where id = $1`, [attente.id]);
+    assert.equal((await cols(attente.id)).review_status, 'rejected');
+  });
+
+  // ── S12. Alertes de budget ────────────────────────────────────────────────
+  await test('alertes de budget : une ligne par mois, portée et seuil ; rôle serveur seul', async () => {
+    const mois = new Date().toISOString().slice(0, 7);
+    const claim = (scope, seuil) => q(`insert into public.ai_budget_alerts (month, scope, threshold, spent_cents, budget_cents) values ($1, $2, $3, 71, 100)`, [mois, scope, seuil]);
+    await asService();
+    await claim('global', 70);
+    await rejects(claim('global', 70), /duplicate key/);
+    await claim('global', 90);
+    await claim(C, 70);
+    await rejects(claim(C, 70), /duplicate key/);
+    await rejects(claim('global', 80), /check constraint/);
+    await q(`update public.ai_budget_alerts set status = 'sent' where month = $1 and scope = 'global' and threshold = 70`, [mois]);
+    for (const role of [() => asUser(C), asAnon]) {
+      await role();
+      await rejects(q('select * from public.ai_budget_alerts'), /permission denied/);
+      await rejects(claim('global', 100), /permission denied/);
+    }
+  });
+
+  // ── Retour arrière et réinstallation ──────────────────────────────────────
+  await test('sécurité V20 : retour arrière propre, puis réinstallation avec reprise du mois en cours, rejouable sans doublon', async () => {
+    const W = await newUser('reprise@test.fr');
+    await subscribe(W, 'essentiel', { status: 'active' });
+    const dw = await insertDossier(W, { title: 'Reprise' });
+    const w1 = await addPiece(W, dw, 'mois-en-cours.pdf');
+    const w2 = await addPiece(W, dw, 'mois-precedent.pdf');
+    await lecture(dw, W, w1, 7, 1.5);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, cost_cents, created_at)
+             values ($1, $2, $3, 'ok', 'modele-test', 5, 1, date_trunc('month', now()) - interval '1 day')`, [dw, W, w2]);
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, model, data, cost_cents) values ($1, $2, 1, 'modele-test', '{}', 2)`, [dw, W]);
+    assert.deepEqual(await etat(W), [7, 3.5], 'le mois précédent ne compte pas');
+
+    await asSuperuser();
+    await db.exec(ROLLBACK);
+    const [r] = await q(`select to_regclass('public.ai_usage_ledger') as registre, to_regclass('public.ai_budget_alerts') as alertes,
+                                to_regprocedure('public.ai_cutoff_applies(uuid, uuid, uuid, text)') as portee,
+                                to_regprocedure('public.ai_dossier_is_trial(uuid)') as essai,
+                                to_regprocedure('public.ai_usage_record()') as releve,
+                                to_regprocedure('public.dossier_documents_client_guard()') as garde,
+                                (select count(*)::int from pg_trigger where tgname in ('ai_usage_extraction', 'ai_usage_analysis', 'dossier_documents_client_guard')) as declencheurs,
+                                pg_get_functiondef('public.ai_enqueue(uuid, text, uuid, interval)'::regprocedure) as file,
+                                pg_get_functiondef('public.ai_quota_state(uuid)'::regprocedure) as quota`);
+    assert.deepEqual([r.registre, r.alertes, r.portee, r.essai, r.releve, r.garde, r.declencheurs], [null, null, null, null, null, null, 0]);
+    assert.ok(!r.file.includes('ai_cutoff_applies') && r.file.includes(`like 'compte:%'`), 'ai_enqueue : corps de 20261128120000');
+    assert.ok(!r.quota.includes('ai_usage_ledger'), 'compteurs : lecture d’origine');
+    assert.deepEqual(await etat(W), [7, 3.5], 'compteurs d’origine opérationnels');
+    await asUser(W);
+    await rejects(q('select public.ai_month_cost_cents($1)', [W]), /permission denied/);
+
+    await asSuperuser();
+    await db.exec(MIGRATION);
+    const lignes = async () => { await asSuperuser(); return (await q('select count(*)::int as n from public.ai_usage_ledger'))[0].n; };
+    const n = await lignes();
+    assert.ok(n >= 2);
+    assert.deepEqual(await etat(W), [7, 3.5], 'reprise : lignes présentes du mois en cours');
+    await asSuperuser();
+    const [vivant] = await q(`select coalesce((select sum(cost_cents) from public.ai_extractions where created_at >= date_trunc('month', now())), 0)
+                                   + coalesce((select sum(cost_cents) from public.ai_analyses where created_at >= date_trunc('month', now())), 0) as n`);
+    assert.equal(await coutGlobal(), Number(vivant.n), 'reprise : total global = lignes encore présentes');
+    await asSuperuser();
+    await db.exec(MIGRATION);
+    assert.equal(await lignes(), n, 'rejeu : aucune ligne en double');
+    // La protection est de nouveau active après réinstallation.
+    await asUser(W);
+    await q('delete from public.dossier_documents where id = $1', [w1]);
+    assert.deepEqual(await etat(W), [7, 3.5]);
+    await asUser(W);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'deliverable')`, [dw, W, `${W}/${dw}/x.pdf`]), /LIVRABLE_RESERVE/);
+  });
+}
+
+console.log('\nPièces identiques : lecture reprise sans appel payé (20261130170000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261130170000_ia_pieces_identiques.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261130170000_ia_pieces_identiques.down.sql'), 'utf8');
+  await asSuperuser();
+  // Le bloc précédent a réinstallé 20261130160000 (ancienne définition du registre) : on rejoue celle-ci.
+  await db.exec(MIG);
+  const J = await newUser('jumelles@test.fr');
+  const dj = await insertDossier(J, { title: 'Pièces identiques' });
+  const p1 = await addPiece(J, dj, 'facture.pdf');
+  const p2 = await addPiece(J, dj, 'facture-copie.pdf');
+  const p3 = await addPiece(J, dj, 'facture-ter.pdf');
+  const registre = async () => {
+    await asSuperuser();
+    const [r] = await q(`select coalesce(sum(pages), 0)::int as pages, coalesce(sum(cost_cents), 0)::float as cout from public.ai_usage_ledger where user_id = $1`, [J]);
+    return [r.pages, r.cout];
+  };
+  const colonnes = async () => {
+    await asSuperuser();
+    return (await q(`select count(*)::int as n from information_schema.columns where table_schema = 'public' and table_name = 'ai_extractions' and column_name in ('content_sha256', 'reused_from')`))[0].n;
+  };
+
+  await test('pièces identiques : la lecture d’origine compte une fois, la lecture reprise ne décompte ni page ni coût', async () => {
+    await asSuperuser();
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents, content_sha256) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 2, '{"summary":"x"}', 1.6, 'empreinte-a')`, [dj, J, p1]);
+    assert.deepEqual(await registre(), [2, 1.6]);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents, content_sha256, reused_from) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 2, '{"summary":"x"}', 0, 'empreinte-a', $4)`, [dj, J, p2, p1]);
+    assert.deepEqual(await registre(), [2, 1.6], 'reprise : registre inchangé');
+    assert.equal((await q(`select count(*)::int as n from public.ai_extractions where dossier_id = $1 and status = 'ok'`, [dj]))[0].n, 2, 'les deux pièces sont lues');
+  });
+
+  await test('pièces identiques : retour arrière propre (lecture normale de nouveau comptée), puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(RETOUR);
+    assert.equal(await colonnes(), 0);
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, data, cost_cents) values ($1, $2, $3, 'ok', 'claude-sonnet-5-5', 1, '{"summary":"x"}', 1.2)`, [dj, J, p3]);
+    assert.deepEqual(await registre(), [3, 2.8]);
+    await db.exec(MIG);
+    assert.equal(await colonnes(), 2);
+  });
+}
 
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

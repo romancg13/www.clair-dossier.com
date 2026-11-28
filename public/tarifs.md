@@ -37,7 +37,7 @@ Fonctionnalités incluses :
 Facturation annuelle : 421,20 € HT/an, soit 35,10 € HT/mois (−10 %).
 
 - **Dossiers** : 10 dossiers
-- **Utilisateurs** : 2 utilisateurs
+- **Utilisateurs** : 1 utilisateur
 - **Support** : Support email prioritaire
 
 Fonctionnalités incluses :
@@ -52,12 +52,12 @@ Fonctionnalités incluses :
 
 ### Business PME 20 (mis en avant) — 49 € HT/mois
 
-*TPE / PME.* Pour les TPE/PME avec plusieurs dossiers récurrents et une petite équipe.
+*TPE / PME.* Pour les TPE/PME avec plusieurs dossiers récurrents.
 
 Facturation annuelle : 529,20 € HT/an, soit 44,10 € HT/mois (−10 %).
 
 - **Dossiers** : 20 dossiers
-- **Utilisateurs** : 5 utilisateurs
+- **Utilisateurs** : 1 utilisateur
 - **Support** : Support prioritaire
 
 Fonctionnalités incluses :
@@ -77,7 +77,7 @@ Fonctionnalités incluses :
 Facturation annuelle : 961,20 € HT/an, soit 80,10 € HT/mois (−10 %).
 
 - **Dossiers** : 50 dossiers
-- **Utilisateurs** : 5 utilisateurs
+- **Utilisateurs** : 1 utilisateur
 - **Support** : Support prioritaire
 
 Fonctionnalités incluses :
@@ -92,12 +92,12 @@ Fonctionnalités incluses :
 
 ### Business / PME Pro (mis en avant) — 169 € HT/mois
 
-*PME / multi-sites.* Pour les structures multi-collaborateurs avec statistiques et workflows avancés.
+*PME / multi-sites.* Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.
 
 Facturation annuelle : 1825,20 € HT/an, soit 152,10 € HT/mois (−10 %).
 
 - **Dossiers** : Dossiers illimités
-- **Utilisateurs** : 15 utilisateurs
+- **Utilisateurs** : 1 utilisateur
 - **Support** : Support dédié
 
 Fonctionnalités incluses :
@@ -112,12 +112,12 @@ Fonctionnalités incluses :
 
 ### Business / PME Premium — 299 € HT/mois
 
-*Entreprise.* Solution entreprise : marque blanche, API, SSO, audit avancé.
+*Entreprise.* Pour les entreprises à très forte volumétrie : dossiers illimités et support entreprise.
 
 Facturation annuelle : 3229,20 € HT/an, soit 269,10 € HT/mois (−10 %).
 
 - **Dossiers** : Dossiers illimités
-- **Utilisateurs** : Utilisateurs illimités
+- **Utilisateurs** : 1 utilisateur
 - **Support** : Support entreprise
 
 Fonctionnalités incluses :
@@ -135,7 +135,7 @@ Fonctionnalités incluses :
 *Grand compte.* Volumétrie, intégrations ou conformité spécifiques ? On construit une offre sur-mesure.
 
 - **Dossiers** : Dossiers illimités
-- **Utilisateurs** : Utilisateurs illimités
+- **Utilisateurs** : Utilisateurs sur devis
 - **Support** : Accompagnement dédié
 
 Fonctionnalités incluses :

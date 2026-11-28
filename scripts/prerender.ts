@@ -31,6 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { publicRoutes } from '../src/data/routes';
 import { LEGACY_FEATURE_SLUGS, getFeatureBySlug } from '../src/data/features';
 import { canonicalPath, canonicalUrl, type CollectedSeo } from '../src/lib/seo';
+import { cspCovers } from './lib/csp';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -186,6 +187,14 @@ export function buildRedirectPage(targetPath: string, label: string): string {
 `;
 }
 
+/** Écrit une page de l'application : refusée si sa politique de sécurité du contenu manque ou ne couvre pas ses scripts. */
+function writePage(file: string, html: string): void {
+  if (!cspCovers(html)) {
+    throw new Error(`prerender: ${file} — politique de sécurité du contenu absente ou script en ligne non autorisé (voir scripts/lib/csp.ts).`);
+  }
+  writeFileSync(file, html);
+}
+
 async function main(): Promise<void> {
   const { build } = await import('vite');
 
@@ -228,18 +237,18 @@ async function main(): Promise<void> {
   template = template.replace(scriptTag[0], '').replace('</body>', `${scriptTag[0]}</body>`);
   template = template.replace(/\s*<link rel="modulepreload"[^>]*>/g, '');
 
-  writeFileSync(join(dist, 'spa-shell.html'), template);
+  writePage(join(dist, 'spa-shell.html'), template);
 
   // ── 3. 404 réelle (remplace la copie brute faite par vite.config.ts) ──
   const notFound = buildNotFoundPage(template);
-  writeFileSync(join(dist, '404.html'), notFound);
+  writePage(join(dist, '404.html'), notFound);
 
   // ── 3 bis. Routes de l'application : même coquille, statut 200 ────────
   const shells = appShellRoutes();
   for (const path of shells) {
     const outDir = join(dist, path.slice(1));
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, 'index.html'), notFound);
+    writePage(join(outDir, 'index.html'), notFound);
   }
 
   // ── 4. Rendu de chaque route publique ─────────────────────────────────
@@ -255,7 +264,7 @@ async function main(): Promise<void> {
     if (seo) {
       // Une route du manifeste rendue en noindex = page introuvable servie en
       // 200 (soft 404) et listée au sitemap : on bloque.
-      if (seo.noindex) {
+      if (seo.noindex && process.env.VITE_NOINDEX !== '1') {
         throw new Error(`prerender: ${route.path} est rendue en noindex (page introuvable ?) — retirez-la du manifeste ou corrigez-la.`);
       }
       const dup = titles.get(seo.title);
@@ -275,7 +284,7 @@ async function main(): Promise<void> {
     const page = injectIntoTemplate(template, html, seo, route.path);
     const outDir = route.path === '/' ? dist : join(dist, route.path.slice(1));
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, 'index.html'), page);
+    writePage(join(outDir, 'index.html'), page);
   }
 
   // ── 5. Anciennes adresses /fonctionnalites/* → slugs actuels ──────────

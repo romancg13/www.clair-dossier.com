@@ -9,7 +9,7 @@ import { deadlineKey, type Evidence } from './ai-pipeline.ts';
 
 export const DELIVERABLE_CATALOG = [
   { key: 'resume', label: 'Résumé IA', slug: 'Resume-IA', description: 'Synthèse courte et détaillée, faits sourcés, points d’attention et prochaines actions.' },
-  { key: 'dashboard', label: 'Dashboard', slug: 'Dashboard', description: 'Vue d’ensemble : couverture documentaire, échéances proches, contradictions, pièces manquantes.' },
+  { key: 'dashboard', label: 'Tableau de bord', slug: 'Dashboard', description: 'Vue d’ensemble : couverture documentaire, échéances proches, contradictions, pièces manquantes.' },
   { key: 'chronologie', label: 'Chronologie', slug: 'Chronologie', description: 'Événements datés et sourcés, date du document distinguée de la date de l’événement.' },
   { key: 'dates', label: 'Dates modifiables', slug: 'Dates-modifiables', description: 'Date extraite, date retenue, motif, source, auteur et historique des corrections.' },
   { key: 'echeances', label: 'Échéances et calendrier', slug: 'Echeances', description: 'Dates mentionnées, calculées ou à confirmer ; calendrier ICS à importer.' },
@@ -21,6 +21,26 @@ export type DeliverableKey = (typeof DELIVERABLE_CATALOG)[number]['key'];
 /** Livrable d'appartenance d'un fichier généré (`<slug>-r<révision>.<ext>`), sinon null. */
 export function deliverableKeyOf(fileName: string): DeliverableKey | null {
   const hit = DELIVERABLE_CATALOG.find((d) => new RegExp(`^${d.slug}-r\\d+\\.[a-z]+$`, 'i').test(fileName));
+  return hit ? hit.key : null;
+}
+
+/**
+ * Rattachement au catalogue tolérant aux alias historiques : après le nom
+ * strict `<slug>-r<n>.<ext>`, accepte le slug seul ou suivi d'un séparateur
+ * (« Resume-IA.pdf », « resume-ia (1).PDF », « Échéances-r2.ics » avec accents),
+ * casse et accents ignorés. Sert uniquement à choisir la carte d'affichage :
+ * la décision généré/manuel revient au type enregistré (`generated_by`),
+ * jamais au nom du fichier quand ce type est disponible.
+ */
+export function deliverableKeyFromName(fileName: string): DeliverableKey | null {
+  const strict = deliverableKeyOf(fileName);
+  if (strict) return strict;
+  const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const base = norm(fileName).replace(/\.[a-z0-9]+$/, '');
+  const hit = DELIVERABLE_CATALOG.find((d) => {
+    const slug = norm(d.slug);
+    return base === slug || (base.startsWith(slug) && /^[-._ (]/.test(base.slice(slug.length)));
+  });
   return hit ? hit.key : null;
 }
 
@@ -92,7 +112,14 @@ export interface DeadlineRow {
 
 /* ── Chronologie déterministe ───────────────────────────────────────────── */
 
-type ExtractedDate = { date: string; precision: Precision; label: string; kind: 'document_date' | 'event_date' | 'deadline'; evidence: { page: number | null; quote: string }[] };
+type ExtractedDate = {
+  date: string;
+  precision: Precision;
+  label: string;
+  kind: 'document_date' | 'event_date' | 'deadline';
+  /** `locator` et `status` (extrait retrouvé ou non dans la pièce) : posés par le moteur de recette, absents ailleurs. */
+  evidence: { page: number | null; quote: string; locator?: string | null; status?: 'found' | 'not_found' | 'unknown' }[];
+};
 
 /**
  * Chronologie construite SANS modèle à partir des extractions par pièce :
@@ -105,7 +132,15 @@ export function buildChronology(extractions: { document_id: string; data: { date
     for (const d of x.data?.dates ?? []) {
       if (d.kind === 'deadline' || !/^\d{4}(-\d{2}){0,2}$/.test(d.date)) continue;
       const key = deadlineKey(d.label, d.date);
-      const evidence = d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }));
+      // Statut et repère conservés quand l'extraction les porte : sans eux, chaque jalon s'afficherait
+      // « extrait non retrouvé dans la pièce ». Forme inchangée pour les extractions qui ne les ont pas.
+      const evidence = d.evidence.map((e) => ({
+        document_id: x.document_id,
+        page: e.page,
+        ...(e.locator != null ? { locator: e.locator } : {}),
+        quote: e.quote,
+        ...(e.status ? { status: e.status } : {}),
+      }));
       const prev = byKey.get(key);
       if (prev) prev.evidence.push(...evidence);
       else byKey.set(key, { key, date: d.date, precision: d.precision, kind: d.kind, label: d.label, evidence });
@@ -165,4 +200,13 @@ export function coverageLabel(c: CoverageInfo): string {
   return c.complete
     ? `Analyse complète — ${c.extracted} pièce${c.extracted > 1 ? 's' : ''} exploitée${c.extracted > 1 ? 's' : ''}${c.unsupported ? `, ${c.unsupported} format(s) non pris en charge` : ''}`
     : `Analyse PARTIELLE — ${c.extracted}/${c.total} pièces exploitées${c.pending ? `, ${c.pending} en attente` : ''}${c.failed ? `, ${c.failed} en échec` : ''}${c.unsupported ? `, ${c.unsupported} non prise(s) en charge` : ''}`;
+}
+
+/**
+ * Analyse exploitable, ou null. Le moteur enregistre `data = {}` quand aucune pièce n'a pu être lue :
+ * cette ligne décrit une couverture, pas une analyse (aucun champ à lire).
+ */
+export function usableAnalysis(data: unknown): AnalysisData | null {
+  const a = data as Partial<AnalysisData> | null | undefined;
+  return a && typeof a.summary_short === 'string' && a.summary_short.trim() ? (a as AnalysisData) : null;
 }

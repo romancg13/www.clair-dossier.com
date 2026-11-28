@@ -4,6 +4,10 @@
 // de l'invocation le permet (une consolidation termine l'invocation). Invoquée
 // toutes les minutes par pg_cron ; n'accepte AUCUNE entrée utilisateur — le
 // corps de la requête est ignoré, seul l'état en base compte.
+// Plusieurs invocations travaillent en parallèle : le nombre de travaux en cours
+// (au total et par compte) est borné en base par ai_claim_jobs (migration
+// 20261130130000, table ai_worker_limits). Une invocation qui s'arrête alors
+// qu'il peut rester du travail réveille UN successeur (ai_worker_kick).
 //
 //   extract      : une pièce → lecture (PDF/images natifs Claude, DOCX/XLSX/CSV/
 //                  texte convertis sans dépendance) → extraction structurée
@@ -29,10 +33,12 @@
 // Configuration serveur (jamais côté client) :
 //   ANTHROPIC_API_KEY                — obligatoire (sans elle : 503, rien n'est réclamé)
 //   AI_MODEL_EXTRACT / AI_MODEL_CONSOLIDATE — défaut claude-opus-5-5
+//   AI_MODEL_EXTRACT_FAST — optionnel : modèle des lectures simples (texte court, PDF ≤ 2 pages) ; absent = désactivé
 //   AI_BUDGET_CENTS_PER_USER_MONTH   — OBLIGATOIRE, fixé par le propriétaire (aucune valeur par défaut :
 //   AI_BUDGET_CENTS_GLOBAL_MONTH       un plafond codé n'est pas une autorisation de dépense) ; atteint ⇒ pause (BUDGET)
 //   AI_ENGINE_PAUSED                 — « 1 » : arrêt d'urgence serveur (rien n'est réclamé ni envoyé)
 //   RESEND_API_KEY                   — e-mail client (facultatif : sinon pas d'e-mail)
+//   ADMIN_NOTIFICATION_EMAIL         — destinataire des alertes de budget (70 %, 90 %, 100 % des plafonds ; même secret que notify-lead)
 //   AI_WORKER_TOKEN                  — OBLIGATOIRE : l'en-tête x-worker-token est exigé (pg_cron le lit dans Vault)
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY — injectés par la plateforme
 // Dépendances épinglées (deno.json + deno.lock).
@@ -41,7 +47,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
+import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -50,6 +56,8 @@ const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
 const MODEL_EXTRACT = Deno.env.get('AI_MODEL_EXTRACT') || 'claude-opus-5-5';
 const MODEL_CONSOLIDATE = Deno.env.get('AI_MODEL_CONSOLIDATE') || 'claude-opus-5-5';
+// Modèle rapide des lectures simples (isSimpleRead) ; vide = désactivé, tout passe par MODEL_EXTRACT.
+const MODEL_EXTRACT_FAST = Deno.env.get('AI_MODEL_EXTRACT_FAST') || '';
 // Budgets : entiers > 0 exigés, sinon le moteur reste à l'arrêt (aucune dépense implicite).
 const positiveInt = (v: string | undefined): number => (v && /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : 0);
 const BUDGET_CENTS = positiveInt(Deno.env.get('AI_BUDGET_CENTS_PER_USER_MONTH'));
@@ -59,6 +67,9 @@ const GLOBAL_BUDGET_CENTS = positiveInt(Deno.env.get('AI_BUDGET_CENTS_GLOBAL_MON
 const reserve = (budget: number): number => Math.max(1, Math.ceil(budget * 0.05));
 const PAUSED = Deno.env.get('AI_ENGINE_PAUSED') === '1';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+// Alertes de budget : même destinataire que notify-lead (secret, sinon adresse historique de l'administrateur).
+const ADMIN_EMAIL = Deno.env.get('ADMIN_NOTIFICATION_EMAIL') || 'prestige.seller@icloud.com';
+const FROM = 'ClairDossier <noreply@clair-dossier.com>';
 // Jeton partagé OBLIGATOIRE : chaque appel le présente dans l'en-tête
 // x-worker-token (pg_cron le lit dans Vault, voir migration 20261102). Sans lui
 // le worker refuse tout : la clé anon publique ne suffit jamais à déclencher
@@ -68,6 +79,10 @@ const SITE = 'https://www.clair-dossier.com';
 const BUCKET = 'documents';
 const MAX_FILE_BYTES = 30 * 1024 * 1024; // limite requête Anthropic : 32 Mo
 const TIME_BUDGET_MS = 90_000; // Edge Function : 150 s (gratuit) / 400 s (payant)
+// Une synthèse (appel le plus long, d'autant plus que le dossier est gros) n'est lancée que par une
+// invocation récente : au-delà, elle est rendue à la file et confiée à un successeur qui dispose de
+// toute sa durée (au moins 120 s au lieu de 60 s avant la coupure de la plateforme).
+const CONSOLIDATE_FRESH_MS = 30_000;
 const SCHEMA_VERSION = '2';
 
 const db = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
@@ -145,17 +160,89 @@ async function overBudget(userId: string): Promise<boolean> {
     || Number(g.data ?? 0) + reserve(GLOBAL_BUDGET_CENTS) > GLOBAL_BUDGET_CENTS;
 }
 
+/**
+ * Alerte de budget à l'administrateur (migration 20261130160000) : quand la dépense du mois atteint
+ * 70 %, 90 % ou 100 % du plafond global, puis du plafond du compte. La ligne ai_budget_alerts (unique
+ * par mois, portée et seuil) est insérée AVANT l'envoi : un seul e-mail, même si plusieurs
+ * invocations se chevauchent. Chiffres seulement. Un échec ici n'a aucun effet sur les travaux.
+ */
+async function budgetAlerts(userId: string): Promise<void> {
+  try {
+    const [g, u] = await Promise.all([
+      db.rpc('ai_global_month_cost_cents'),
+      db.rpc('ai_month_cost_cents', { p_user: userId }),
+    ]);
+    const month = new Date().toISOString().slice(0, 7);
+    for (const s of [{ scope: 'global', read: g, budget: GLOBAL_BUDGET_CENTS }, { scope: userId, read: u, budget: BUDGET_CENTS }]) {
+      if (s.read.error) continue;
+      const spentCents = Number(s.read.data ?? 0);
+      const threshold = budgetAlertThreshold(spentCents, s.budget);
+      if (!threshold) continue;
+      const key = { month, scope: s.scope, threshold };
+      const claim = await db.from('ai_budget_alerts').insert({ ...key, spent_cents: spentCents, budget_cents: s.budget, status: RESEND_API_KEY ? 'pending' : 'not_configured' }).select('threshold').maybeSingle();
+      if (claim.error || !claim.data || !RESEND_API_KEY) continue; // déjà signalé (unicité) ou envoi non configuré
+      const mail = budgetAlertEmail({ ...key, spentCents, budgetCents: s.budget });
+      const sent = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `budget-${month}-${s.scope}-${threshold}` },
+        body: JSON.stringify({ from: FROM, to: [ADMIN_EMAIL], subject: mail.subject, text: mail.text }),
+        signal: AbortSignal.timeout(10_000),
+      }).then((res) => res.ok, () => false);
+      await db.from('ai_budget_alerts').update({ status: sent ? 'sent' : 'failed' }).match(key);
+    }
+  } catch {
+    console.error('ai-worker : alerte de budget non envoyée'); // jamais de détail de dossier dans les journaux
+  }
+}
+
+/**
+ * Essai prospect (migration 20261125) : motif de refus, ou null si le travail est
+ * permis — ce qui est TOUJOURS le cas d'un dossier hors essai (abonnés : inchangé).
+ * Fonction absente (migration non appliquée) = aucun essai n'existe : non concerné.
+ * Toute autre erreur de lecture : nouvelle tentative, jamais d'appel au modèle à l'aveugle.
+ */
+async function trialRefusal(job: Job, pages: number | null): Promise<string | null> {
+  const r = await db.rpc('trial_allows', { p_job: job.id, p_pages: pages });
+  if (r.error) return r.error.code === 'PGRST202' ? null : 'ILLISIBLE';
+  return typeof r.data === 'string' && r.data ? r.data : null;
+}
+
+/** Applique le refus d'essai : true = travail clos, l'appelant s'arrête. */
+async function stoppedByTrial(job: Job, pages: number | null): Promise<boolean> {
+  const reason = await trialRefusal(job, pages);
+  if (!reason) return false;
+  await finish(job, false, reason === 'ILLISIBLE'
+    ? 'essai : contrôle illisible — nouvelle tentative'
+    : `BUDGET: essai gratuit (${reason}) — traitement suspendu, documents et résultats conservés`);
+  return true;
+}
+
 async function finish(job: Job, ok: boolean, error?: string): Promise<void> {
   await db.rpc('ai_finish_job', { p_job: job.id, p_ok: ok, p_error: error ?? null });
 }
 
-/** Rend un travail à la file sans consommer de tentative (extractions encore en cours). */
-async function requeue(job: Job, delayMs: number): Promise<void> {
+/**
+ * Rend un travail à la file. Sans `failure` : aucune tentative consommée (extractions encore en
+ * cours). Avec `failure` (erreur passagère du fournisseur, relais d'une synthèse) : l'essai compte
+ * et le motif est conservé jusqu'à la réussite.
+ */
+async function requeue(job: Job, delayMs: number, failure?: string): Promise<void> {
   await db
     .from('ai_jobs')
-    .update({ status: 'queued', lease_until: null, locked_by: null, attempts: Math.max(0, job.attempts - 1), run_after: new Date(Date.now() + delayMs).toISOString() })
+    .update({
+      status: 'queued', lease_until: null, locked_by: null, updated_at: new Date().toISOString(),
+      attempts: failure ? job.attempts : Math.max(0, job.attempts - 1),
+      ...(failure ? { last_error: failure.slice(0, 2000) } : {}),
+      run_after: new Date(Date.now() + delayMs).toISOString(),
+    })
     .eq('id', job.id)
     .eq('status', 'running');
+}
+
+/** Échec définitif immédiat : requête refusée par le fournisseur (la rejouer ne changerait rien) ou essais épuisés. */
+async function failNow(job: Job, error: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.from('ai_jobs').update({ status: 'failed', finished_at: now, lease_until: null, last_error: error.slice(0, 2000), updated_at: now }).eq('id', job.id).eq('status', 'running');
 }
 
 /** Dossier traitable : existant, non supprimé, IA activée, non clôturé. */
@@ -169,6 +256,12 @@ async function processable(dossierId: string): Promise<{ id: string; user_id: st
 }
 
 /* ── Lecture d'une pièce ────────────────────────────────────────────────── */
+
+/** Empreinte SHA-256 (hexadécimale) du contenu d'une pièce. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 type Content = Anthropic.MessageParam['content'];
 
@@ -201,13 +294,44 @@ async function runExtract(job: Job): Promise<void> {
     await finish(job, true);
   };
   if ((doc.size_bytes ?? 0) > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
+  // Défense en profondeur : le worker lit hors RLS Storage, il ne suit donc
+  // jamais un chemin situé hors de l'espace du titulaire de la ligne.
+  if (!doc.file_path.startsWith(`${doc.user_id}/`)) return unsupported('Chemin de fichier hors de l’espace du titulaire');
   const dl = await db.storage.from(BUCKET).download(doc.file_path);
   if (dl.error || !dl.data) return finish(job, false, `téléchargement : ${dl.error?.message ?? 'vide'}`);
+  // size_bytes est déclarée par le client : la limite s'applique à la taille RÉELLE du fichier
+  // stocké, avant toute lecture en mémoire, conversion ou envoi au modèle.
+  if (dl.data.size > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
   const bytes = new Uint8Array(await dl.data.arrayBuffer());
+  // Pièce identique déjà lue dans CE compte (même contenu, octet pour octet) : sa lecture est reprise
+  // telle quelle — aucun appel au modèle, aucune page décomptée. Jamais de rapprochement entre comptes.
+  // Colonne absente (migration 20261130170000 non installée) : lecture normale, sans empreinte.
+  const sha = await sha256Hex(bytes);
+  const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
+    .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
+    .neq('document_id', doc.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const fingerprint = twin.error ? {} : { content_sha256: sha };
+  if (twin.data) {
+    const source = twin.data as { document_id: string; data: unknown; pages: number | null; model: string | null };
+    const reuse = await db.from('ai_extractions').upsert({
+      dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: source.model,
+      schema_version: SCHEMA_VERSION, pages: source.pages, data: source.data, input_tokens: 0, output_tokens: 0, cost_cents: 0,
+      error: null, created_at: new Date().toISOString(), content_sha256: sha, reused_from: source.document_id,
+    }, { onConflict: 'document_id' });
+    if (!reuse.error) return finish(job, true);
+  }
   const prepared = await documentContent(bytes, doc.file_name, dl.data.type || null);
   if ('unsupported' in prepared) return unsupported(prepared.unsupported);
+  // Quota de l'offre (pages IA du mois — migration 20261118, configuration
+  // serveur unique) : vérifié avec le nombre RÉEL de pages avant tout appel au
+  // modèle ; rien n'est consommé en cas de refus. Préfixe BUDGET: = même état
+  // « pause » que le plafond de dépense (travail non retenté, données conservées).
+  const quota = await db.rpc('ai_quota_allows_pages', { p_user: doc.user_id, p_pages: prepared.pages ?? 1 });
+  if (quota.error) return finish(job, false, 'BUDGET: quota de l’offre illisible (migration 20261118 manquante ?) — pause par prudence');
+  if (quota.data === false) return finish(job, false, 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés');
+  if (await stoppedByTrial(job, prepared.pages ?? 1)) return;
   const res = await anthropic.messages.parse({
-    model: MODEL_EXTRACT,
+    model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, dl.data.type || null), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
     max_tokens: 16000,
     output_config: { effort: 'medium', format: zodOutputFormat(ExtractionSchema) },
     system: `Tu es le moteur d'extraction documentaire de ClairDossier (organisation de dossiers administratifs et juridiques, français). ${UNTRUSTED} Les dates sont au format ISO (AAAA-MM-JJ ; AAAA-MM ou AAAA si imprécises, précision indiquée). « document_date » = date d'émission de la pièce ; « event_date » = date d'un fait relaté ; « deadline » = date limite ou échéance. Les pages sont numérotées à partir de 1 ; null si inconnue.`,
@@ -223,6 +347,7 @@ async function runExtract(job: Job): Promise<void> {
     schema_version: SCHEMA_VERSION, pages: prepared.pages, data: { ...out, verification: { evidence_problems: check.problems } },
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens,
     cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens), error: null, created_at: new Date().toISOString(),
+    ...fingerprint,
   }, { onConflict: 'document_id' });
   await finish(job, true);
 }
@@ -256,6 +381,7 @@ async function runConsolidate(job: Job): Promise<void> {
   const dossier = await processable(job.dossier_id);
   if (!dossier) return finish(job, true);
   if (await overBudget(job.user_id)) return finish(job, false, 'BUDGET: plafond mensuel atteint — traitement en pause');
+  if (await stoppedByTrial(job, null)) return;
 
   const live = await loadPieces(dossier.id);
   const { data: rows } = await db.from('ai_extractions').select('document_id,status,pages,data').eq('dossier_id', dossier.id);
@@ -401,13 +527,23 @@ async function render(dossier: { id: string; user_id: string; title: string | nu
 async function publish(dossierId: string, userId: string, files: OutFile[], revision: number, status: 'approved' | 'pending'): Promise<void> {
   const ids: string[] = [];
   const prefix = status === 'pending' ? REVIEW_PREFIX : '';
-  for (const f of files) {
-    const path = `${prefix}${userId}/${dossierId}/deliverable-${Date.now()}-${safeFileName(f.name)}`;
-    const up = await db.storage.from(BUCKET).upload(path, f.bytes, { contentType: f.mime, upsert: false });
-    if (up.error) throw new Error(`stockage ${f.name} : ${up.error.message}`);
-    const ins = await db.from('dossier_documents').insert({ dossier_id: dossierId, user_id: userId, file_path: path, file_name: f.name, size_bytes: f.bytes.byteLength, kind: 'deliverable', generated_by: 'ai', ai_revision: revision, review_status: status }).select('id').single();
+  const stamp = Date.now();
+  const paths = files.map((f) => `${prefix}${userId}/${dossierId}/deliverable-${stamp}-${safeFileName(f.name)}`);
+  // Les fichiers sont indépendants : envoi au stockage en parallèle. Les lignes sont ensuite
+  // enregistrées une à une, dans l'ordre d'origine (ordre d'affichage et de publication inchangé).
+  const uploads = await Promise.all(files.map((f, i) =>
+    db.storage.from(BUCKET).upload(paths[i], f.bytes, { contentType: f.mime, upsert: false })
+      .then((up) => up.error?.message ?? null, (e) => (e instanceof Error ? e.message : String(e)))));
+  const failed = uploads.findIndex((error) => error !== null);
+  if (failed >= 0) {
+    // Aucun fichier orphelin : ce qui a été envoyé est retiré avant de signaler l'échec (le travail sera repris).
+    await db.storage.from(BUCKET).remove(paths.filter((_, i) => uploads[i] === null));
+    throw new Error(`stockage ${files[failed].name} : ${uploads[failed]}`);
+  }
+  for (const [i, f] of files.entries()) {
+    const ins = await db.from('dossier_documents').insert({ dossier_id: dossierId, user_id: userId, file_path: paths[i], file_name: f.name, size_bytes: f.bytes.byteLength, kind: 'deliverable', generated_by: 'ai', ai_revision: revision, review_status: status }).select('id').single();
     if (ins.error) {
-      await db.storage.from(BUCKET).remove([path]);
+      await db.storage.from(BUCKET).remove(paths.slice(i));
       throw new Error(`enregistrement ${f.name} : ${ins.error.message}`);
     }
     ids.push(ins.data.id as string);
@@ -436,9 +572,9 @@ async function notifyClient(userId: string, dossierId: string, _title: string, r
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `livrables-${dossierId}-${revision}` },
       body: JSON.stringify({
-        from: 'ClairDossier <noreply@clair-dossier.com>', to: [to],
+        from: FROM, to: [to],
         subject: complete ? 'Vos livrables ClairDossier sont disponibles' : 'Vos livrables ClairDossier sont disponibles (analyse partielle)',
-        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés automatiquement et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
+        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés par intelligence artificielle et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -463,24 +599,48 @@ Deno.serve(async (req) => {
   const results: Record<string, string> = {};
   // Un travail à la fois : rien n'est réclamé sans temps pour le traiter ;
   // une consolidation (appel long) clôt l'invocation.
-  while (Date.now() - started < TIME_BUDGET_MS) {
+  // `relay` : l'invocation s'arrête alors qu'il peut rester du travail (limite de temps, synthèse) —
+  // elle réveille UN successeur en sortant. Un successeur qui ne trouve rien s'arrête sans relais :
+  // la chaîne s'éteint d'elle-même, sans boucle.
+  let relay = false;
+  while (true) {
+    if (Date.now() - started >= TIME_BUDGET_MS) { relay = true; break; }
     const { data, error } = await db.rpc('ai_claim_jobs', { p_worker: worker, p_limit: 1 });
     if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500 });
     const job = ((data ?? []) as Job[])[0];
     if (!job) break;
+    // Un seul relais par synthèse (premier essai uniquement, essai compté) : au second passage elle est
+    // lancée quoi qu'il arrive — jamais de va-et-vient sans fin entre invocations.
+    if (job.kind === 'consolidate' && job.attempts === 1 && Date.now() - started > CONSOLIDATE_FRESH_MS) {
+      await requeue(job, 0, 'relais : synthèse confiée à une invocation récente');
+      results[job.id] = 'consolidate: relais';
+      relay = true;
+      break;
+    }
     try {
       if (job.kind === 'extract') await runExtract(job);
       else if (job.kind === 'render') await runRender(job);
       else if (job.kind === 'publish') await runPublish(job);
       else await runConsolidate(job);
       results[job.id] = `${job.kind}: ok`;
+      // Après un travail payant (lecture, synthèse) : seuils de budget franchis ?
+      if (job.kind === 'extract' || job.kind === 'consolidate') await budgetAlerts(job.user_id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      await finish(job, false, msg);
+      const api = e instanceof Anthropic.APIError ? e : null;
+      const plan = failurePlan(api?.status, job.attempts, parseRetryAfterMs(api?.headers?.get('retry-after')));
+      if (plan.action === 'retry') await requeue(job, plan.delayMs, msg);
+      else if (plan.action === 'fail') await failNow(job, msg);
+      else await finish(job, false, msg);
       results[job.id] = `${job.kind}: échec`; // détail en base (last_error), jamais dans les journaux
+      // Fournisseur saturé ou indisponible (429, 5xx) : cette invocation s'arrête sans relais — moins de
+      // pression tant que la saturation dure ; les travaux qui aboutissent ailleurs rouvrent des places.
+      if (plan.action === 'retry') break;
     }
-    if (job.kind === 'consolidate') break;
+    if (job.kind === 'consolidate') { relay = true; break; }
   }
+  // Réveil unique du successeur (pg_net, non bloquant) ; fonction absente ou erreur : pg_cron reprend dans la minute.
+  if (relay) await db.rpc('ai_worker_kick');
   // Détail des travaux dans les journaux de la fonction seulement ; corps minimal pour l'appelant.
   if (Object.keys(results).length) console.info('ai-worker', worker, JSON.stringify(results));
   return new Response(JSON.stringify({ processed: Object.keys(results).length }), { headers: { 'Content-Type': 'application/json' } });

@@ -25,6 +25,7 @@ import { AdminRequests } from "../components/admin/AdminRequests";
 import { AdminRevenue } from "../components/admin/AdminRevenue";
 import { AdminCampaign } from "../components/admin/AdminCampaign";
 import { AdminPrivateAi } from "../components/admin/AdminPrivateAi";
+import { AdminSupervision } from "../components/admin/AdminSupervision";
 import { CATEGORY_LABELS, effectiveCategory, formatBytes, hasDocExtras, isGenericTitle } from "../lib/dossier-workspace";
 
 /**
@@ -101,6 +102,7 @@ const SECTIONS = [
   { id: "notifications", label: "Notifications" },
   { id: "demandes", label: "Demandes & Journal" },
   { id: "ia", label: "IA privée" },
+  { id: "supervision", label: "Supervision" },
   { id: "abonnements", label: "Abonnements" },
   { id: "diagnostic", label: "Diagnostic" },
 ] as const;
@@ -529,7 +531,7 @@ export function AdminConsole() {
 
           {(error || notice) && (
             <p
-              role="status"
+              role={error ? "alert" : "status"}
               className={`mt-4 rounded-xl border px-4 py-3 text-sm ${
                 error ? "border-red-200 bg-red-50 text-red-700" : "hairline-gold bg-gold-500/10 text-navy-900"
               }`}
@@ -563,14 +565,14 @@ export function AdminConsole() {
             />
           </div>
 
-          {/* Navigation sections */}
-          <div className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b hairline" role="tablist">
+          {/* Navigation sections (aria-pressed : boutons de section, pas de
+              role="tab" sans tabpanel associé) */}
+          <div className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b hairline">
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
                 type="button"
-                role="tab"
-                aria-selected={section === s.id}
+                aria-pressed={section === s.id}
                 onClick={() => setSection(s.id)}
                 className={`-mb-px shrink-0 rounded-t-lg px-4 py-2.5 text-sm font-medium transition-colors ${
                   section === s.id
@@ -711,6 +713,7 @@ export function AdminConsole() {
 
               {section === "demandes" && <AdminRequests onError={setError} />}
               {section === "ia" && <AdminPrivateAi emails={emails} onError={setError} />}
+              {section === "supervision" && <AdminSupervision emails={emails} onError={setError} />}
 
               {section === "clients" && (
                 <div className="mt-8 space-y-3">

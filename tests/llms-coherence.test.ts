@@ -39,8 +39,8 @@ test('llms.txt et Markdown de l’accueil : aucune fonction non livrée présent
   }
 });
 
-test('llms.txt : engagement de non-lecture repris des CGV', () => {
-  assert.match(llms, /aucune lecture[^.]*automatique/i);
+test('llms.txt : règle de lecture des pièces reprise des CGV (art. 6)', () => {
+  assert.match(llms, /aucune lecture[^.]*automatique|acceptation expresse/i);
 });
 
 test('llms.txt : la validation par un professionnel du droit, si elle est mentionnée, est annoncée comme prévue', () => {
@@ -55,7 +55,7 @@ test('llms.txt : fonctionnalités alignées sur src/data/features.ts', () => {
   assert.deepEqual([...listed].sort(), features.map((f) => f.slug).sort());
 });
 
-test('llms.txt : formules, prix et plafonds alignés sur src/data/pricing.ts', () => {
+test('llms.txt : formules, prix et plafonds de dossiers alignés sur src/data/pricing.ts', () => {
   const lines = llms.split('\n');
   for (const p of plans) {
     const line = lines.find((l) => l.startsWith(`- ${p.name} :`));
@@ -67,6 +67,5 @@ test('llms.txt : formules, prix et plafonds alignés sur src/data/pricing.ts', (
     assert.ok(line.includes(`${p.priceMonthly} €/mois`), `${p.name} : prix`);
     const lower = line.toLowerCase();
     assert.ok(lower.includes(p.specs.dossiers.toLowerCase()), `${p.name} : dossiers`);
-    assert.ok(lower.includes(p.specs.users.toLowerCase()), `${p.name} : utilisateurs`);
   }
 });

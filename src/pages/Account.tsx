@@ -22,6 +22,14 @@ import { supabase } from '../lib/supabase';
 import { ArrowRightIcon } from '../components/icons';
 import { useMyProfile } from '../lib/profile';
 import { DraftsPanel, ProfilePanel, SubscriptionPanel } from '../components/account/AccountPanels';
+import { MailConnect } from '../components/account/MailConnect';
+import { PersonalizeSpace } from '../components/account/PersonalizeSpace';
+import { InstallApp } from '../components/pwa/InstallApp';
+import { EspaceIntelligence } from '../components/intelligence/EspaceIntelligence';
+import { AiAccountPanel } from '../components/account/AiAccountConsent';
+
+// ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
+const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
 import { greeting } from '../../packages/core/src/index';
 
 type DossierRow = {
@@ -70,6 +78,10 @@ export function Account() {
   const singleFlight = useRef(createSingleFlight());
   const [emails, setEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  // Une erreur réseau/RLS ne doit pas s'afficher comme « aucun dossier »
+  // (état vide trompeur) : on la distingue et on propose de réessayer.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const { profile, extended, reload: reloadProfile } = useMyProfile(user?.id);
 
   useEffect(() => {
@@ -82,11 +94,12 @@ export function Account() {
       // Les politiques RLS renvoient automatiquement TOUS les dossiers à l'admin,
       // et uniquement les siens à un utilisateur normal.
       const trashAware = await hasDossierTrash();
-      const { data: rawRows } = await supabase
+      const { data: rawRows, error: dossiersError } = await supabase
         .from('dossiers')
         .select(`id,user_id,typology,title,status,created_at${trashAware ? ',deleted_at,deleted_by' : ''}`)
         .order('created_at', { ascending: false });
-      const allRows = (rawRows as DossierRow[] | null) ?? [];
+      if (dossiersError) throw dossiersError;
+      const allRows = (rawRows as unknown as DossierRow[] | null) ?? [];
       const data = allRows.filter((r) => !r.deleted_at);
       const ownTrash = trashAware && (await clientTrashEnabled());
       if (active) {
@@ -142,12 +155,17 @@ export function Account() {
       setOwners(ownerMap);
       setEmails(emailMap);
       setDossiers((data as DossierRow[] | null) ?? []);
+      setLoadError(null);
       setLoading(false);
-    })();
+    })().catch(() => {
+      if (!active) return;
+      setLoadError('Impossible de charger vos dossiers pour le moment. Vérifiez votre connexion, puis réessayez.');
+      setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function confirmTrash(reason: string) {
     const d = toTrash;
@@ -294,6 +312,25 @@ export function Account() {
           {profile && extended && (
             <ProfilePanel profile={profile} accountEmail={user?.email ?? null} onSaved={() => void reloadProfile()} />
           )}
+          {/* Inerte sans VITE_MAIL_CONNECT=1 et sans la migration 20261125130000. */}
+          {profile && extended && <MailConnect />}
+          {/* Aperçu des options : inerte sans VITE_OPTIONS_PREVIEW=1. */}
+          <PersonalizeSpace />
+          {/* Application installable : même espace, depuis l'écran d'accueil. */}
+          <InstallApp />
+
+          {/* Analyse automatique par compte : masquée tant que l'interrupteur serveur ne l'autorise pas. */}
+          {user && (
+            <div className="mt-6">
+              <AiAccountPanel userId={user.id} />
+            </div>
+          )}
+
+          {INTELLIGENCE && (
+            <div className="mt-6">
+              <EspaceIntelligence dossiers={dossiers.map((d) => ({ id: d.id, title: d.title }))} />
+            </div>
+          )}
 
           <SubscriptionPanel paidReturn={Boolean(paidPlan)} />
 
@@ -343,6 +380,22 @@ export function Account() {
 
           {loading ? (
             <p className="mt-8 text-sm text-slate-500">Chargement…</p>
+          ) : loadError ? (
+            <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+              <p role="alert" className="text-sm leading-relaxed text-red-700">
+                {loadError}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setReloadKey((k) => k + 1);
+                }}
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
+              >
+                Réessayer
+              </button>
+            </div>
           ) : dossiers.length === 0 ? (
             <div className="mt-6 rounded-2xl border hairline bg-white p-8 text-center shadow-card">
               <p className="text-sm leading-relaxed text-slate-500">

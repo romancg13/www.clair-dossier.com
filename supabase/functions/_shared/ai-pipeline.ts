@@ -18,6 +18,19 @@ export function detectInputKind(fileName: string, mime: string | null | undefine
   return 'unsupported';
 }
 
+/** Plafonds d'une « lecture simple », seule éligible au modèle rapide (AI_MODEL_EXTRACT_FAST). */
+export const SIMPLE_READ_MAX_BYTES = 300_000;
+export const SIMPLE_READ_MAX_PAGES = 2;
+
+/**
+ * Lecture simple : texte natif court, ou PDF d'au plus deux pages et 300 Ko.
+ * Jamais une image (photo ou numérisation : la lecture visuelle reste au modèle principal).
+ */
+export function isSimpleRead(kind: InputKind, pages: number | null, bytes: number): boolean {
+  if (kind === 'image' || kind === 'unsupported') return false;
+  return bytes <= SIMPLE_READ_MAX_BYTES && (pages === null || pages <= SIMPLE_READ_MAX_PAGES);
+}
+
 /** Référence à une pièce : document, page (si connue) et extrait justificatif. */
 export interface Evidence {
   document_id: string;
@@ -76,6 +89,7 @@ export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; output: 
   'claude-opus-5-5': { input: 4, output: 20 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  'claude-fable-5-2': { input: 8, output: 40 },
 };
 
 /** Coût en centimes d'euro (approximation 1 USD ≈ 0,92 EUR, arrondi au 1/100 de centime). */
@@ -84,6 +98,90 @@ export function estimateCostCents(model: string, inputTokens: number, outputToke
   if (!p) return 0;
   const usd = (inputTokens / 1_000_000) * p.input + (outputTokens / 1_000_000) * p.output;
   return Math.round(usd * usdToEur * 100 * 100) / 100;
+}
+
+/* ── Alerte de budget ───────────────────────────────────────────────────── */
+
+/** Seuils d'alerte, en pourcentage du plafond mensuel. */
+export const BUDGET_ALERT_THRESHOLDS = [70, 90, 100] as const;
+export type BudgetAlertThreshold = (typeof BUDGET_ALERT_THRESHOLDS)[number];
+
+/**
+ * Seuil le plus élevé franchi par la dépense du mois, ou null en dessous de 70 %.
+ * La dépense ne redescend jamais dans le mois : signaler le seul seuil le plus élevé suffit à ne
+ * jamais revenir sur un seuil inférieur. Plafond absent ou valeurs illisibles : aucune alerte.
+ */
+export function budgetAlertThreshold(spentCents: number, budgetCents: number): BudgetAlertThreshold | null {
+  if (!Number.isFinite(spentCents) || !Number.isFinite(budgetCents) || budgetCents <= 0) return null;
+  const crossed = BUDGET_ALERT_THRESHOLDS.filter((t) => spentCents * 100 >= budgetCents * t);
+  return crossed.length ? crossed[crossed.length - 1] : null;
+}
+
+export interface BudgetAlert {
+  /** 'global' ou identifiant technique du compte. */
+  scope: string;
+  /** Mois calendaire AAAA-MM. */
+  month: string;
+  threshold: BudgetAlertThreshold;
+  spentCents: number;
+  budgetCents: number;
+}
+
+const euros = (cents: number): string => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+
+/** E-mail d'alerte à l'administrateur : des chiffres seulement, aucune donnée de dossier. */
+export function budgetAlertEmail(a: BudgetAlert): { subject: string; text: string } {
+  const global = a.scope === 'global';
+  return {
+    subject: `ClairDossier — budget d'analyse : ${a.threshold} % du plafond ${global ? 'global' : "d'un compte"} (${a.month})`,
+    text: [
+      `Alerte de budget du moteur d'analyse — seuil de ${a.threshold} % franchi.`,
+      '',
+      `Portée : ${global ? 'plafond global, tous comptes confondus' : `plafond par compte — identifiant technique ${a.scope}`}`,
+      `Mois : ${a.month}`,
+      `Dépense du mois : ${euros(a.spentCents)}`,
+      `Plafond mensuel : ${euros(a.budgetCents)}`,
+      '',
+      'Les nouveaux traitements sont suspendus à l’approche du plafond (réserve de sécurité de 5 %) ; documents et résultats sont conservés.',
+      'Une seule alerte est envoyée par seuil, par portée et par mois.',
+      '',
+      'Notification automatique — ClairDossier. Aucune donnée de dossier dans cet e-mail.',
+    ].join('\n'),
+  };
+}
+
+/* ── Reprise après une erreur du fournisseur ────────────────────────────── */
+
+/** Essais au plus d'un travail dont l'échec est passager chez le fournisseur (429, 5xx), puis échec définitif. */
+export const PROVIDER_MAX_ATTEMPTS = 6;
+const PROVIDER_RETRY_BASE_MS = 15_000;
+const PROVIDER_RETRY_MAX_MS = 10 * 60_000;
+
+export type FailurePlan = { action: 'retry'; delayMs: number } | { action: 'fail' } | { action: 'default' };
+
+/**
+ * Suite à donner à un travail en échec, selon le code HTTP du fournisseur (absent : erreur hors fournisseur)
+ * et le nombre d'essais déjà faits (celui-ci compris) :
+ *  - 400, 413, 422 : la même requête échouerait à l'identique → échec définitif, aucune nouvelle tentative ;
+ *  - 408, 409, 429, 5xx : passager → nouvelle tentative différée, attente doublée à chaque essai (15 s, 30 s,
+ *    1 min…), jamais plus courte que le délai demandé par le fournisseur, plafonnée à 10 min ; essais bornés ;
+ *  - tout le reste (réseau, stockage, base, clé ou modèle mal configurés) : règle générale de la file
+ *    (ai_finish_job : 3 essais, attente de 2 puis 4 minutes).
+ */
+export function failurePlan(status: number | undefined, attempts: number, retryAfterMs: number | null = null): FailurePlan {
+  if (status === 400 || status === 413 || status === 422) return { action: 'fail' };
+  if (status === 408 || status === 409 || status === 429 || (status !== undefined && status >= 500)) {
+    if (attempts >= PROVIDER_MAX_ATTEMPTS) return { action: 'fail' };
+    const progressive = PROVIDER_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1);
+    return { action: 'retry', delayMs: Math.min(PROVIDER_RETRY_MAX_MS, Math.max(progressive, retryAfterMs ?? 0)) };
+  }
+  return { action: 'default' };
+}
+
+/** En-tête `retry-after` exprimé en secondes → millisecondes ; null s'il est absent ou illisible. */
+export function parseRetryAfterMs(value: string | null | undefined): number | null {
+  const seconds = Number(value);
+  return value && Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
 }
 
 /* ── Exports texte ──────────────────────────────────────────────────────── */

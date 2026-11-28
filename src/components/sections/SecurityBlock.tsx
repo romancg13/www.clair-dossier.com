@@ -14,7 +14,7 @@ export const TRUST = [
   {
     Icon: HostingFranceIcon,
     title: "Hébergeur conforme RGPD",
-    body: "Vos données sont hébergées chez un sous-traitant conforme au RGPD. Aucune lecture ni exploitation automatique de vos pièces.",
+    body: "Vos données sont hébergées chez un sous-traitant conforme au RGPD. Aucune lecture automatique de vos pièces sans votre acceptation expresse.",
   },
   {
     Icon: EncryptionIcon,
@@ -24,7 +24,7 @@ export const TRUST = [
   {
     Icon: RgpdIcon,
     title: "Vos droits RGPD",
-    body: "Accès, export et suppression de vos données sur demande, via le contact ou votre espace. Traitement sous 30 jours.",
+    body: "Accès, export et suppression de vos données sur demande auprès de notre équipe. Traitement sous 30 jours.",
   },
   {
     Icon: ComplianceRinIcon,

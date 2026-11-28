@@ -4,7 +4,7 @@
 
 ClairDossier édité par Roman Gomes, entrepreneur individuel (SIREN 105 490 734), Château-Gombert, 13013 Marseille, France. Site web : https://www.clair-dossier.com — contact : contact.clairdossier@icloud.com — Téléphone et WhatsApp : 07 82 98 36 44. Site réalisé par Nouh BENZIDANE (https://nouhbenzidane.fr).
 
-L'éditeur peut être contacté pour toute citation, vérification ou correction. Les articles du journal sont publiés sous le nom collectif « Rédaction ClairDossier ». Position éthique : ClairDossier aide à préparer et organiser un dossier ; il ne délivre pas de conseil juridique. Aucune lecture automatique des pièces à ce jour (CGV, art. 6).
+L'éditeur peut être contacté pour toute citation, vérification ou correction. Les articles du journal sont publiés sous le nom collectif « Rédaction ClairDossier ». Position éthique : ClairDossier aide à préparer et organiser un dossier ; il ne délivre pas de conseil juridique. Lecture et analyse automatiques des pièces uniquement sur acceptation expresse du titulaire du compte, désactivable à tout moment (CGV, art. 6).
 
 ## Position éditoriale
 
@@ -54,11 +54,11 @@ ClairDossier ne se présente ni comme un cabinet d'avocats, ni comme un conseil 
 La création de compte est gratuite. Abonnement sans engagement, résiliation à tout moment, remboursement au prorata. Facturation annuelle disponible avec 10 % de réduction.
 
 - Essentiel : 19 €/mois (5 dossiers, 1 utilisateur) — indépendants et entrepreneurs individuels
-- Entrepreneur : 39 €/mois (10 dossiers, 2 utilisateurs) — entrepreneurs et professions libérales
-- Business PME 20 : 49 €/mois (20 dossiers, 5 utilisateurs) — TPE/PME
-- Business PME 50 : 89 €/mois (50 dossiers, 5 utilisateurs) — PME
-- Business / PME Pro : 169 €/mois (dossiers illimités, 15 utilisateurs) — PME et structures multi-collaborateurs
-- Business / PME Premium : 299 €/mois (dossiers illimités, utilisateurs illimités ; marque blanche, API, SSO, audit avancé) — entreprise
+- Entrepreneur : 39 €/mois (10 dossiers) — entrepreneurs et professions libérales
+- Business PME 20 : 49 €/mois (20 dossiers) — TPE/PME
+- Business PME 50 : 89 €/mois (50 dossiers) — PME
+- Business / PME Pro : 169 €/mois (dossiers illimités) — PME et structures à fort volume de dossiers
+- Business / PME Premium : 299 €/mois (dossiers illimités, support entreprise) — entreprise
 - Business / PME personnalisée : sur devis (volumétrie, intégrations ou conformité spécifiques)
 
 ## Sécurité et conformité

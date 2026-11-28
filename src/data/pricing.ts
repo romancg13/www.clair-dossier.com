@@ -80,7 +80,7 @@ export const plans: Plan[] = [
     ctaHrefYearly: "https://buy.stripe.com/28EeVd9QmgQj7HndOebV60c",
     specs: {
       dossiers: "10 dossiers",
-      users: "2 utilisateurs",
+      users: "1 utilisateur",
       support: "Support email prioritaire",
     },
     features: {
@@ -99,7 +99,7 @@ export const plans: Plan[] = [
     audience: "TPE / PME",
     name: "Business PME 20",
     description:
-      "Pour les TPE/PME avec plusieurs dossiers récurrents et une petite équipe.",
+      "Pour les TPE/PME avec plusieurs dossiers récurrents.",
     priceMonthly: 49,
     badge: { label: "Populaire", tone: "popular" },
     variant: "dark",
@@ -108,7 +108,7 @@ export const plans: Plan[] = [
     ctaHrefYearly: "https://buy.stripe.com/14AbJ18MicA3e5L11sbV60d",
     specs: {
       dossiers: "20 dossiers",
-      users: "5 utilisateurs",
+      users: "1 utilisateur",
       support: "Support prioritaire",
     },
     features: {
@@ -134,7 +134,7 @@ export const plans: Plan[] = [
     ctaHrefYearly: "https://buy.stripe.com/6oU00j5A69nR3r7bG6bV60e",
     specs: {
       dossiers: "50 dossiers",
-      users: "5 utilisateurs",
+      users: "1 utilisateur",
       support: "Support prioritaire",
     },
     features: {
@@ -153,7 +153,7 @@ export const plans: Plan[] = [
     audience: "PME / multi-sites",
     name: "Business / PME Pro",
     description:
-      "Pour les structures multi-collaborateurs avec statistiques et workflows avancés.",
+      "Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.",
     priceMonthly: 169,
     badge: { label: "Recommandé", tone: "recommended" },
     variant: "dark",
@@ -162,7 +162,7 @@ export const plans: Plan[] = [
     ctaHrefYearly: "https://buy.stripe.com/cNifZh9Qm8jNe5L39AbV60f",
     specs: {
       dossiers: "Dossiers illimités",
-      users: "15 utilisateurs",
+      users: "1 utilisateur",
       support: "Support dédié",
     },
     features: {
@@ -181,7 +181,7 @@ export const plans: Plan[] = [
     audience: "Entreprise",
     name: "Business / PME Premium",
     description:
-      "Solution entreprise : marque blanche, API, SSO, audit avancé.",
+      "Pour les entreprises à très forte volumétrie : dossiers illimités et support entreprise.",
     priceMonthly: 299,
     variant: "light",
     ctaLabel: "S'abonner",
@@ -189,7 +189,7 @@ export const plans: Plan[] = [
     ctaHrefYearly: "https://buy.stripe.com/28EeVdaUq7fJd1H11sbV60g",
     specs: {
       dossiers: "Dossiers illimités",
-      users: "Utilisateurs illimités",
+      users: "1 utilisateur",
       support: "Support entreprise",
     },
     features: {
@@ -215,7 +215,7 @@ export const plans: Plan[] = [
     ctaHref: "/contact?plan=sur-mesure",
     specs: {
       dossiers: "Dossiers illimités",
-      users: "Utilisateurs illimités",
+      users: "Utilisateurs sur devis",
       support: "Accompagnement dédié",
     },
     features: {
