@@ -11,19 +11,21 @@ export interface AssistantRequest {
   dossierId: string;
   message: string;
   available: DeliverableKey[];
+  /** Réponse diffusée (text/event-stream) : seulement sur demande explicite « stream: true ». */
+  stream: boolean;
 }
 
-/** Corps attendu : { dossier_id: uuid, message: 1..2000, available?: clés du catalogue }. null = invalide. */
+/** Corps attendu : { dossier_id: uuid, message: 1..2000, available?: clés du catalogue, stream?: true }. null = invalide. */
 export function parseAssistantRequest(body: unknown): AssistantRequest | null {
   if (!body || typeof body !== 'object') return null;
-  const b = body as { dossier_id?: unknown; message?: unknown; available?: unknown };
+  const b = body as { dossier_id?: unknown; message?: unknown; available?: unknown; stream?: unknown };
   if (typeof b.dossier_id !== 'string' || !UUID.test(b.dossier_id)) return null;
   if (typeof b.message !== 'string') return null;
   const message = b.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, MAX_ASSISTANT_MESSAGE);
   if (!message) return null;
   const keys = new Set<string>(DELIVERABLE_CATALOG.map((d) => d.key));
   const available = Array.isArray(b.available) ? [...new Set(b.available.filter((k): k is DeliverableKey => typeof k === 'string' && keys.has(k)))] : [];
-  return { dossierId: b.dossier_id.toLowerCase(), message, available };
+  return { dossierId: b.dossier_id.toLowerCase(), message, available, stream: b.stream === true };
 }
 
 export interface AssistantSettings {

@@ -12,6 +12,13 @@ test('requête assistant : corps valide, message nettoyé et borné, clés de do
   assert.ok(r.message.startsWith('Résume  ce dossier'));
   assert.equal(r.message.length, MAX_ASSISTANT_MESSAGE);
   assert.deepEqual(r.available, ['resume']);
+  assert.equal(r.stream, false, 'sans « stream », réponse JSON comme avant');
+});
+
+test('requête assistant : réponse diffusée seulement sur « stream: true » strict', () => {
+  const body = { dossier_id: ID, message: 'Résume ce dossier' };
+  assert.equal(parseAssistantRequest({ ...body, stream: true })?.stream, true);
+  for (const stream of [false, 'true', 1, null, {}]) assert.equal(parseAssistantRequest({ ...body, stream })?.stream, false, JSON.stringify(stream));
 });
 
 test('requête assistant : refus des corps invalides', () => {
