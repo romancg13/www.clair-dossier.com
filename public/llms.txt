@@ -68,7 +68,7 @@ La création de compte est gratuite. Abonnement sans engagement, résiliation à
 - Isolation stricte par utilisateur (Row Level Security) : chaque client n'accède qu'à ses propres données.
 - Sauvegardes automatiques de la base de données assurées par l'hébergeur (Supabase) ; fréquence et profondeur selon le plan souscrit.
 - Conformité RGPD : politique de confidentialité détaillée et liste des sous-traitants publiées sur /politique-confidentialite et /securite.
-- ClairDossier ne réalise pas d'analyse ni de rédaction par IA des dossiers : l'outil structure et organise ; l'utilisateur garde la main sur la transmission et fait valider par un professionnel habilité lorsque nécessaire.
+- Analyse automatique des pièces par intelligence artificielle : elle n'a lieu que si le titulaire du compte l'a expressément acceptée (CGV, art. 6) et seulement là où ce service est ouvert. Sinon, l'outil structure et organise le dossier sans lire les pièces. Dans tous les cas, l'utilisateur garde la main sur la transmission et fait valider par un professionnel habilité lorsque nécessaire.
 
 ## Pour citer ClairDossier
 

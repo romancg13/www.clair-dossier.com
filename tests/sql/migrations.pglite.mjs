@@ -3658,5 +3658,398 @@ console.log('\nPièces identiques : lecture reprise sans appel payé (2026113017
   });
 }
 
+// ── Droits par offre (20261201160000 + règles en vigueur) ───────────────────
+// Ce que le serveur impose réellement, offre par offre : nombre de dossiers (à la validation,
+// par période), pages et actions (mois calendaire), réception par e-mail. Voir
+// docs/recette/DROITS_PAR_OFFRE.md.
+console.log('Droits par offre');
+{
+  await asSuperuser();
+  await db.exec(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  // offre, dossiers par période, pages par mois, actions par mois, réception par e-mail
+  const GRILLE = [
+    ['essentiel', 5, 50, 0, false],
+    ['entrepreneur', 10, 150, 20, true],
+    ['business-pme-20', 20, 300, 50, true],
+    ['business-pme-50', 50, 800, 150, true],
+    ['business-pme-pro', null, 2000, 400, true],
+    ['business-pme-premium', null, 5000, 1000, true],
+    ['business-pme-sur-mesure', null, null, null, false],
+  ];
+  let seq = 0;
+  const jours = (n) => new Date(Date.now() + n * 86400000).toISOString();
+  const compte = (label) => newUser(`droits-${++seq}-${label}@test.fr`);
+  // Limitation de débit (10 validations / 10 min) : on vieillit le registre pour tester le plafond seul.
+  const vieillir = async (u) => {
+    await asSuperuser();
+    await q(`update public.dossier_submissions set submitted_at = submitted_at - interval '11 minutes' where user_id = $1`, [u]);
+  };
+  const valider = async (u, n) => {
+    for (let i = 0; i < n; i++) {
+      await insertDossier(u, { title: `Dossier ${i + 1}` });
+      await vieillir(u);
+    }
+  };
+  const droits = async (u) => {
+    await asUser(u);
+    return (await q('select public.get_my_dossier_entitlement() as e'))[0].e;
+  };
+  const quotaIa = async (u) => {
+    await asSuperuser();
+    return (await q('select * from public.ai_quota_state($1)', [u]))[0];
+  };
+  const pagesPermises = async (u, n) => {
+    await asSuperuser();
+    return (await q('select public.ai_quota_allows_pages($1, $2) as a', [u, n]))[0].a;
+  };
+  const action = async (u) => {
+    await asSuperuser();
+    return (await q(`select public.ai_consume_action($1, null, 'question') as a`, [u]))[0].a;
+  };
+  const courriel = async (u) => {
+    await asSuperuser();
+    return (await q('select public.email_inbound_included($1) as i', [u]))[0].i;
+  };
+  const activer = async (u, d) => {
+    await asUser(u);
+    await q('select public.enable_ai_processing($1, $2)', [d, 'ia-2026-10']);
+  };
+  const piece = async (u, d, nom) => {
+    await asUser(u);
+    return (await q(
+      `insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, $4, 'piece') returning id`,
+      [d, u, `${u}/${d}/${nom}`, nom],
+    ))[0].id;
+  };
+  const travaux = async (d) => {
+    await asSuperuser();
+    return (await q(`select kind from public.ai_jobs where dossier_id = $1 and status = 'queued' order by kind`, [d])).map((r) => r.kind);
+  };
+  const terminer = async (d) => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'done', finished_at = now() where dossier_id = $1 and status in ('queued', 'running')`, [d]);
+  };
+
+  await test('grille serveur : les sept offres — dossiers, pages, actions, réception par e-mail', async () => {
+    await asSuperuser();
+    const rows = await q('select plan_id, dossier_limit, ai_pages_month, ai_actions_month, email_inbound from public.plan_entitlements');
+    const tri = (l) => [...l].sort((a, b) => a[0].localeCompare(b[0]));
+    assert.deepEqual(tri(rows.map((r) => [r.plan_id, r.dossier_limit, r.ai_pages_month, r.ai_actions_month, r.email_inbound])), tri(GRILLE));
+  });
+
+  for (const [offre, dossiers, pages, actions, mail] of GRILLE) {
+    const titre = `${offre} : ${dossiers ?? 'illimité'} dossiers par période, ${pages ?? 'contractuel'} pages et ${actions ?? 'contractuel'} actions par mois, e-mail ${mail ? 'inclus' : 'non inclus'}`;
+    await test(titre, async () => {
+      const u = await compte(offre);
+      await subscribe(u, offre);
+
+      // Dossiers : décomptés à la validation, sur la période de l'abonnement.
+      const n = dossiers ?? 12;
+      await valider(u, n);
+      const e = await droits(u);
+      assert.equal(e.applies, true);
+      assert.equal(e.plan_id, offre);
+      assert.equal(e.used, n);
+      assert.equal(e.dossier_limit, dossiers);
+      assert.equal(e.unlimited, dossiers === null);
+      if (dossiers === null) {
+        await insertDossier(u, { title: 'Encore un' });
+      } else {
+        await rejects(insertDossier(u, { title: 'Un de trop' }), /DOSSIER_QUOTA_EXCEEDED/);
+        // Un brouillon se crée toujours ; c'est sa validation qui est refusée.
+        const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon' });
+        await asUser(u);
+        await rejects(q(`update public.dossiers set status = 'transmis' where id = $1`, [b]), /DOSSIER_QUOTA_EXCEEDED/);
+      }
+
+      // Pages : mois calendaire ; le mois précédent ne compte pas.
+      const s = await quotaIa(u);
+      assert.equal(s.plan_id, offre);
+      assert.equal(s.pages_limit, pages);
+      assert.equal(s.actions_limit, actions);
+      if (pages === null) {
+        assert.equal(await pagesPermises(u, 100000), true, 'aucun plafond de pages sans dérogation');
+      } else {
+        await asSuperuser();
+        await q(
+          `insert into public.ai_usage_ledger (user_id, kind, pages, created_at)
+           values ($1::uuid, 'lecture', $2::int, date_trunc('month', now()) - interval '1 day'), ($1::uuid, 'lecture', $3::int, now())`,
+          [u, pages, pages - 1],
+        );
+        assert.equal(await pagesPermises(u, 1), true, 'dernière page du mois');
+        assert.equal(await pagesPermises(u, 2), false, 'une page de trop');
+      }
+
+      // Actions : mois calendaire, décompte et journal en un seul appel.
+      if (actions === null) {
+        assert.equal(await action(u), true, 'aucun plafond d\'actions sans dérogation');
+      } else {
+        await asSuperuser();
+        await q(
+          `insert into public.ai_action_events (user_id, kind, created_at)
+           select $1::uuid, 'question', date_trunc('month', now()) - interval '1 day' from generate_series(1, 3)`,
+          [u],
+        );
+        if (actions > 0) {
+          await q(`insert into public.ai_action_events (user_id, kind) select $1::uuid, 'question' from generate_series(1, $2::int)`, [u, actions - 1]);
+          assert.equal(await action(u), true, 'dernière action du mois');
+        }
+        assert.equal(await action(u), false, 'une action de trop');
+        assert.equal((await quotaIa(u)).actions_used, actions, 'un refus n\'écrit rien');
+      }
+
+      assert.equal(await courriel(u), mail);
+    });
+  }
+
+  await test('compte sans abonnement : dossiers et dépôt sans plafond (CGV art. 2), aucune analyse, aucune réception par e-mail', async () => {
+    const u = await compte('gratuit');
+    await valider(u, 6);
+    const e = await droits(u);
+    assert.equal(e.applies, false);
+    assert.equal(e.plan_id, null);
+    assert.equal(e.dossier_limit, null);
+    const d = await insertDossier(u, { title: 'Septième' });
+    await piece(u, d, 'piece.pdf');
+    await asUser(u);
+    await rejects(q('select public.enable_ai_processing($1, $2)', [d, 'ia-2026-10']), /SUBSCRIPTION_REQUIRED/);
+    // Acceptation au niveau du compte : enregistrée, mais sans effet sans abonnement.
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await piece(u, d, 'piece2.pdf');
+    assert.deepEqual(await travaux(d), []);
+    assert.equal((await q('select public.client_subscription_active($1) as a', [u]))[0].a, false);
+    assert.equal(await courriel(u), false);
+  });
+
+  await test('fin d\'abonnement : plafond tenu jusqu\'au terme payé, puis droits du compte gratuit — analyse et e-mail coupés', async () => {
+    const u = await compte('fin');
+    await subscribe(u, 'entrepreneur');
+    const d = await insertDossier(u, { title: 'Suivi' });
+    await vieillir(u);
+    await activer(u, d);
+    await piece(u, d, 'avant.pdf');
+    assert.deepEqual(await travaux(d), ['consolidate', 'extract']);
+    await terminer(d);
+
+    // Résilié, période payée encore en cours : plafond et e-mail maintenus, analyse déjà coupée.
+    await subscribe(u, 'entrepreneur', { status: 'canceled' });
+    await valider(u, 9);
+    await rejects(insertDossier(u, { title: 'Onzième' }), /DOSSIER_QUOTA_EXCEEDED/);
+    assert.equal(await courriel(u), true);
+    await piece(u, d, 'pendant.pdf');
+    assert.deepEqual(await travaux(d), [], 'résilié : plus aucune lecture');
+
+    // Terme échu : compte gratuit.
+    await subscribe(u, 'entrepreneur', { status: 'canceled', start: jours(-35), end: jours(-1) });
+    const e = await droits(u);
+    assert.equal(e.applies, false);
+    const d2 = await insertDossier(u, { title: 'Après le terme' });
+    await piece(u, d, 'apres.pdf');
+    assert.deepEqual(await travaux(d), []);
+    assert.equal(await courriel(u), false);
+    await asUser(u);
+    await rejects(q('select public.enable_ai_processing($1, $2)', [d2, 'ia-2026-10']), /SUBSCRIPTION_REQUIRED/);
+    // Rien n'est supprimé : les dossiers et les pièces restent lisibles par leur titulaire.
+    assert.equal((await q('select count(*)::int as n from public.dossiers where user_id = $1', [u]))[0].n, 11);
+  });
+
+  await test('paiement en retard : plafond et e-mail maintenus, analyse suspendue ; impayé : validation bloquée, rien n\'est supprimé', async () => {
+    const u = await compte('retard');
+    await subscribe(u, 'entrepreneur');
+    const d = await insertDossier(u, { title: 'Suivi' });
+    await vieillir(u);
+    await activer(u, d);
+    await terminer(d);
+    await subscribe(u, 'entrepreneur', { status: 'past_due' });
+    await valider(u, 9);
+    await rejects(insertDossier(u, { title: 'Onzième' }), /DOSSIER_QUOTA_EXCEEDED/);
+    assert.equal(await courriel(u), true);
+    await piece(u, d, 'retard.pdf');
+    assert.deepEqual(await travaux(d), [], 'paiement en retard : aucune lecture');
+
+    await subscribe(u, 'entrepreneur', { status: 'unpaid' });
+    await rejects(insertDossier(u, { title: 'Impayé' }), /SUBMISSION_BLOCKED/);
+    assert.equal(await courriel(u), false);
+    await asUser(u);
+    assert.equal((await q('select count(*)::int as n from public.dossiers where user_id = $1', [u]))[0].n, 10);
+  });
+
+  await test('facturation annuelle : le plafond se renouvelle chaque mois anniversaire, pas une fois par an', async () => {
+    const u = await compte('annuel');
+    await subscribe(u, 'essentiel', { start: jours(-40), end: jours(325) });
+    await asSuperuser();
+    await q(`insert into public.dossier_submissions (user_id, submitted_at) select $1::uuid, now() - interval '35 days' from generate_series(1, 5)`, [u]);
+    const e = await droits(u);
+    assert.equal(e.used, 0, 'les cinq dossiers du mois précédent ne comptent plus');
+    assert.equal(e.dossier_limit, 5);
+    await valider(u, 5);
+    await rejects(insertDossier(u, { title: 'Sixième du mois' }), /DOSSIER_QUOTA_EXCEEDED/);
+  });
+
+  await test('dérogation : plafond personnalisé, bonus, illimité, pages et e-mail — puis retour à l\'offre à l\'expiration', async () => {
+    const u = await compte('derogation');
+    await subscribe(u, 'essentiel');
+    await asSuperuser();
+    await q(
+      `insert into public.entitlement_overrides (user_id, mode, dossier_limit, reason, starts_at, ai_pages_month, email_inbound)
+       values ($1, 'custom_limit', 2, 'test', now() - interval '1 hour', 500, true)`,
+      [u],
+    );
+    await valider(u, 2);
+    await rejects(insertDossier(u, { title: 'Troisième' }), /DOSSIER_QUOTA_EXCEEDED/);
+    assert.equal((await droits(u)).dossier_limit, 2);
+    const s = await quotaIa(u);
+    assert.equal(s.pages_limit, 500, 'pages : la dérogation l\'emporte');
+    assert.equal(s.actions_limit, 0, 'actions : valeur de l\'offre, non dérogée');
+    assert.equal(await courriel(u), true);
+
+    await asSuperuser();
+    await q(`update public.entitlement_overrides set mode = 'bonus' where user_id = $1`, [u]);
+    await valider(u, 5);
+    assert.equal((await droits(u)).dossier_limit, 7, 'offre (5) + bonus (2)');
+    await rejects(insertDossier(u, { title: 'Huitième' }), /DOSSIER_QUOTA_EXCEEDED/);
+
+    await asSuperuser();
+    await q(`update public.entitlement_overrides set mode = 'unlimited', dossier_limit = null where user_id = $1`, [u]);
+    await insertDossier(u, { title: 'Huitième, illimité' });
+    await vieillir(u);
+    assert.equal((await droits(u)).unlimited, true);
+
+    await asSuperuser();
+    await q(`update public.entitlement_overrides set expires_at = now() - interval '1 minute' where user_id = $1`, [u]);
+    const e = await droits(u);
+    assert.equal(e.dossier_limit, 5);
+    assert.equal(e.used, 8);
+    await rejects(insertDossier(u, { title: 'Après expiration' }), /DOSSIER_QUOTA_EXCEEDED/);
+    assert.equal((await quotaIa(u)).pages_limit, 50);
+    assert.equal(await courriel(u), false);
+  });
+
+  await test('dérogation sans abonnement : plafond sur trente jours glissants', async () => {
+    const u = await compte('derogation-seule');
+    await asSuperuser();
+    await q(`insert into public.entitlement_overrides (user_id, mode, dossier_limit, reason, starts_at) values ($1, 'custom_limit', 1, 'test', now() - interval '1 hour')`, [u]);
+    await insertDossier(u, { title: 'Premier' });
+    await rejects(insertDossier(u, { title: 'Deuxième' }), /DOSSIER_QUOTA_EXCEEDED/);
+    await asSuperuser();
+    await q(`update public.dossier_submissions set submitted_at = now() - interval '31 days' where user_id = $1`, [u]);
+    await insertDossier(u, { title: 'Deuxième, un mois plus tard' });
+    await asSuperuser();
+    assert.equal((await q('select public.client_subscription_active($1) as a', [u]))[0].a, true, 'la dérogation ouvre l\'analyse');
+  });
+
+  await test('contournements fermés : suppression, corbeille, restauration — rien ne recrédite', async () => {
+    const u = await compte('contournement');
+    await subscribe(u, 'essentiel');
+    await valider(u, 5);
+    await asUser(u);
+    const [v] = await q('select id from public.dossiers where user_id = $1 limit 1', [u]);
+    // Un client ne supprime pas un dossier validé.
+    assert.equal((await q('delete from public.dossiers where id = $1 returning id', [v.id])).length, 0);
+    // Corbeille, puis restauration, par le titulaire.
+    await q('update public.dossiers set deleted_at = now() where id = $1', [v.id]);
+    await rejects(insertDossier(u, { title: 'Après corbeille' }), /DOSSIER_QUOTA_EXCEEDED/);
+    await asUser(u);
+    await q('update public.dossiers set deleted_at = null where id = $1', [v.id]);
+    assert.equal((await droits(u)).used, 5, 'la restauration ne consomme ni ne recrédite');
+    // Suppression définitive par l'administration : le registre garde la ligne.
+    await asSuperuser();
+    await q('delete from public.dossiers where id = $1', [v.id]);
+    assert.equal((await droits(u)).used, 5);
+    await rejects(insertDossier(u, { title: 'Après suppression' }), /DOSSIER_QUOTA_EXCEEDED/);
+    // Un brouillon se supprime librement : il n'a jamais été décompté.
+    const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon' });
+    await asUser(u);
+    assert.equal((await q('delete from public.dossiers where id = $1 returning id', [b])).length, 1);
+    assert.equal((await droits(u)).used, 5);
+  });
+
+  await test('brouillon : jamais lu par le moteur tant qu\'il n\'est pas validé ; à la validation, décompté et pièces mises en file', async () => {
+    const u = await compte('brouillon');
+    await subscribe(u, 'essentiel');
+    const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon' });
+    await activer(u, b);
+    await piece(u, b, 'a.pdf');
+    await piece(u, b, 'b.pdf');
+    await asSuperuser();
+    assert.equal((await q('select 1 from public.ai_jobs where dossier_id = $1', [b])).length, 0, 'aucun travail, quel que soit son état');
+    assert.equal((await q(`select 1 from public.dossier_events where dossier_id = $1 and type = 'ia_attente_validation'`, [b])).length, 1, 'une seule explication dans l\'historique');
+    assert.equal((await q('select 1 from public.dossier_documents where dossier_id = $1', [b])).length, 2, 'le dépôt, lui, a réussi');
+    assert.equal((await droits(u)).used, 0);
+
+    await asUser(u);
+    await q(`update public.dossiers set status = 'transmis' where id = $1`, [b]);
+    assert.equal((await droits(u)).used, 1);
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract', 'extract']);
+  });
+
+  await test('brouillon, plafond atteint : validation refusée et toujours aucune lecture — y compris avec l\'analyse acceptée pour tout le compte', async () => {
+    const u = await compte('brouillon-plafond');
+    await subscribe(u, 'essentiel');
+    await valider(u, 5);
+    await asUser(u);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    const b = await insertDossier(u, { status: 'brouillon', title: 'Sixième, en brouillon' });
+    await piece(u, b, 'c.pdf');
+    await asSuperuser();
+    assert.equal((await q('select 1 from public.dossier_ai_settings where dossier_id = $1 and enabled_at is not null', [b])).length, 1, 'activation par le compte enregistrée');
+    assert.deepEqual(await travaux(b), []);
+    await asUser(u);
+    await rejects(q(`update public.dossiers set status = 'transmis' where id = $1`, [b]), /DOSSIER_QUOTA_EXCEEDED/);
+    assert.deepEqual(await travaux(b), []);
+
+    // Période suivante : la validation passe, la pièce déjà déposée part en lecture.
+    await subscribe(u, 'essentiel', { start: new Date(Date.now() - 1000).toISOString(), end: jours(30) });
+    await asUser(u);
+    await q(`update public.dossiers set status = 'transmis' where id = $1`, [b]);
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract']);
+  });
+
+  await test('droit acquis : un brouillon déjà analysé avant la migration reste lu ; table et fonctions fermées aux clients', async () => {
+    const u = await compte('acquis');
+    await subscribe(u, 'essentiel');
+    const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon ancien' });
+    await activer(u, b);
+    await asSuperuser();
+    await q('insert into public.dossier_quota_acquis (dossier_id) values ($1)', [b]);
+    await piece(u, b, 'ancien.pdf');
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract']);
+    await asUser(u);
+    await rejects(q('select * from public.dossier_quota_acquis'), /permission denied/);
+    await rejects(q('insert into public.dossier_quota_acquis (dossier_id) values ($1)', [b]), /permission denied/);
+    await rejects(q('select public.ai_jobs_dossier_valide()'), /permission denied|trigger/);
+    await rejects(q(`insert into public.ai_jobs (dossier_id, user_id, kind) values ($1, $2, 'consolidate')`, [b, u]), /row-level security|permission denied/);
+  });
+
+  await test('retour arrière puis réinstallation : comportement antérieur rétabli, puis plafond de nouveau tenu, brouillons en cours conservés', async () => {
+    const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201160000_plafonds_offres.sql'), 'utf8');
+    const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201160000_plafonds_offres.down.sql'), 'utf8');
+    const u = await compte('retour');
+    await subscribe(u, 'essentiel');
+    const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon' });
+    await activer(u, b);
+    await asSuperuser();
+    await db.exec(RETOUR);
+    assert.equal((await q(`select to_regclass('public.dossier_quota_acquis') as t`))[0].t, null);
+    await piece(u, b, 'sans-garde.pdf');
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract'], 'sans la migration : brouillon lu, jamais décompté');
+    await terminer(b);
+
+    await db.exec(MIG);
+    // Ce brouillon était déjà analysé à l'installation : droit acquis, il reste lu.
+    await piece(u, b, 'acquis.pdf');
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract']);
+    // Un brouillon activé après l'installation attend sa validation.
+    const b2 = await insertDossier(u, { status: 'brouillon', title: 'Brouillon récent' });
+    await activer(u, b2);
+    await piece(u, b2, 'recent.pdf');
+    assert.deepEqual(await travaux(b2), []);
+    // Rejouer la migration n'ajoute aucun droit acquis.
+    await asSuperuser();
+    await db.exec(MIG);
+    assert.equal((await q('select 1 from public.dossier_quota_acquis where dossier_id = $1', [b2])).length, 0);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);
