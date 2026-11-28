@@ -23,6 +23,49 @@ self.addEventListener('message', (e) => {
   if (e.data === 'DESACTIVER') e.waitUntil(caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => self.registration.unregister()));
 });
 
+// Notifications poussées : texte générique envoyé par le serveur (jamais le détail d'un dossier), rien n'est mis en cache.
+// Lien : uniquement un chemin interne du site ; tout le reste retombe sur l'espace client.
+const lienInterne = (u) => {
+  try {
+    if (typeof u !== 'string' || !/^\/(?![/\\])/.test(u)) return '/compte';
+    const x = new URL(u, self.location.origin);
+    return x.origin === self.location.origin ? x.pathname + x.search : '/compte';
+  } catch {
+    return '/compte';
+  }
+};
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try {
+    d = (e.data && e.data.json()) || {};
+  } catch {
+    /* message illisible : texte générique ci-dessous */
+  }
+  e.waitUntil(
+    self.registration.showNotification('ClairDossier', {
+      body: typeof d.body === 'string' ? d.body.slice(0, 120) : 'Du nouveau dans votre espace.',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: typeof d.tag === 'string' ? d.tag.slice(0, 64) : undefined,
+      data: { url: lienInterne(d.url) },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = self.location.origin + lienInterne(e.notification.data && e.notification.data.url);
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenetres) => {
+      const f = fenetres.find((c) => new URL(c.url).origin === self.location.origin);
+      // Fenêtre déjà ouverte : mise au premier plan puis ouverture du lien ; sinon nouvelle fenêtre.
+      if (!f) return self.clients.openWindow(url);
+      return f.focus().then((w) => (w && w.navigate ? w.navigate(url) : self.clients.openWindow(url))).catch(() => self.clients.openWindow(url));
+    }),
+  );
+});
+
 self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET' || r.mode !== 'navigate') return; // tout le reste passe par le réseau, sans intervention

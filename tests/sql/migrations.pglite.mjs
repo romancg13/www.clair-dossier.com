@@ -4386,6 +4386,123 @@ console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, rech
     assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
     await asUser(H1);
     assert.ok((await q('select 1 from public.my_dossiers_search_corpus()')).length > 0);
+console.log('\nNotifications poussées (20261201130000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201130000_notifications_poussees.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201130000_notifications_poussees.down.sql'), 'utf8');
+  await asSuperuser();
+  // 20261126120000 a été retirée puis réinstallée plus haut (client_notifications recréée sans le déclencheur) : on rejoue celle-ci.
+  await db.exec(MIG);
+  const PA = await newUser('push-a@test.fr');
+  const PB = await newUser('push-b@test.fr');
+  const P256 = `B${'A'.repeat(86)}`;
+  const AUTH = 'A'.repeat(22);
+  const abonner = (endpoint) => q(`insert into public.push_subscriptions (endpoint, p256dh, auth, user_agent) values ($1, $2, $3, 'navigateur de test') returning id, user_id`, [endpoint, P256, AUTH]);
+  const appels = async () => { await asSuperuser(); return q(`select url, body from net.calls where body ? 'push_notification_id' order by id`); };
+  const notifier = async (user, kind, cle) => {
+    await asSuperuser();
+    return q(`insert into public.client_notifications (user_id, kind, title, body, link, dedupe_key) values ($1, $2, 'Dossier Dupont c/ Martin', 'Assignation — 12 450 €', '/compte', $3)
+              on conflict (user_id, dedupe_key) do nothing returning id`, [user, kind, cle]);
+  };
+  const abonnements = async (user) => { await asSuperuser(); return (await q('select count(*)::int as n from public.push_subscriptions where user_id = $1', [user]))[0].n; };
+
+  await test('push : chaque compte ne voit, ne crée et ne supprime que ses propres abonnements', async () => {
+    await asUser(PA);
+    const [a] = await abonner('https://fcm.googleapis.com/fcm/send/appareil-a');
+    assert.equal(a.user_id, PA, 'propriétaire posé par la base (auth.uid())');
+    assert.equal((await q('select count(*)::int as n from public.push_subscriptions'))[0].n, 1);
+
+    await asUser(PB);
+    assert.equal((await q('select count(*)::int as n from public.push_subscriptions'))[0].n, 0, 'B ne voit pas l’abonnement de A');
+    assert.equal((await db.query('delete from public.push_subscriptions where id = $1', [a.id])).affectedRows, 0, 'B ne supprime pas l’abonnement de A');
+    assert.equal((await db.query('delete from public.push_subscriptions')).affectedRows, 0);
+    await rejects(q(`insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ($1, 'https://fcm.googleapis.com/fcm/send/usurpe', $2, $3)`, [PA, P256, AUTH]), /row-level security/);
+    await asUser(PB);
+    await rejects(abonner('https://fcm.googleapis.com/fcm/send/appareil-a'), /duplicate key|unique/, 'B ne reprend pas l’adresse d’appareil de A');
+    await asUser(PB);
+    await rejects(q(`update public.push_subscriptions set user_id = $1, failures = 0`, [PB]), /permission denied/);
+    assert.equal(await abonnements(PA), 1, 'l’abonnement de A est intact');
+    assert.equal(await abonnements(PB), 0);
+
+    // Le suivi (succès, échecs) appartient au serveur : le client ne le modifie pas, même sur sa propre ligne.
+    await asUser(PA);
+    await rejects(q(`update public.push_subscriptions set failures = 0`), /permission denied/);
+    await asAnon();
+    await rejects(q('select 1 from public.push_subscriptions'), /permission denied/);
+    await asAnon();
+    await rejects(abonner('https://fcm.googleapis.com/fcm/send/anonyme'), /permission denied/);
+    // Le rôle serveur (push-send) lit et met à jour.
+    await db.exec('set role service_role');
+    assert.equal((await db.query(`update public.push_subscriptions set failures = failures + 1 where id = $1`, [a.id])).affectedRows, 1);
+  });
+
+  await test('push : adresses et clés invalides refusées, dix appareils au plus par compte', async () => {
+    await asUser(PB);
+    await rejects(abonner('http://fcm.googleapis.com/fcm/send/sans-tls'), /check constraint/);
+    await asUser(PB);
+    await rejects(q(`insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.googleapis.com/fcm/send/x', 'trop-court', $1)`, [AUTH]), /check constraint/);
+    await asUser(PB);
+    for (let i = 0; i < 10; i++) await abonner(`https://updates.push.services.mozilla.com/wpush/v2/b-${i}`);
+    await rejects(abonner('https://updates.push.services.mozilla.com/wpush/v2/b-10'), /PUSH_LIMITE_APPAREILS/);
+    assert.equal(await abonnements(PB), 10);
+    await asUser(PB);
+    assert.equal((await db.query('delete from public.push_subscriptions')).affectedRows, 10, 'B retire ses propres abonnements');
+    assert.equal(await abonnements(PA), 1, 'et seulement les siens');
+  });
+
+  await test('push : une notification créée appelle push-send une seule fois, avec son identifiant et rien d’autre', async () => {
+    const avant = (await appels()).length;
+    await notifier(PB, 'bilan', 'push:sans-appareil');
+    assert.equal((await appels()).length, avant, 'aucun appareil abonné : aucun appel');
+    const [n] = await notifier(PA, 'documents', 'docs:dossier:1');
+    assert.ok(n?.id, 'type « documents » accepté');
+    const recus = (await appels()).slice(avant);
+    assert.equal(recus.length, 1);
+    assert.match(recus[0].url, /\/functions\/v1\/push-send$/);
+    assert.deepEqual(recus[0].body, { push_notification_id: n.id }, 'ni titre, ni corps, ni compte dans l’appel');
+    // Même révision publiée deux fois : pas de seconde notification, pas de second appel.
+    assert.equal((await notifier(PA, 'documents', 'docs:dossier:1')).length, 0);
+    assert.equal((await appels()).length, avant + 1);
+    await rejects(notifier(PA, 'publicite', 'push:type-inconnu'), /client_notifications_kind_check/);
+  });
+
+  await test('push : réseau absent ou en erreur — la notification est créée quand même', async () => {
+    await asSuperuser();
+    const [{ def }] = await q(`select pg_get_functiondef('net.http_post(text,jsonb,jsonb,jsonb,integer)'::regprocedure) as def`);
+    await db.exec(`create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 5000)
+                   returns bigint language plpgsql as $f$ begin raise exception 'réseau absent'; end $f$;`);
+    try {
+      const [n] = await notifier(PA, 'echeance', 'push:reseau-absent');
+      assert.ok(n?.id, 'insertion aboutie malgré l’erreur d’envoi');
+      assert.equal((await q('select count(*)::int as n from public.client_notifications where id = $1', [n.id]))[0].n, 1);
+    } finally {
+      await asSuperuser();
+      await db.exec(def);
+    }
+    const avant = (await appels()).length;
+    await notifier(PA, 'echeance', 'push:reseau-revenu');
+    assert.equal((await appels()).length, avant + 1, 'bouchon réseau rétabli');
+    assert.match((await q(`select prosrc from pg_proc where proname = 'push_notify_kick'`))[0].prosrc, /to_regnamespace\('net'\) is null then return new/, 'pg_net absent : sortie immédiate');
+  });
+
+  await test('push : retour arrière propre (notifications de l’espace conservées), puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(RETOUR);
+    assert.equal((await q(`select to_regclass('public.push_subscriptions') as t`))[0].t, null);
+    assert.equal((await q(`select count(*)::int as n from pg_trigger where tgname = 'client_notifications_push'`))[0].n, 0);
+    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('push_notify_kick', 'push_subscriptions_limit')`))[0].n, 0);
+    assert.equal((await q(`select count(*)::int as n from public.client_notifications where kind = 'documents'`))[0].n, 0);
+    assert.equal((await q(`select count(*)::int as n from public.client_notifications where user_id = $1 and kind = 'echeance'`, [PA]))[0].n, 2, 'échéances conservées');
+    const avant = (await appels()).length;
+    assert.ok((await notifier(PA, 'bilan', 'push:apres-retour'))[0]?.id, 'les notifications de l’espace fonctionnent sans push');
+    assert.equal((await appels()).length, avant, 'plus aucun appel');
+    await rejects(notifier(PA, 'documents', 'push:apres-retour-docs'), /client_notifications_kind_check/);
+    await asSuperuser();
+    await db.exec(MIG);
+    await db.exec(MIG); // rejouable
+    assert.equal((await q(`select to_regclass('public.push_subscriptions') as t`))[0].t, 'push_subscriptions');
+    assert.equal((await q(`select count(*)::int as n from pg_trigger where tgname = 'client_notifications_push'`))[0].n, 1);
+    assert.ok((await notifier(PA, 'documents', 'push:reinstalle'))[0]?.id);
   });
 }
 

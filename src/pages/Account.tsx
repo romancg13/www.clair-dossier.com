@@ -25,6 +25,7 @@ import { DraftsPanel, ProfilePanel, SubscriptionPanel } from '../components/acco
 import { MailConnect } from '../components/account/MailConnect';
 import { PersonalizeSpace } from '../components/account/PersonalizeSpace';
 import { InstallApp } from '../components/pwa/InstallApp';
+import { PushToggle } from '../components/pwa/PushToggle';
 import { EspaceIntelligence } from '../components/intelligence/EspaceIntelligence';
 import { AiAccountPanel } from '../components/account/AiAccountConsent';
 
@@ -318,6 +319,7 @@ export function Account() {
           <PersonalizeSpace />
           {/* Application installable : même espace, depuis l'écran d'accueil. */}
           <InstallApp />
+          <PushToggle />
 
           {/* Analyse automatique par compte : masquée tant que l'interrupteur serveur ne l'autorise pas. */}
           {user && (

@@ -74,6 +74,10 @@ jobs:
           # Dépôt par e-mail (onglet Pièces) : affiché seulement si cette variable de dépôt est posée
           # (sous-domaine de réception Resend) ; absente = rien n'apparaît.
           VITE_INBOUND_EMAIL_DOMAIN: ${{ vars.VITE_INBOUND_EMAIL_DOMAIN }}
+          # Notifications poussées de l'application installable : clé PUBLIQUE VAPID — variable de dépôt.
+          # Absente : l'interrupteur de Mon compte n'apparaît pas. Ne la poser qu'APRÈS la migration
+          # 20261201130000 et le déploiement de la fonction push-send (même clé que le secret VAPID_PUBLIC_KEY).
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
 
       # Repère de version public (aucun secret) : prouve quel commit est servi
       # par le domaine — https://www.clair-dossier.com/version.json
