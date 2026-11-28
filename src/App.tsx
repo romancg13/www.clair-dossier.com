@@ -125,6 +125,7 @@ function LegalPage(props: { slug: string }) {
   if (Resolved) return <Resolved {...props} />;
   return <LegalLazy {...props} />;
 }
+const AjouterAuDossier = named(() => import('./pages/AjouterAuDossier'), 'AjouterAuDossier');
 const NotFound = named(() => import('./pages/NotFound'), 'NotFound');
 const Signup = named(() => import('./pages/Signup'), 'Signup');
 const Login = named(() => import('./pages/Login'), 'Login');
@@ -232,6 +233,16 @@ export default function App() {
             <Suspense fallback={<RouteFallback />}>
               <Contact />
             </Suspense>
+          }
+        />
+        <Route
+          path="dossier/ajouter"
+          element={
+            <RequireAuth>
+              <Suspense fallback={<RouteFallback />}>
+                <AjouterAuDossier />
+              </Suspense>
+            </RequireAuth>
           }
         />
         <Route

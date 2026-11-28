@@ -28,6 +28,7 @@ import { InstallApp } from '../components/pwa/InstallApp';
 import { PushToggle } from '../components/pwa/PushToggle';
 import { EspaceIntelligence } from '../components/intelligence/EspaceIntelligence';
 import { AiAccountPanel } from '../components/account/AiAccountConsent';
+import { DeleteAccount } from '../components/account/DeleteAccount';
 
 // ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
 const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
@@ -529,6 +530,7 @@ export function Account() {
               }}
             />
           )}
+          <DeleteAccount />
         </div>
       </section>
     </>

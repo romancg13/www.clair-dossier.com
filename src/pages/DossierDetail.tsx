@@ -58,6 +58,7 @@ import {
   withDownload,
   type LinkState,
 } from "../lib/document-links";
+import { libelleAvancement } from "../lib/depot-reprenable";
 
 /**
  * Moteur documentaire IA exposé aux clients : jamais par défaut. La migration
@@ -388,6 +389,8 @@ export function DossierDetail() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  // Gros fichiers (> 6 Mo, dépôt reprenable) : pourcentage réellement reçu par le serveur, par fichier.
+  const [bigProgress, setBigProgress] = useState<Record<string, number>>({});
   // Fichiers dont le dépôt a échoué : conservés pour un nouvel essai, jamais perdus.
   const [failedUploads, setFailedUploads] = useState<File[]>([]);
   const [shownPieces, setShownPieces] = useState(PIECES_PAGE);
@@ -776,6 +779,7 @@ export function DossierDetail() {
     const base = Date.now();
     setUploading(true);
     setUploadProgress({ done: 0, total });
+    setBigProgress({});
     try {
       // Dépôt signalé à l'application installée : aucune mise à jour ne recharge la page pendant l'envoi.
       const { ok, failed } = await pendantDepot(() => runQueue(
@@ -792,6 +796,7 @@ export function DossierDetail() {
               size_bytes: file.size,
               kind: "piece",
             },
+            (pourcent) => setBigProgress((a) => ({ ...a, [file.name]: pourcent })),
           ),
         { onProgress: (done) => setUploadProgress({ done, total }) },
       ));
@@ -812,6 +817,7 @@ export function DossierDetail() {
     } finally {
       setUploading(false);
       setUploadProgress(null);
+      setBigProgress({});
     }
   }
 
@@ -1445,6 +1451,12 @@ export function DossierDetail() {
                       </label>
                     </div>
                   </div>
+
+                  {uploading && libelleAvancement(bigProgress) && (
+                    <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-cream-100 px-4 py-3 text-sm text-navy-900">
+                      Envoi en cours : {libelleAvancement(bigProgress)}. En cas de coupure, l'envoi reprend tout seul.
+                    </p>
+                  )}
 
                   {failedUploads.length > 0 && !uploading && (
                     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">

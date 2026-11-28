@@ -230,7 +230,7 @@ const CARDS: Card[] = [
             },
             {
               name: "Effacement",
-              how: "Suppression du compte et des données sur demande par e-mail (la suppression en libre-service n'est pas encore activée).",
+              how: "Suppression du compte et des données par vous-même, depuis « Mon compte » (bouton « Supprimer mon compte »), ou sur demande par e-mail.",
             },
             { name: "Limitation et opposition", how: "Sur demande par e-mail." },
             { name: "Retrait du consentement", how: "À tout moment, sur demande par e-mail." },

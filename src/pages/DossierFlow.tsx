@@ -37,7 +37,9 @@ import {
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { uploadVerified } from "../lib/document-links";
+import { libelleAvancement } from "../lib/depot-reprenable";
 import { pendantDepot } from "../lib/pwa";
+import { confierAuNouveauDossier, fichiersConfies } from "../lib/partage";
 
 type DraftAnswers = Record<string, string>;
 
@@ -59,7 +61,11 @@ export function DossierFlow() {
   });
   const [restored, setRestored] = useState(() => Boolean(requestedDraft && loadDraft(requestedDraft)));
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [files, setFiles] = useState<File[]>([]);
+  // Arrivée depuis « Ajouter à un dossier » (partage Android) : les fichiers reçus sont déjà joints.
+  const location = useLocation();
+  const partages = (): File[] => ((location.state as { partage?: boolean } | null)?.partage ? fichiersConfies() : []);
+  const [files, setFiles] = useState<File[]>(partages);
+  const [avancement, setAvancement] = useState<Record<string, number>>({});
   const [legalReview, setLegalReview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -71,7 +77,6 @@ export function DossierFlow() {
   // Chaque navigation vers « nouveau dossier » (même depuis cette page) repart
   // d'un état VIERGE ; « reprendre » charge uniquement le brouillon demandé.
   // Le brouillon en cours reste sauvegardé et reprenable depuis « Mon compte ».
-  const location = useLocation();
   const firstNavigation = useRef(true);
   useEffect(() => {
     if (firstNavigation.current) {
@@ -82,7 +87,7 @@ export function DossierFlow() {
     setRestored(Boolean(resumed));
     setDraft(resumed ?? blankDraft());
     setSaved(null);
-    setFiles([]);
+    setFiles(partages());
     setLegalReview(false);
     setSubmitError(null);
     setNameError(null);
@@ -161,7 +166,7 @@ export function DossierFlow() {
         user_id: user.id,
         file_name: file.name,
         size_bytes: file.size,
-      }),
+      }, (pourcent) => setAvancement((a) => ({ ...a, [file.name]: pourcent }))),
     );
     return failed.length;
   }
@@ -232,6 +237,7 @@ export function DossierFlow() {
 
       const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId));
       removeDraft(draft.id);
+      confierAuNouveauDossier([]);
       setSaved({
         dossierId,
         alreadySaved,
@@ -382,6 +388,7 @@ export function DossierFlow() {
                     legalReview={legalReview}
                     onToggleReview={setLegalReview}
                     submitting={submitting}
+                    progress={libelleAvancement(avancement)}
                     error={submitError}
                     quotaMessage={blockedByQuota && entitlement ? (entitlement.blockedReason ? null : quotaLimitMessage(entitlement.periodEnd)) : null}
                     onSubmit={submit}
@@ -735,6 +742,7 @@ function StepRecap({
   legalReview,
   onToggleReview,
   submitting,
+  progress,
   error,
   quotaMessage,
   onSubmit,
@@ -750,6 +758,7 @@ function StepRecap({
   legalReview: boolean;
   onToggleReview: (v: boolean) => void;
   submitting: boolean;
+  progress: string | null;
   error: string | null;
   quotaMessage: string | null;
   onSubmit: () => void;
@@ -850,7 +859,7 @@ function StepRecap({
           onClick={onSubmit}
           className="sheen inline-flex items-center justify-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold transition-all duration-200 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? "Enregistrement…" : "Valider et enregistrer mon dossier"}
+          {submitting ? (progress ? `Envoi… ${progress}` : "Enregistrement…") : "Valider et enregistrer mon dossier"}
           {!submitting && <ArrowRightIcon width={14} height={14} strokeWidth={2} />}
         </button>
       </div>

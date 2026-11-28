@@ -74,3 +74,60 @@ self.addEventListener('fetch', (e) => {
   // Navigation : toujours le réseau ; seulement en cas d'échec réseau, la page « hors connexion ».
   e.respondWith(fetch(r).catch(() => caches.match('/hors-connexion.html').then((p) => p || Response.error())));
 });
+
+// ───────────────────────── PARTAGE VERS L'APPLICATION (début) ─────────────────────────
+// Android, application installée : « Partager → ClairDossier » envoie les fichiers en POST
+// (multipart) vers /dossier/ajouter (voir « share_target » du manifeste).
+// Les fichiers sont gardés dans IndexedDB juste le temps de la navigation : la page
+// « Ajouter à un dossier » (src/lib/partage.ts) les lit puis les efface aussitôt.
+// Jamais dans le cache hors connexion ; un seul partage à la fois (le nouveau remplace l'ancien).
+const PARTAGE_CHEMIN = '/dossier/ajouter';
+const PARTAGE_CHAMP = 'fichiers';
+const PARTAGE_BASE = 'clairdossier-partage';
+const PARTAGE_MAGASIN = 'en-attente';
+const PARTAGE_CLE = 'dernier';
+
+function partageEcrire(valeur) {
+  return new Promise((resolve, reject) => {
+    const ouverture = indexedDB.open(PARTAGE_BASE, 1);
+    ouverture.onupgradeneeded = () => ouverture.result.createObjectStore(PARTAGE_MAGASIN);
+    ouverture.onerror = () => reject(ouverture.error);
+    ouverture.onsuccess = () => {
+      const base = ouverture.result;
+      const t = base.transaction(PARTAGE_MAGASIN, 'readwrite');
+      const magasin = t.objectStore(PARTAGE_MAGASIN);
+      magasin.clear();
+      magasin.add(valeur, PARTAGE_CLE);
+      t.oncomplete = () => {
+        base.close();
+        resolve();
+      };
+      t.onerror = t.onabort = () => {
+        base.close();
+        reject(t.error);
+      };
+    };
+  });
+}
+
+async function partageRecevoir(requete) {
+  let recu = 0;
+  try {
+    const formulaire = await requete.formData();
+    const fichiers = formulaire.getAll(PARTAGE_CHAMP).filter((f) => f instanceof File && f.size > 0);
+    await partageEcrire({ le: Date.now(), fichiers });
+    recu = fichiers.length;
+  } catch (_) {
+    // Lecture ou écriture impossible : la page l'expliquera (aucun fichier reçu).
+  }
+  return Response.redirect(new URL(`${PARTAGE_CHEMIN}?partage=${recu}`, self.location.origin).href, 303);
+}
+
+self.addEventListener('fetch', (e) => {
+  const r = e.request;
+  if (r.method !== 'POST') return;
+  const u = new URL(r.url);
+  if (u.origin !== self.location.origin || u.pathname.replace(/\/+$/, '') !== PARTAGE_CHEMIN) return;
+  e.respondWith(partageRecevoir(r));
+});
+// ───────────────────────── PARTAGE VERS L'APPLICATION (fin) ─────────────────────────

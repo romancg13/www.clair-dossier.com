@@ -109,7 +109,7 @@ export const partial: ProductStatusEntry[] = [
   {
     label: 'Suppression du compte en libre-service',
     detail:
-      'La fonction serveur de suppression est écrite, mais pas déployée à ce jour. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
+      'Le bouton « Supprimer mon compte » est en place en bas de « Mon compte » : après saisie d’un mot de confirmation, les dossiers, les pièces et le compte sont effacés définitivement (l’abonnement se résilie à part). Vérification en conditions réelles en cours ; la demande par e-mail reste possible (voir /securite, « Exercice des droits »).',
   },
   {
     label: 'Mesure d’audience sans cookie',

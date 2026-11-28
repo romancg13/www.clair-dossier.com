@@ -3,6 +3,7 @@
 // absent. Aucune clé privée : tout passe par la session de l'utilisateur et
 // les policies RLS existantes (storage.objects + dossier_documents).
 import { supabase } from "./supabase";
+import { deposerReprenable, estReprenable } from "./depot-reprenable";
 
 export const DOCS_BUCKET = "documents";
 /** Durée de validité d'un lien signé (secondes). */
@@ -120,7 +121,8 @@ export function uploadErrorMessage(err: unknown, fallback: string): string {
 }
 
 /**
- * Dépôt fiable : upload → confirmation de présence dans le stockage → ligne en
+ * Dépôt fiable : upload (reprenable au-delà de 6 Mo, `onProgress` reçoit alors
+ * le pourcentage réellement reçu par le serveur) → confirmation de présence dans le stockage → ligne en
  * base. En cas d'échec de l'enregistrement, l'objet déposé est retiré (pas de
  * fichier orphelin) et l'erreur est remontée : un document n'est jamais
  * déclaré disponible si son fichier n'est pas réellement stocké.
@@ -129,11 +131,29 @@ export async function uploadVerified(
   path: string,
   file: File,
   row: Record<string, unknown> | null,
+  onProgress?: (pourcent: number) => void,
 ): Promise<void> {
-  const up = await supabase.storage
-    .from(DOCS_BUCKET)
-    .upload(path, file, { upsert: false, contentType: file.type || guessType(file.name) });
-  if (up.error) throw up.error;
+  const contentType = file.type || guessType(file.name);
+  if (estReprenable(file.size)) {
+    // Gros fichier (> 6 Mo) : envoi par morceaux, repris tout seul après une coupure réseau.
+    await deposerReprenable({
+      pointAcces: `${String(import.meta.env.VITE_SUPABASE_URL).replace(/\/+$/, "")}/storage/v1/upload/resumable`,
+      bucket: DOCS_BUCKET,
+      chemin: path,
+      fichier: file,
+      typeContenu: contentType,
+      cle: String(import.meta.env.VITE_SUPABASE_ANON_KEY),
+      jeton: async () => {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) throw Object.assign(new Error("session expirée"), { status: 401 });
+        return data.session.access_token;
+      },
+      onProgress,
+    });
+  } else {
+    const up = await supabase.storage.from(DOCS_BUCKET).upload(path, file, { upsert: false, contentType });
+    if (up.error) throw up.error;
+  }
   let present: boolean | null = null;
   for (let i = 0; i < 3 && present !== true; i++) {
     present = await objectExists(path);
