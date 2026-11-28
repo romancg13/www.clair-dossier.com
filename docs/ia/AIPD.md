@@ -265,7 +265,8 @@ d'entretien et plus généralement toutes les pièces du dossier sont couvertes 
 ## 6. État de l'interrupteur et droits des personnes
 
 - Interrupteur `ai_auto_gate` : **« pilote » depuis le 28/11/2026 au soir** — seuls les comptes
-  administrateurs déclenchent l'analyse. Il a été « ouvert » quelques heures le 28/11 : deux acceptations
+  administrateurs et les comptes inscrits par l'administration sur une liste « pilote » déclenchent l'analyse
+  (au 28/11 : deux comptes de test fictifs, aucun client). L'ouverture peut donc se faire compte par compte. Il a été « ouvert » quelques heures le 28/11 : deux acceptations
   enregistrées (compte du fondateur et compte de test, pièces fictives) ; aucun dossier client réel n'a été
   lu (vérifié en base : les seules lectures du mois appartiennent à ces deux comptes).
 - Désactivation par le titulaire : arrêt immédiat des lectures à venir ; les documents déjà produits restent.
