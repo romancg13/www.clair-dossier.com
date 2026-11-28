@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
+import { RechercheDossiers } from "./RechercheDossiers";
 
 type Echeance = { id: string; title: string; due_date: string; dossier_id: string; done: boolean };
 type Dossier = { id: string; title: string | null };
@@ -12,11 +13,13 @@ type Auto = { id: string; title: string; frequence: string; jour: number | null;
 type Pref = { id: string; body: string };
 
 const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const HEURES = Array.from({ length: 24 }, (_, h) => h);
 const quand = (a: Auto) =>
   a.frequence === "piece" ? "à chaque pièce reçue" : a.frequence === "quotidien" ? `chaque jour à ${a.heure} h` : a.frequence === "mensuel" ? `le 1er de chaque mois à ${a.heure} h` : `chaque ${JOURS[(a.jour ?? 1) - 1]} à ${a.heure} h`;
 const fr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const jours = (d: string) => Math.round((Date.parse(`${d}T00:00:00`) - new Date(new Date().toDateString()).getTime()) / 86_400_000);
 const carte = "rounded-2xl border hairline bg-white p-6 shadow-card";
+const choix = "min-h-11 rounded-full border hairline-strong bg-white px-3 text-sm text-navy-900";
 const bouton = "inline-flex min-h-11 items-center justify-center rounded-full border border-navy-900/15 bg-white px-4 py-2 text-sm font-medium text-navy-900 transition-colors hover:border-gold-500";
 
 export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
@@ -26,6 +29,7 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
   const [prefs, setPrefs] = useState<Pref[]>([]);
   const [texte, setTexte] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [errAuto, setErrAuto] = useState<string | null>(null);
 
   const charger = useCallback(async () => {
     const dans7 = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
@@ -51,6 +55,13 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
 
   const etat = async (id: string, op: string) => {
     await supabase.rpc("set_client_automation_status", { p_id: id, p_op: op });
+    void charger();
+  };
+  // Jour et heure choisis par le titulaire (heure de Paris) : la base recalcule la prochaine exécution.
+  const regler = async (a: Auto, jour: number | null, heure: number) => {
+    setErrAuto(null);
+    const { error } = await supabase.rpc("update_client_automation", { p_id: a.id, p_jour: jour, p_heure: heure });
+    if (error) setErrAuto(/AUTOMATISATION_EXISTANTE/.test(error.message) ? "Vous avez déjà une automatisation identique à ce moment-là. Choisissez un autre moment." : "Le changement n’a pas pu être enregistré. Réessayez.");
     void charger();
   };
   const retenir = async (e: FormEvent) => {
@@ -100,6 +111,8 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
         </section>
       )}
 
+      <RechercheDossiers />
+
       {autos.length > 0 && (
         <section aria-labelledby="automatisations" className={carte}>
           <h2 id="automatisations" className="font-display text-2xl font-semibold text-navy-900">Ce que ClairDossier fait pour vous</h2>
@@ -113,6 +126,19 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
                     {a.last_run_at ? ` · dernière exécution le ${fr(a.last_run_at)} (${a.runs})` : " · pas encore exécutée"}
                     {a.status === "active" && a.next_run_at ? ` · prochaine le ${fr(a.next_run_at)}` : ""}
                   </span>
+                  {a.frequence !== "piece" && (
+                    <span className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      {a.frequence === "hebdo" && (
+                        <select aria-label={`Jour — ${a.title}`} className={choix} value={a.jour ?? 1} onChange={(e) => void regler(a, Number(e.target.value), a.heure)}>
+                          {JOURS.map((j, i) => <option key={j} value={i + 1}>{j}</option>)}
+                        </select>
+                      )}
+                      <select aria-label={`Heure — ${a.title}`} className={choix} value={a.heure} onChange={(e) => void regler(a, a.jour, Number(e.target.value))}>
+                        {HEURES.map((h) => <option key={h} value={h}>{h} h</option>)}
+                      </select>
+                      heure de Paris
+                    </span>
+                  )}
                 </span>
                 <span className="flex gap-2">
                   {a.status === "active" && <button type="button" className={bouton} onClick={() => void etat(a.id, "suspendre")}>Mettre en pause</button>}
@@ -122,7 +148,8 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-slate-500">Exécutées sur nos serveurs, même navigateur ou application fermés.</p>
+          {errAuto && <p role="alert" className="mt-2 text-sm text-red-700">{errAuto}</p>}
+          <p className="mt-2 text-xs text-slate-500">Exécutées sur nos serveurs, même navigateur ou application fermés. « À chaque pièce reçue » : dans la minute qui suit le dépôt.</p>
         </section>
       )}
 

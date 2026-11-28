@@ -3658,5 +3658,228 @@ console.log('\nPièces identiques : lecture reprise sans appel payé (2026113017
   });
 }
 
+console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, recherche sur tous les dossiers (20261201150000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201150000_automatisations_heure.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201150000_automatisations_heure.down.sql'), 'utf8');
+  await asSuperuser();
+  // Un bloc précédent a réinstallé 20261126120000 (ancienne exécution) : état de production = cette migration en dernier.
+  await db.exec(MIG);
+  const H1 = await newUser('heure.titulaire@test.fr');
+  const H2 = await newUser('heure.autre@test.fr');
+  const H3 = await newUser('heure.sans.dossier@test.fr');
+  await subscribe(H1, 'business-pme-pro');
+  await subscribe(H2, 'business-pme-pro');
+  const d1 = await insertDossier(H1, { title: 'Bail commercial' });
+  const d1b = await insertDossier(H1, { title: 'Litige fournisseur' });
+  const d2 = await insertDossier(H2, { title: 'Dossier de l’autre compte' });
+  const auto = async (id) => { await asSuperuser(); return (await q('select * from public.client_automations where id = $1', [id]))[0]; };
+  const preuves = async (id) => { await asSuperuser(); return (await q('select count(*)::int as n from public.client_automation_runs where automation_id = $1', [id]))[0].n; };
+  const regler = (id, jour, heure) => q(`select public.update_client_automation($1, $2::smallint, $3::smallint) as r`, [id, jour, heure]);
+  const passage = async (frequence) => { await asService(); return (await q(`select public.run_client_automations_for(now() + interval '1 second', 200, $1) as r`, [frequence]))[0].r; };
+
+  await test('heure de Paris : même heure locale été comme hiver, changements d’heure compris', async () => {
+    await asSuperuser();
+    const next = async (f, j, h, apres) => (await q(`select to_char(public.client_automation_next($1, $2::int, $3::int, $4::timestamptz) at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as t`, [f, j, h, apres]))[0].t;
+    assert.equal(await next('quotidien', null, 18, '2026-12-01T10:00:00Z'), '2026-12-01 17:00', 'hiver : 18 h à Paris = 17 h UTC');
+    assert.equal(await next('quotidien', null, 18, '2026-07-01T10:00:00Z'), '2026-07-01 16:00', 'été : 18 h à Paris = 16 h UTC');
+    assert.equal(await next('quotidien', null, 18, '2026-12-01T17:30:00Z'), '2026-12-02 17:00', 'heure passée : lendemain');
+    assert.equal(await next('quotidien', null, 0, '2026-07-01T10:00:00Z'), '2026-07-01 22:00', 'minuit à Paris = la veille en UTC');
+    assert.equal(await next('hebdo', 1, 7, '2026-07-01T10:00:00Z'), '2026-07-06 05:00', 'lundi 7 h, été');
+    assert.equal(await next('mensuel', null, 6, '2026-07-15T10:00:00Z'), '2026-08-01 04:00', 'le 1er à 6 h, été');
+    // Passage à l'heure d'hiver (25/10/2026) puis à l'heure d'été (28/03/2027) : l'heure LOCALE ne bouge pas.
+    assert.equal(await next('quotidien', null, 8, '2026-10-23T12:00:00Z'), '2026-10-24 06:00');
+    assert.equal(await next('quotidien', null, 8, '2026-10-24T12:00:00Z'), '2026-10-25 07:00');
+    assert.equal(await next('quotidien', null, 8, '2027-03-26T12:00:00Z'), '2027-03-27 07:00');
+    assert.equal(await next('quotidien', null, 8, '2027-03-27T12:00:00Z'), '2027-03-28 06:00');
+    assert.equal(await next('piece', null, 8, '2026-07-01T10:00:00Z'), null);
+  });
+
+  let hebdo;
+  await test('jour et heure : modifiés par le titulaire seulement, prochaine exécution recalculée à l’heure de Paris', async () => {
+    await asUser(H1);
+    [hebdo] = await q(`select * from public.create_client_automation('bilan_dossiers', 'hebdo', 1::smallint, 8::smallint)`);
+    const [r] = await regler(hebdo.id, 3, 18);
+    assert.deepEqual([r.r.jour, r.r.heure], [3, 18]);
+    await asSuperuser();
+    const [n] = await q(`select jour, heure, extract(isodow from next_run_at at time zone 'Europe/Paris')::int as j, extract(hour from next_run_at at time zone 'Europe/Paris')::int as h, next_run_at > now() as futur from public.client_automations where id = $1`, [hebdo.id]);
+    assert.deepEqual(n, { jour: 3, heure: 18, j: 3, h: 18, futur: true });
+    // L'heure seule : le jour est conservé.
+    await asUser(H1);
+    await regler(hebdo.id, null, 7);
+    assert.deepEqual([(await auto(hebdo.id)).jour, (await auto(hebdo.id)).heure], [3, 7]);
+    // Un autre compte, un visiteur, une écriture directe : rien ne change.
+    await asUser(H2);
+    await rejects(regler(hebdo.id, 5, 5), /AUTOMATISATION_INTROUVABLE/);
+    await asAnon();
+    await rejects(regler(hebdo.id, 5, 5), /permission denied|AUTH_REQUIRED/);
+    await asUser(H1);
+    await q(`update public.client_automations set heure = 3 where id = $1`, [hebdo.id]).catch(() => {});
+    assert.deepEqual([(await auto(hebdo.id)).jour, (await auto(hebdo.id)).heure], [3, 7]);
+  });
+
+  await test('jour et heure : valeurs bornées, doublon refusé, sans objet pour « à chaque pièce reçue », annulée introuvable', async () => {
+    await asUser(H1);
+    await rejects(regler(hebdo.id, null, 24), /HEURE_INVALIDE/);
+    await rejects(regler(hebdo.id, 8, 7), /JOUR_INVALIDE/);
+    const [autre] = await q(`select * from public.create_client_automation('bilan_dossiers', 'hebdo', 5::smallint, 9::smallint)`);
+    await rejects(regler(autre.id, 3, 7), /AUTOMATISATION_EXISTANTE/);
+    const [quot] = await q(`select * from public.create_client_automation('bilan_dossiers', 'quotidien', null, 8::smallint)`);
+    const [r] = await regler(quot.id, 4, 21);
+    assert.deepEqual([r.r.jour, r.r.heure], [null, 21], 'le jour ne s’applique qu’à l’hebdomadaire');
+    const [piece] = await q(`select * from public.create_client_automation('prevenir_echeances', 'piece', null, 8::smallint)`);
+    await rejects(regler(piece.id, null, 9), /SANS_HORAIRE/);
+    // En pause : l'heure est retenue, rien n'est reprogrammé avant la reprise.
+    await q(`select public.set_client_automation_status($1, 'suspendre')`, [quot.id]);
+    const avant = (await auto(quot.id)).next_run_at;
+    await asUser(H1);
+    await regler(quot.id, null, 6);
+    assert.deepEqual([(await auto(quot.id)).heure, String((await auto(quot.id)).next_run_at)], [6, String(avant)]);
+    await asUser(H1);
+    for (const id of [autre.id, quot.id, piece.id]) await q(`select public.set_client_automation_status($1, 'annuler')`, [id]);
+    await rejects(regler(autre.id, 2, 10), /AUTOMATISATION_INTROUVABLE/);
+  });
+
+  await test('pièce reçue : exécutée au passage de la minute, elle seule, une seule fois ; un document produit par l’analyse ne déclenche rien', async () => {
+    await asUser(H1);
+    const [piece] = await q(`select * from public.create_client_automation('bilan_dossiers', 'piece', null, 8::smallint)`);
+    const [quot] = await q(`select * from public.create_client_automation('prevenir_echeances', 'quotidien', null, 8::smallint)`);
+    await rejects(q(`select public.run_client_automations_for(now(), 200, 'piece')`), /permission denied/);
+    await asSuperuser();
+    await q(`update public.client_automations set next_run_at = now() - interval '1 minute' where id = $1`, [quot.id]);
+    // Rien de dû pour « piece » : le passage de la minute ne fait rien, et ne touche pas aux autres fréquences.
+    await passage('piece');
+    assert.deepEqual([await preuves(piece.id), await preuves(quot.id)], [0, 0]);
+    // Un document produit par l'analyse (livrable) n'est pas une pièce reçue.
+    await asSuperuser();
+    await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'Resume.pdf', 'deliverable')`, [d1, H1, `${H1}/${d1}/Resume.pdf`]);
+    assert.equal((await auto(piece.id)).next_run_at, null);
+    await addPiece(H1, d1, 'facture.pdf');
+    await addPiece(H1, d1, 'annexe.pdf');
+    const due = (await auto(piece.id)).next_run_at;
+    assert.notEqual(due, null, 'due dès le dépôt');
+    await passage('piece');
+    assert.deepEqual([await preuves(piece.id), await preuves(quot.id)], [1, 0], 'seule « à chaque pièce reçue » est exécutée');
+    const a = await auto(piece.id);
+    assert.deepEqual([a.runs, a.next_run_at], [1, null]);
+    const [note] = await q(`select body from public.client_notifications where user_id = $1 and kind = 'bilan' order by created_at desc limit 1`, [H1]);
+    assert.match(note.body, /2 pièce\(s\) reçue\(s\)/, 'le livrable n’est pas compté comme une pièce');
+    // Passage suivant, puis même échéance rejouée (deux passages qui se chevauchent) : aucune seconde exécution.
+    await passage('piece');
+    assert.equal(await preuves(piece.id), 1);
+    await asSuperuser();
+    await q(`update public.client_automations set next_run_at = $2 where id = $1`, [piece.id, due]);
+    assert.ok((await passage('piece')).ignorees >= 1);
+    assert.deepEqual([await preuves(piece.id), (await auto(piece.id)).runs], [1, 1]);
+    assert.equal((await q(`select count(*)::int as n from public.client_notifications where user_id = $1 and kind = 'bilan'`, [H1]))[0].n, 1);
+    await q(`update public.client_automations set next_run_at = null where id = $1`, [piece.id]);
+    // La tâche horaire garde son appel et traite les autres fréquences.
+    await asService();
+    await q(`select public.run_client_automations()`);
+    assert.equal(await preuves(quot.id), 1);
+  });
+
+  await test('pièce reçue : l’échéance relevée ensuite par l’analyse est signalée au passage suivant (pas une échéance saisie à la main)', async () => {
+    await asUser(H1);
+    const [alerte] = await q(`select * from public.create_client_automation('prevenir_echeances', 'piece', null, 8::smallint)`);
+    await addPiece(H1, d1b, 'contrat.pdf');
+    await passage('piece');
+    assert.deepEqual([await preuves(alerte.id), (await auto(alerte.id)).next_run_at], [1, null], 'passée avant la fin de l’analyse');
+    await asUser(H1);
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Rappel saisi à la main', current_date + 40)`, [d1b, H1]);
+    assert.equal((await auto(alerte.id)).next_run_at, null);
+    await asService();
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date, ai_key) values ($1, $2, 'Renouvellement du contrat', current_date + 5, 'cle-analyse-1')`, [d1b, H1]);
+    assert.notEqual((await auto(alerte.id)).next_run_at, null);
+    await passage('piece');
+    assert.equal(await preuves(alerte.id), 2);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.client_notifications where user_id = $1 and kind = 'echeance' and body like 'Renouvellement du contrat%'`, [H1]))[0].n, 1);
+  });
+
+  await test('recherche sur tous les dossiers : seulement ceux de l’appelant, analyses publiées, sources — un autre compte n’obtient rien', async () => {
+    const p1 = await addPiece(H1, d1, 'mise-en-demeure.pdf');
+    await asSuperuser();
+    const analyse = (texte, piece) => JSON.stringify({
+      summary_short: `Résumé ${texte}`,
+      facts: [{ text: `Le bailleur Dupont réclame 12 880 € (${texte})`, status: 'documented', evidence: piece ? [{ document_id: piece, page: 2, quote: 'x' }] : [] }],
+      events: [{ date: '2026-10-02', label: `Mise en demeure ${texte}`, evidence: [] }],
+      deadlines: [{ title: `Réponse au bailleur ${texte}`, date: '2026-11-09', evidence: [] }],
+      parties: [{ name: `SCI Dupont ${texte}`, role: 'bailleur', evidence: [] }],
+    });
+    const publier = (dossier, user, revision, data, statut = 'published') =>
+      q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status) values ($1, $2, $3, $4, $5)`, [dossier, user, revision, data, statut]);
+    await publier(d1, H1, 1, analyse('ancienne version'));
+    await publier(d1, H1, 2, analyse('version publiée', p1));
+    await publier(d1, H1, 3, analyse('brouillon non publié'), 'pending');
+    await publier(d2, H2, 1, analyse('secret de l’autre compte'));
+    // Analyse mal formée : ignorée sans erreur.
+    await publier(d1b, H1, 1, JSON.stringify({ summary_short: 'Litige sur une livraison', facts: 'pas une liste', events: null }));
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Échéance de l’autre compte', '2026-12-24')`, [d2, H2]);
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Audience de conciliation', '2026-12-15')`, [d1b, H1]);
+
+    await asUser(H1);
+    const miens = await q('select * from public.my_dossiers_search_corpus()');
+    const textes = miens.map((r) => r.texte).join('\n');
+    assert.ok(miens.length > 0 && miens.every((r) => r.dossier_id === d1 || r.dossier_id === d1b), 'uniquement les dossiers du titulaire');
+    assert.doesNotMatch(textes, /autre compte|brouillon non publié|ancienne version/);
+    for (const attendu of [/Résumé version publiée/, /Dupont réclame 12 880 €/, /2026-10-02 — Mise en demeure/, /2026-11-09 — Réponse au bailleur/, /SCI Dupont version publiée \(bailleur\)/, /15\/12\/2026 — Audience de conciliation/, /Litige sur une livraison/, /Dossier « Bail commercial »/, /Dossier « Litige fournisseur »/]) assert.match(textes, attendu);
+    const fait = miens.find((r) => /12 880/.test(r.texte));
+    assert.deepEqual([fait.dossier_title, fait.piece, fait.page], ['Bail commercial', 'mise-en-demeure.pdf', 2], 'titre du dossier, pièce et page');
+
+    await asUser(H2);
+    const autres = await q('select * from public.my_dossiers_search_corpus()');
+    assert.ok(autres.length > 0 && autres.every((r) => r.dossier_id === d2), 'l’autre compte ne lit que son dossier');
+    assert.doesNotMatch(autres.map((r) => r.texte).join('\n'), /version publiée|Audience|Bail commercial|Litige/);
+    await asUser(H3);
+    assert.equal((await q('select * from public.my_dossiers_search_corpus()')).length, 0, 'compte sans dossier : rien');
+    // Un administrateur (qui lit tout par RLS) n'obtient pas les dossiers des clients par cette fonction.
+    await asUser(ADMIN, 'aal2');
+    assert.equal((await q('select * from public.my_dossiers_search_corpus()')).filter((r) => [d1, d1b, d2].includes(r.dossier_id)).length, 0);
+    await asAnon();
+    await rejects(q('select * from public.my_dossiers_search_corpus()'), /permission denied/);
+    // Dossier à la corbeille : plus dans la recherche ; restauré : de retour.
+    await asUser(ADMIN, 'aal1');
+    await q(`update public.dossiers set deleted_at = now(), deleted_by = $2, delete_reason = 'test' where id = $1`, [d1b, ADMIN]);
+    await asUser(H1);
+    const sansCorbeille = await q('select * from public.my_dossiers_search_corpus()');
+    assert.ok(sansCorbeille.length > 0 && sansCorbeille.every((r) => r.dossier_id === d1));
+    await asUser(ADMIN, 'aal1');
+    await q(`update public.dossiers set deleted_at = null, deleted_by = null, delete_reason = null where id = $1`, [d1b]);
+    await asUser(H1);
+    assert.ok((await q('select * from public.my_dossiers_search_corpus()')).some((r) => r.dossier_id === d1b));
+  });
+
+  await test('automatisations (heure, minute, recherche) : retour arrière propre, données conservées, puis réinstallation rejouable', async () => {
+    const existe = async () => {
+      await asSuperuser();
+      const [r] = await q(`select to_regprocedure('public.update_client_automation(uuid, smallint, smallint)') is not null as maj,
+        to_regprocedure('public.run_client_automations_for(timestamptz, integer, text)') is not null as minute,
+        to_regprocedure('public.my_dossiers_search_corpus()') is not null as recherche,
+        exists (select 1 from pg_trigger where tgname = 'client_automation_on_deadline') as echeance,
+        to_regprocedure('public.run_client_automations(timestamptz, integer)') is not null as horaire`);
+      return r;
+    };
+    assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
+    await db.exec(RETOUR);
+    assert.deepEqual(await existe(), { maj: false, minute: false, recherche: false, echeance: false, horaire: true });
+    // L'heure choisie reste enregistrée et l'exécution horaire fonctionne comme avant.
+    assert.deepEqual([(await auto(hebdo.id)).jour, (await auto(hebdo.id)).heure], [3, 7]);
+    await q(`update public.client_automations set next_run_at = now() - interval '1 minute' where id = $1`, [hebdo.id]);
+    const n = await preuves(hebdo.id);
+    await asService();
+    await q(`select public.run_client_automations()`);
+    assert.equal(await preuves(hebdo.id), n + 1);
+    const [apres] = await q(`select extract(isodow from next_run_at at time zone 'Europe/Paris')::int as j, extract(hour from next_run_at at time zone 'Europe/Paris')::int as h from public.client_automations where id = $1`, [hebdo.id]);
+    assert.deepEqual(apres, { j: 3, h: 7 });
+    await asSuperuser();
+    await db.exec(MIG);
+    await db.exec(MIG);
+    assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
+    await asUser(H1);
+    assert.ok((await q('select 1 from public.my_dossiers_search_corpus()')).length > 0);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);
