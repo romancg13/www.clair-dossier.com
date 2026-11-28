@@ -160,7 +160,7 @@ export function buildNotFoundPage(shell: string): string {
  * build VITE_DEMO=1 (preview).
  */
 export function appShellRoutes(env: Record<string, string | undefined> = process.env): string[] {
-  const routes = ['/inscription', '/connexion', '/compte', '/dossier/nouveau', '/admin'];
+  const routes = ['/inscription', '/connexion', '/compte', '/dossier/nouveau', '/dossier/ajouter', '/admin'];
   return env.VITE_DEMO === '1' ? [...routes, '/demo'] : routes;
 }
 

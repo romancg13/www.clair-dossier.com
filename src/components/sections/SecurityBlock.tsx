@@ -24,7 +24,7 @@ export const TRUST = [
   {
     Icon: RgpdIcon,
     title: "Vos droits RGPD",
-    body: "Accès, export et suppression de vos données sur demande auprès de notre équipe. Traitement sous 30 jours.",
+    body: "Suppression de votre compte et de vos données directement depuis « Mon compte ». Accès et export sur demande auprès de notre équipe, sous 30 jours.",
   },
   {
     Icon: ComplianceRinIcon,

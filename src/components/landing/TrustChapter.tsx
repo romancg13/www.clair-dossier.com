@@ -27,7 +27,7 @@ const FACTS = [
   {
     Icon: RgpdIcon,
     title: 'Vos droits RGPD',
-    body: 'Accès, export et suppression de vos données sur demande, sous 30 jours.',
+    body: 'Suppression de votre compte depuis « Mon compte » ; accès et export sur demande, sous 30 jours.',
   },
 ];
 

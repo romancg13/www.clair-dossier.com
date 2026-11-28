@@ -18,6 +18,23 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "share_target": {
+    "action": "/dossier/ajouter",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "fichiers",
+          "accept": [
+            "application/pdf", "image/jpeg", "image/png", "image/webp", "text/plain",
+            "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".doc", ".docx", ".txt"
+          ]
+        }
+      ]
+    }
+  },
   "shortcuts": [
     { "name": "Mes dossiers", "url": "/compte?source=raccourci", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Nouveau dossier", "url": "/dossier/nouveau?source=raccourci", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
