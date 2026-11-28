@@ -3658,5 +3658,126 @@ console.log('\nPièces identiques : lecture reprise sans appel payé (2026113017
   });
 }
 
+console.log('\nLecture réservée et synthèse par lots (20261201140000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201140000_ia_lecture_reservee.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201140000_ia_lecture_reservee.down.sql'), 'utf8');
+  const R1 = await newUser('reserve-1@test.fr');
+  const R2 = await newUser('reserve-2@test.fr');
+  const d1 = await insertDossier(R1, { title: 'Deux fichiers identiques' });
+  const d2 = await insertDossier(R2, { title: 'Autre compte' });
+  const a = await addPiece(R1, d1, 'releve.pdf');
+  const b = await addPiece(R1, d1, 'releve (1).pdf');
+  const autre = await addPiece(R2, d2, 'releve.pdf');
+  const SHA = 'empreinte-identique';
+  const reserver = async (user, piece, sha = SHA) => {
+    await asService();
+    return (await q('select public.ai_reading_claim($1, $2, $3) as detenteur', [user, sha, piece]))[0].detenteur;
+  };
+  const rendre = async (user, piece, sha = SHA) => {
+    await asService();
+    await q('delete from public.ai_reading_claims where user_id = $1 and content_sha256 = $2 and document_id = $3', [user, sha, piece]);
+  };
+  const reservations = async () => {
+    await asSuperuser();
+    return q('select user_id, document_id from public.ai_reading_claims where content_sha256 = $1 order by created_at', [SHA]);
+  };
+  const synthese = async (user) => {
+    await asSuperuser();
+    const [r] = await q(`select count(*)::int as n, coalesce(sum(cost_cents), 0)::float as cout from public.ai_usage_ledger where user_id = $1 and kind = 'synthese'`, [user]);
+    return [r.n, r.cout];
+  };
+  const present = async (objet) => {
+    await asSuperuser();
+    return (await q('select to_regclass($1) is not null as la', [objet]))[0].la;
+  };
+
+  await test('lecture réservée : deux pièces identiques → une seule réservation, la seconde attend', async () => {
+    assert.equal(await reserver(R1, a), a, 'la première pièce obtient la réservation');
+    assert.equal(await reserver(R1, b), a, 'la seconde apprend qui lit');
+    assert.equal(await reserver(R1, a), a, 'nouvel essai de la première : toujours la sienne');
+    assert.deepEqual(await reservations(), [{ user_id: R1, document_id: a }]);
+    // Une autre empreinte du même compte ne gêne pas.
+    assert.equal(await reserver(R1, b, 'autre-empreinte'), b);
+    await rendre(R1, b, 'autre-empreinte');
+  });
+
+  await test('lecture réservée : un autre compte est indépendant, jamais de rapprochement entre comptes', async () => {
+    assert.equal(await reserver(R2, autre), autre, 'même empreinte, autre compte : sa propre réservation');
+    assert.equal((await reservations()).length, 2);
+    // Une réservation ne peut pas viser la pièce d'un autre compte.
+    await asService();
+    await rejects(q('select public.ai_reading_claim($1, $2, $3)', [R1, SHA, autre]), /PIECE_HORS_COMPTE/);
+    await rendre(R2, autre);
+  });
+
+  await test('lecture réservée : rendue (lecture terminée ou en échec) → la pièce en attente lit ; oubliée → reprise après 10 minutes', async () => {
+    // Seule la pièce qui détient la réservation la rend.
+    await rendre(R1, b);
+    assert.equal(await reserver(R1, b), a, 'la pièce en attente ne libère pas la réservation d’une autre');
+    await rendre(R1, a);
+    assert.equal(await reserver(R1, b), b, 'réservation rendue : la seconde lit normalement');
+    assert.equal(await reserver(R1, a), b);
+    await asSuperuser();
+    await q(`update public.ai_reading_claims set created_at = now() - interval '9 minutes' where content_sha256 = $1`, [SHA]);
+    assert.equal(await reserver(R1, a), b, 'moins de 10 minutes : toujours réservée');
+    await asSuperuser();
+    await q(`update public.ai_reading_claims set created_at = now() - interval '11 minutes' where content_sha256 = $1`, [SHA]);
+    assert.equal(await reserver(R1, a), a, 'réservation oubliée : reprise');
+    assert.deepEqual(await reservations(), [{ user_id: R1, document_id: a }]);
+    // La pièce supprimée emporte sa réservation.
+    await asUser(R1);
+    await q('delete from public.dossier_documents where id = $1', [a]);
+    assert.deepEqual(await reservations(), []);
+  });
+
+  await test('lecture réservée et synthèses partielles : réservées au serveur', async () => {
+    await asUser(R1);
+    await rejects(q('select public.ai_reading_claim($1, $2, $3)', [R1, SHA, b]), /permission denied/);
+    await rejects(q('select * from public.ai_reading_claims'), /permission denied/);
+    await rejects(q('select * from public.ai_synthesis_parts'), /permission denied/);
+    await rejects(q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data) values ($1, $2, 'x', '{}')`, [d1, R1]), /permission denied/);
+    await asAnon();
+    await rejects(q('select public.ai_reading_claim($1, $2, $3)', [R1, SHA, b]), /permission denied/);
+  });
+
+  await test('synthèse par lots : chaque synthèse partielle est comptée une fois au registre, jamais recréditée', async () => {
+    assert.deepEqual(await synthese(R1), [0, 0]);
+    await asService();
+    await q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data, model, input_tokens, output_tokens, cost_cents) values ($1, $2, 'lot-1', '{"summary_short":"lot 1"}', 'claude-opus-5-5', 300000, 9000, 127)`, [d1, R1]);
+    await q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data, model, cost_cents) values ($1, $2, 'lot-2', '{"summary_short":"lot 2"}', 'claude-opus-5-5', 96.5)`, [d1, R1]);
+    assert.deepEqual(await synthese(R1), [2, 223.5]);
+    // Un lot déjà enregistré ne peut pas l'être une seconde fois (donc pas payé deux fois).
+    await asService();
+    await rejects(q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data, cost_cents) values ($1, $2, 'lot-1', '{}', 127)`, [d1, R1]), /duplicate key|unique/);
+    assert.deepEqual(await synthese(R1), [2, 223.5]);
+    // Le plafond du compte voit la dépense des lots.
+    await asService();
+    assert.equal(Number((await q('select public.ai_month_cost_cents($1) as n', [R1]))[0].n), 223.5);
+    // Nettoyage d'un ancien découpage : le registre ne rend rien.
+    await q(`delete from public.ai_synthesis_parts where dossier_id = $1 and batch_sha256 = 'lot-2'`, [d1]);
+    assert.deepEqual(await synthese(R1), [2, 223.5]);
+    assert.deepEqual(await synthese(R2), [0, 0], 'autre compte : rien');
+  });
+
+  await test('lecture réservée et synthèse par lots : retour arrière propre et rejouable, puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(RETOUR);
+    await db.exec(RETOUR);
+    assert.equal(await present('public.ai_reading_claims'), false);
+    assert.equal(await present('public.ai_synthesis_parts'), false);
+    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('ai_reading_claim', 'ai_synthesis_part_record')`))[0].n, 0);
+    assert.deepEqual(await synthese(R1), [2, 223.5], 'le registre garde les appels déjà payés');
+    await db.exec(MIG);
+    await db.exec(MIG);
+    assert.equal(await present('public.ai_reading_claims'), true);
+    assert.equal(await reserver(R1, b), b);
+    await rendre(R1, b);
+    await asService();
+    await q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data, model, cost_cents) values ($1, $2, 'lot-1', '{}', 'claude-opus-5-5', 1)`, [d1, R1]);
+    assert.deepEqual(await synthese(R1), [3, 224.5]);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

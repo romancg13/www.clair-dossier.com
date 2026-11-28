@@ -184,6 +184,95 @@ export function parseRetryAfterMs(value: string | null | undefined): number | nu
   return value && Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
 }
 
+/* ── Synthèse des dossiers très volumineux ──────────────────────────────── */
+
+// ponytail: estimation au nombre de caractères (aucun appel réseau) ; à remplacer par le comptage
+// exact du fournisseur si la marge entre le seuil et la fenêtre du modèle devait se réduire.
+/** Caractères par jeton, estimation PRUDENTE (JSON en français, identifiants compris : plutôt 3,5 à 4 en réalité). */
+export const SYNTHESIS_CHARS_PER_TOKEN = 3;
+/** Jetons d'entrée ESTIMÉS au-delà desquels la synthèse procède par lots (la fenêtre du modèle cède vers 600 000). */
+export const SYNTHESIS_MAX_INPUT_TOKENS = 350_000;
+/** Marge réservée aux consignes et à l'en-tête du message. */
+export const SYNTHESIS_PROMPT_TOKENS = 2_000;
+/** Lots au plus : au-delà, la réunion des synthèses partielles ne tiendrait plus dans un appel. */
+export const SYNTHESIS_MAX_BATCHES = 12;
+
+/**
+ * Seuil effectif : le réglage serveur (AI_SYNTHESIS_MAX_INPUT_TOKENS) ne peut que l'ABAISSER — entier
+ * entre deux fois la marge des consignes et le seuil sûr ; absent, illisible ou hors bornes : seuil sûr.
+ */
+export function synthesisThreshold(configured: string | null | undefined): number {
+  const value = configured && /^\d+$/.test(configured) ? Number(configured) : 0;
+  return value >= 2 * SYNTHESIS_PROMPT_TOKENS && value <= SYNTHESIS_MAX_INPUT_TOKENS ? value : SYNTHESIS_MAX_INPUT_TOKENS;
+}
+
+/** Nombre de jetons estimé d'un texte (toujours arrondi au-dessus). */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / SYNTHESIS_CHARS_PER_TOKEN);
+}
+
+/** Le message (consignes comprises dans la marge) tient-il dans un seul appel ? */
+export function synthesisFits(content: string, maxTokens = SYNTHESIS_MAX_INPUT_TOKENS): boolean {
+  return estimateTokens(content) + SYNTHESIS_PROMPT_TOKENS <= maxTokens;
+}
+
+export type SynthesisPlan<T> =
+  | { mode: 'single' }
+  | { mode: 'batches'; batches: T[][] }
+  | { mode: 'too_large'; reason: string };
+
+/**
+ * Plan de synthèse d'un corpus (une entrée par pièce lue).
+ *  - le corpus tient dans un appel : « single » (comportement d'origine, inchangé) ;
+ *  - sinon : lots remplis dans l'ordre des pièces, sans jamais dépasser le seuil — même corpus, mêmes
+ *    lots ; chaque pièce figure dans UN lot et un seul ; une pièce ajoutée en fin de dossier ne modifie
+ *    que le dernier lot (les synthèses partielles déjà payées restent valables) ;
+ *  - une pièce plus grosse qu'un lot, ou trop de lots : « too_large » — décidé AVANT tout appel payé.
+ */
+export function planSynthesis<T>(items: readonly T[], maxTokens = SYNTHESIS_MAX_INPUT_TOKENS): SynthesisPlan<T> {
+  if (synthesisFits(JSON.stringify(items), maxTokens)) return { mode: 'single' };
+  const capacity = maxTokens - SYNTHESIS_PROMPT_TOKENS;
+  const batches: T[][] = [];
+  let used = 0;
+  for (const item of items) {
+    const size = estimateTokens(JSON.stringify(item)) + 1; // + séparateur
+    if (size > capacity) return { mode: 'too_large', reason: 'une pièce est à elle seule trop longue pour être synthétisée' };
+    if (batches.length === 0 || used + size > capacity) {
+      batches.push([]);
+      used = 0;
+    }
+    batches[batches.length - 1].push(item);
+    used += size;
+  }
+  if (batches.length > SYNTHESIS_MAX_BATCHES) {
+    return { mode: 'too_large', reason: `il faudrait le traiter en ${batches.length} parties (${SYNTHESIS_MAX_BATCHES} au plus)` };
+  }
+  return { mode: 'batches', batches };
+}
+
+/**
+ * Réunion déterministe des synthèses partielles (même structure que la synthèse finale), remise au
+ * modèle pour la consolidation. Rubrique par rubrique, dans l'ordre des lots : les listes sont mises
+ * bout à bout, les textes (résumés) deviennent une liste d'un texte par lot. Seuls les doublons
+ * EXACTS sont retirés : aucun fait, aucune échéance, aucune référence n'est perdu ni modifié ici.
+ */
+export function mergePartialSyntheses(parts: readonly Record<string, unknown>[]): Record<string, unknown[]> {
+  const merged: Record<string, unknown[]> = {};
+  const seen = new Set<string>();
+  for (const part of parts) {
+    for (const [key, value] of Object.entries(part)) {
+      merged[key] ??= [];
+      for (const item of Array.isArray(value) ? value : [value]) {
+        const identity = `${key}\u0000${JSON.stringify(item)}`;
+        if (seen.has(identity)) continue;
+        seen.add(identity);
+        merged[key].push(item);
+      }
+    }
+  }
+  return merged;
+}
+
 /* ── Exports texte ──────────────────────────────────────────────────────── */
 
 /**

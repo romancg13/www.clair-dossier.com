@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   buildIcs,
   checkEvidence,
@@ -8,11 +9,19 @@ import {
   deadlineKey,
   detectInputKind,
   estimateCostCents,
+  estimateTokens,
   failurePlan,
   isSimpleRead,
+  mergePartialSyntheses,
   parseRetryAfterMs,
+  planSynthesis,
   PROVIDER_MAX_ATTEMPTS,
   safeFileName,
+  synthesisFits,
+  synthesisThreshold,
+  SYNTHESIS_MAX_BATCHES,
+  SYNTHESIS_MAX_INPUT_TOKENS,
+  SYNTHESIS_PROMPT_TOKENS,
   toCsv,
 } from '../supabase/functions/_shared/ai-pipeline.ts';
 
@@ -141,4 +150,93 @@ test('en-tête retry-after : secondes lues, valeur absente ou illisible ignorée
   assert.equal(parseRetryAfterMs(''), null);
   assert.equal(parseRetryAfterMs('Wed, 21 Oct 2026 07:28:00 GMT'), null);
   assert.equal(parseRetryAfterMs('-3'), null);
+});
+
+/* ── Synthèse des dossiers très volumineux ──────────────────────────────── */
+
+const piece = (i: number, chars = 300) => ({ document_id: `doc-${i}`, summary: 'x'.repeat(chars) });
+
+test('estimation de taille : prudente (3 caractères par jeton, arrondie au-dessus), marge des consignes comptée', () => {
+  assert.equal(estimateTokens(''), 0);
+  assert.equal(estimateTokens('abc'), 1);
+  assert.equal(estimateTokens('abcd'), 2);
+  assert.equal(estimateTokens('x'.repeat(3_000)), 1_000);
+  assert.equal(synthesisFits('x'.repeat(3_000), 1_000 + SYNTHESIS_PROMPT_TOKENS), true);
+  assert.equal(synthesisFits('x'.repeat(3_001), 1_000 + SYNTHESIS_PROMPT_TOKENS), false);
+  assert.equal(SYNTHESIS_MAX_INPUT_TOKENS, 350_000);
+  // Le réglage serveur ne peut qu'abaisser le seuil ; absent, illisible ou hors bornes : seuil sûr.
+  assert.equal(synthesisThreshold(undefined), 350_000);
+  assert.equal(synthesisThreshold('6000'), 6_000);
+  for (const bad of ['', '0', '100', '3999', '350001', '2000000', '-5', '6e3', 'abc']) assert.equal(synthesisThreshold(bad), 350_000, bad);
+});
+
+test('plan de synthèse : sous le seuil, un seul appel (comportement d’origine)', () => {
+  const corpus = Array.from({ length: 190 }, (_, i) => piece(i, 3_000)); // ≈ 190 pièces de 1 000 jetons
+  assert.deepEqual(planSynthesis(corpus), { mode: 'single' });
+  assert.deepEqual(planSynthesis([]), { mode: 'single' });
+});
+
+test('plan de synthèse : au-dessus du seuil, lots déterministes et sans perte', () => {
+  const corpus = Array.from({ length: 24 }, (_, i) => piece(i, 200 + (i % 7) * 150));
+  const max = SYNTHESIS_PROMPT_TOKENS + 1_000;
+  const plan = planSynthesis(corpus, max);
+  assert.equal(plan.mode, 'batches');
+  if (plan.mode !== 'batches') return;
+  assert.ok(plan.batches.length > 2 && plan.batches.length <= SYNTHESIS_MAX_BATCHES);
+  // Chaque pièce dans exactement un lot, dans l'ordre d'origine.
+  assert.deepEqual(plan.batches.flat(), corpus);
+  // Aucun lot ne dépasse le seuil, consignes comprises.
+  for (const batch of plan.batches) assert.ok(synthesisFits(JSON.stringify(batch), max), 'lot sous le seuil');
+  // Même corpus, mêmes lots.
+  assert.deepEqual(planSynthesis(corpus, max), plan);
+  // Une pièce ajoutée en fin de dossier ne modifie que le dernier lot : les précédents restent acquis.
+  const more = planSynthesis([...corpus, piece(24)], max);
+  assert.equal(more.mode, 'batches');
+  if (more.mode !== 'batches') return;
+  assert.deepEqual(more.batches.slice(0, plan.batches.length - 1), plan.batches.slice(0, -1));
+  assert.deepEqual(more.batches.flat(), [...corpus, piece(24)]);
+});
+
+test('plan de synthèse : limite infranchissable décidée avant tout appel', () => {
+  const max = SYNTHESIS_PROMPT_TOKENS + 1_000;
+  const one = planSynthesis([piece(1), piece(2, 4_000)], max);
+  assert.equal(one.mode, 'too_large');
+  assert.match(one.mode === 'too_large' ? one.reason : '', /une pièce est à elle seule trop longue/);
+  const many = planSynthesis(Array.from({ length: 400 }, (_, i) => piece(i, 2_400)), max);
+  assert.equal(many.mode, 'too_large');
+  assert.match(many.mode === 'too_large' ? many.reason : '', new RegExp(`${SYNTHESIS_MAX_BATCHES} au plus`));
+});
+
+test('réunion des synthèses partielles : rien de perdu, ordre des lots conservé, doublons exacts retirés', () => {
+  const ref = (id: string) => ({ document_id: id, page: 1, quote: 'extrait' });
+  const a = { summary_short: 'Lot A', facts: [{ text: 'f1', evidence: [ref('d1')] }, { text: 'f2', evidence: [] }], attention_points: ['p1'], deadlines: [] };
+  const b = { summary_short: 'Lot B', facts: [{ text: 'f2', evidence: [] }, { text: 'f3', evidence: [ref('d9')] }], attention_points: ['p1', 'p2'], deadlines: [{ title: 'recours', date: '2026-12-01' }] };
+  const merged = mergePartialSyntheses([a, b]);
+  assert.deepEqual(merged.summary_short, ['Lot A', 'Lot B']);
+  assert.deepEqual(merged.facts, [a.facts[0], a.facts[1], b.facts[1]]);
+  assert.deepEqual(merged.attention_points, ['p1', 'p2']);
+  assert.deepEqual(merged.deadlines, b.deadlines);
+  // Chaque élément de chaque lot se retrouve dans la réunion, références intactes.
+  for (const part of [a, b]) for (const fact of part.facts) assert.ok(merged.facts.some((f) => JSON.stringify(f) === JSON.stringify(fact)));
+  // Les lots d'origine ne sont pas modifiés.
+  assert.equal(a.facts.length, 2);
+  assert.deepEqual(mergePartialSyntheses([]), {});
+});
+
+test('ai-worker : réservation avant la recherche de lecture identique et avant tout appel ; synthèse mesurée avant l’appel', () => {
+  const src = readFileSync(new URL('../supabase/functions/ai-worker/index.ts', import.meta.url), 'utf8');
+  const at = (needle: string) => {
+    const i = src.indexOf(needle);
+    assert.ok(i >= 0, `introuvable : ${needle}`);
+    return i;
+  };
+  assert.ok(at("db.rpc('ai_reading_claim'") < at(".eq('content_sha256', sha)"), 'réservation avant la recherche');
+  assert.ok(at('if (holder && holder !== doc.id) return requeue(job, TWIN_WAIT_MS);') < at('await documentContent(bytes'), 'attente avant toute conversion ou appel');
+  // Réservation rendue quelle que soit l'issue de la lecture.
+  assert.match(src, /finally \{[^}]*if \(holder === doc\.id\) await db\.from\('ai_reading_claims'\)\.delete\(\)/);
+  // Synthèse : taille estimée avant l'appel ; limite infranchissable = échec définitif, aucun nouvel essai payant.
+  assert.ok(at('planSynthesis(corpus, SYNTHESIS_MAX_TOKENS)') < at('await synthesize(request.system, request.content)'));
+  assert.match(src, /if \(plan\.mode === 'too_large'\) return failNow\(job, /);
+  // Un lot payé est enregistré avant que le travail ne soit remis en file.
+  assert.ok(at(".from('ai_synthesis_parts').insert(") < at('await requeue(job, 0); // lot acquis'));
 });
