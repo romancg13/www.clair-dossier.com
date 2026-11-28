@@ -34,6 +34,8 @@
 //   ANTHROPIC_API_KEY                — obligatoire (sans elle : 503, rien n'est réclamé)
 //   AI_MODEL_EXTRACT / AI_MODEL_CONSOLIDATE — défaut claude-opus-5-5
 //   AI_MODEL_EXTRACT_FAST — optionnel : modèle des lectures simples (texte court, PDF ≤ 2 pages) ; absent = désactivé
+//   AI_SYNTHESIS_MAX_INPUT_TOKENS — optionnel : ABAISSE le seuil (jetons d'entrée estimés) au-delà duquel la synthèse procède par lots
+//                                    (4 000 à 350 000 ; absent ou hors bornes = 350 000). À ne poser que le temps d'un essai.
 //   AI_BUDGET_CENTS_PER_USER_MONTH   — OBLIGATOIRE, fixé par le propriétaire (aucune valeur par défaut :
 //   AI_BUDGET_CENTS_GLOBAL_MONTH       un plafond codé n'est pas une autorisation de dépense) ; atteint ⇒ pause (BUDGET)
 //   AI_ENGINE_PAUSED                 — « 1 » : arrêt d'urgence serveur (rien n'est réclamé ni envoyé)
@@ -47,7 +49,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
+import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, mergePartialSyntheses, parseRetryAfterMs, planSynthesis, safeFileName, synthesisFits, synthesisThreshold, type Evidence } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -83,6 +85,13 @@ const TIME_BUDGET_MS = 90_000; // Edge Function : 150 s (gratuit) / 400 s (payan
 // invocation récente : au-delà, elle est rendue à la file et confiée à un successeur qui dispose de
 // toute sa durée (au moins 120 s au lieu de 60 s avant la coupure de la plateforme).
 const CONSOLIDATE_FRESH_MS = 30_000;
+// Pièce identique en cours de lecture dans le même compte : délai avant de revenir reprendre sa lecture.
+const TWIN_WAIT_MS = 20_000;
+// Seuil de la synthèse par lots (jetons d'entrée estimés) ; en dessous, la synthèse est inchangée.
+// Le réglage ne peut que l'ABAISSER (essai, lots trop lents) : jamais au-dessus du seuil sûr du code.
+const SYNTHESIS_MAX_TOKENS = synthesisThreshold(Deno.env.get('AI_SYNTHESIS_MAX_INPUT_TOKENS'));
+const TOO_LARGE = 'dossier trop volumineux pour une synthèse unique :';
+const TOO_LARGE_ADVICE = 'Les pièces et leurs lectures sont conservées ; répartissez-les en plusieurs dossiers.';
 const SCHEMA_VERSION = '2';
 
 const db = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
@@ -303,10 +312,29 @@ async function runExtract(job: Job): Promise<void> {
   // stocké, avant toute lecture en mémoire, conversion ou envoi au modèle.
   if (dl.data.size > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
   const bytes = new Uint8Array(await dl.data.arrayBuffer());
+  const sha = await sha256Hex(bytes);
+  // Réservation de l'empreinte pour CE compte, avant toute lecture (migration 20261201140000) : de deux
+  // pièces identiques lues en parallèle, une seule appelle le modèle ; l'autre attend puis reprend sa
+  // lecture. Fonction absente ou erreur : aucune réservation, lecture normale (comportement précédent).
+  const claim = await db.rpc('ai_reading_claim', { p_user: doc.user_id, p_sha: sha, p_document: doc.id });
+  const holder = claim.error ? null : (claim.data as string | null);
+  try {
+    await readPiece(job, doc, dl.data.type || null, bytes, sha, holder, unsupported);
+  } finally {
+    // Réservation rendue quelle que soit l'issue (lecture réussie, refusée, en échec ou à rejouer) : une
+    // pièce identique en attente lit alors normalement. Oubliée (invocation coupée), elle expire en 10 min.
+    if (holder === doc.id) await db.from('ai_reading_claims').delete().match({ user_id: doc.user_id, content_sha256: sha, document_id: doc.id });
+  }
+}
+
+type Piece = { id: string; dossier_id: string; user_id: string; file_name: string };
+
+/** Lecture d'une pièce téléchargée : reprise d'une lecture identique du même compte, sinon appel au modèle. */
+async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8Array, sha: string, holder: string | null, unsupported: (reason: string) => Promise<void>): Promise<void> {
   // Pièce identique déjà lue dans CE compte (même contenu, octet pour octet) : sa lecture est reprise
   // telle quelle — aucun appel au modèle, aucune page décomptée. Jamais de rapprochement entre comptes.
   // Colonne absente (migration 20261130170000 non installée) : lecture normale, sans empreinte.
-  const sha = await sha256Hex(bytes);
+  // Cherchée APRÈS la réservation : une lecture terminée entre-temps est toujours retrouvée ici.
   const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
     .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
     .neq('document_id', doc.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -320,7 +348,11 @@ async function runExtract(job: Job): Promise<void> {
     }, { onConflict: 'document_id' });
     if (!reuse.error) return finish(job, true);
   }
-  const prepared = await documentContent(bytes, doc.file_name, dl.data.type || null);
+  // Pièce identique en cours de lecture (réservation détenue par une autre pièce du compte) : retour
+  // dans un instant pour reprendre sa lecture, sans essai consommé. Si cette lecture échoue, la
+  // réservation est rendue et cette pièce-ci est lue normalement à son retour.
+  if (holder && holder !== doc.id) return requeue(job, TWIN_WAIT_MS);
+  const prepared = await documentContent(bytes, doc.file_name, mime);
   if ('unsupported' in prepared) return unsupported(prepared.unsupported);
   // Quota de l'offre (pages IA du mois — migration 20261118, configuration
   // serveur unique) : vérifié avec le nombre RÉEL de pages avant tout appel au
@@ -331,7 +363,7 @@ async function runExtract(job: Job): Promise<void> {
   if (quota.data === false) return finish(job, false, 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés');
   if (await stoppedByTrial(job, prepared.pages ?? 1)) return;
   const res = await anthropic.messages.parse({
-    model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, dl.data.type || null), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
+    model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, mime), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
     max_tokens: 16000,
     output_config: { effort: 'medium', format: zodOutputFormat(ExtractionSchema) },
     system: `Tu es le moteur d'extraction documentaire de ClairDossier (organisation de dossiers administratifs et juridiques, français). ${UNTRUSTED} Les dates sont au format ISO (AAAA-MM-JJ ; AAAA-MM ou AAAA si imprécises, précision indiquée). « document_date » = date d'émission de la pièce ; « event_date » = date d'un fait relaté ; « deadline » = date limite ou échéance. Les pages sont numérotées à partir de 1 ; null si inconnue.`,
@@ -377,6 +409,69 @@ async function loadPieces(dossierId: string): Promise<PieceRef[]> {
   return (data ?? []) as PieceRef[];
 }
 
+const CONSOLIDATE_SYSTEM = `Tu es le moteur de consolidation de ClairDossier. Tu reçois un résumé structuré (déjà sourcé : p = page, q = extrait) de chaque pièce exploitable d'un dossier — jamais les pièces brutes. ${UNTRUSTED} Référence chaque élément par document_id EXACT (parmi ceux fournis) + page + extrait repris tel quel. La chronologie est construite séparément : ne la recopie pas. Pour les échéances : « mentioned » = date écrite dans une pièce ; « computed » = calculée à partir d'une règle que tu nommes dans basis (sans inventer de délai légal : si tu n'es pas certain de la règle, classe en « hypothesis ») ; « hypothesis » = à confirmer par un professionnel. Les brouillons de relance sont des PROJETS, jamais envoyés automatiquement ; audience « third_party » = courrier à un tiers à valider par le client. Rédige en français clair, sans jargon, en distinguant toujours l'incertain.`;
+// Dossier très volumineux : mêmes consignes, même schéma de sortie ; seule la description de l'entrée change.
+const SYNTHESIS_RULES = CONSOLIDATE_SYSTEM.slice(CONSOLIDATE_SYSTEM.indexOf('La chronologie est construite séparément'));
+const PARTIAL_SYSTEM = `${CONSOLIDATE_SYSTEM} Ce dossier est très volumineux : tu ne reçois ici qu'UN LOT de ses pièces. Synthétise ce lot seul, sans rien supposer des autres pièces, et ne laisse de côté aucun fait, date, montant, échéance, contradiction ni élément manquant : une synthèse finale réunira tous les lots.`;
+const FINAL_SYSTEM = `Tu es le moteur de consolidation de ClairDossier. Ce dossier est très volumineux : ses pièces ont été synthétisées par lots, avec les mêmes consignes et la même structure que ta sortie. Tu reçois la réunion de ces synthèses partielles — jamais les pièces brutes : « summary_short » et « summary_long » sont des listes (un texte par lot), les autres rubriques réunissent les éléments de tous les lots. ${UNTRUSTED} Produis UNE synthèse du dossier entier : regroupe ce qui dit la même chose, sans perdre aucun fait, échéance, contradiction ni élément manquant ; un élément noté manquant dans un lot mais présent dans un autre n'est plus manquant ; signale les contradictions entre lots. Reprends chaque référence (document_id, page, extrait) TELLE QUELLE depuis les synthèses partielles : n'en crée aucune, n'en modifie aucune. ${SYNTHESIS_RULES}`;
+
+/** Appel de synthèse : même modèle, même schéma de sortie et mêmes limites pour un dossier entier, un lot ou la réunion des lots. */
+function synthesize(system: string, content: string) {
+  return anthropic.messages.parse({
+    model: MODEL_CONSOLIDATE,
+    max_tokens: 16000,
+    output_config: { effort: 'medium', format: zodOutputFormat(AnalysisSchema) },
+    system,
+    messages: [{ role: 'user', content }],
+  });
+}
+
+type SynthesisStep = { request: { system: string; content: string }; lots: string[] };
+
+/**
+ * Synthèse d'un dossier très volumineux, UN appel payé par passage (chacun précédé du contrôle de
+ * budget de runConsolidate, chacun réglé dès son retour). Tant qu'un lot n'a pas sa synthèse partielle :
+ * il est synthétisé, enregistré (ai_synthesis_parts → registre de consommation) et le travail est remis
+ * en file sans essai consommé — renvoie null. Un lot déjà enregistré n'est jamais rejoué, même après
+ * un échec. Tous les lots prêts : renvoie la requête finale, que l'appelant lance et vérifie comme une
+ * synthèse ordinaire.
+ */
+// ponytail: lots traités l'un après l'autre (un par invocation) ; en parallèle si la durée devient gênante.
+async function largeSynthesisStep(job: Job, dossier: { id: string; user_id: string }, batches: unknown[][], label: string, usable: string): Promise<SynthesisStep | null> {
+  const requests = await Promise.all(batches.map(async (batch) => {
+    // Ni rang ni total dans le message : ajouter une pièce en fin de dossier ne modifie que le dernier lot.
+    const content = `${label} Lot de ${batch.length} pièce(s) d'un dossier très volumineux.\n\n${JSON.stringify(batch)}`;
+    return { content, sha: await sha256Hex(new TextEncoder().encode([MODEL_CONSOLIDATE, SCHEMA_VERSION, PARTIAL_SYSTEM, content].join('\n'))) };
+  }));
+  const lots = requests.map((r) => r.sha);
+  const stored = await db.from('ai_synthesis_parts').select('batch_sha256,data').eq('dossier_id', dossier.id).in('batch_sha256', lots);
+  if (stored.error) {
+    await finish(job, false, `synthèses partielles illisibles (migration 20261201140000 manquante ?) : ${stored.error.message}`);
+    return null;
+  }
+  const done = new Map(((stored.data ?? []) as { batch_sha256: string; data: Record<string, unknown> }[]).map((r) => [r.batch_sha256, r.data]));
+  const next = requests.find((r) => !done.has(r.sha));
+  if (next) {
+    const res = await synthesize(PARTIAL_SYSTEM, next.content);
+    if (res.stop_reason === 'refusal') { await finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`); return null; }
+    if (!res.parsed_output) { await finish(job, false, 'sortie du modèle non conforme au schéma'); return null; }
+    // L'unicité (dossier, lot) borne la dépense : un même lot ne peut pas être enregistré — donc rejoué — deux fois.
+    const ins = await db.from('ai_synthesis_parts').insert({
+      dossier_id: dossier.id, user_id: dossier.user_id, batch_sha256: next.sha, data: res.parsed_output, model: res.model,
+      input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens),
+    });
+    if (ins.error) { await finish(job, false, `enregistrement synthèse partielle : ${ins.error.message}`); return null; }
+    await requeue(job, 0); // lot acquis : la suite au prochain passage
+    return null;
+  }
+  const content = `${label} Pièces exploitables : ${usable}. Synthèses partielles réunies : ${lots.length} lots.\n\n${JSON.stringify(mergePartialSyntheses(lots.map((sha) => done.get(sha)!)))}`;
+  if (!synthesisFits(content, SYNTHESIS_MAX_TOKENS)) {
+    await failNow(job, `${TOO_LARGE} la réunion de ses ${lots.length} parties reste trop longue. ${TOO_LARGE_ADVICE}`);
+    return null;
+  }
+  return { request: { system: FINAL_SYSTEM, content }, lots };
+}
+
 async function runConsolidate(job: Job): Promise<void> {
   const dossier = await processable(job.dossier_id);
   if (!dossier) return finish(job, true);
@@ -400,13 +495,18 @@ async function runConsolidate(job: Job): Promise<void> {
 
   const names = new Map(live.map((p) => [p.id, p.file_name]));
   const corpus = usable.map((p) => compact(byDoc.get(p.id)!, names.get(p.id)!));
-  const res = await anthropic.messages.parse({
-    model: MODEL_CONSOLIDATE,
-    max_tokens: 16000,
-    output_config: { effort: 'medium', format: zodOutputFormat(AnalysisSchema) },
-    system: `Tu es le moteur de consolidation de ClairDossier. Tu reçois un résumé structuré (déjà sourcé : p = page, q = extrait) de chaque pièce exploitable d'un dossier — jamais les pièces brutes. ${UNTRUSTED} Référence chaque élément par document_id EXACT (parmi ceux fournis) + page + extrait repris tel quel. La chronologie est construite séparément : ne la recopie pas. Pour les échéances : « mentioned » = date écrite dans une pièce ; « computed » = calculée à partir d'une règle que tu nommes dans basis (sans inventer de délai légal : si tu n'es pas certain de la règle, classe en « hypothesis ») ; « hypothesis » = à confirmer par un professionnel. Les brouillons de relance sont des PROJETS, jamais envoyés automatiquement ; audience « third_party » = courrier à un tiers à valider par le client. Rédige en français clair, sans jargon, en distinguant toujours l'incertain.`,
-    messages: [{ role: 'user', content: `Dossier : « ${dossier.title ?? 'sans titre'} » (typologie : ${dossier.typology ?? 'non renseignée'}). Pièces exploitables : ${usable.length}/${live.length}.\n\n${JSON.stringify(corpus)}` }],
-  });
+  const label = `Dossier : « ${dossier.title ?? 'sans titre'} » (typologie : ${dossier.typology ?? 'non renseignée'}).`;
+  // Taille du corpus estimée AVANT tout appel : sous le seuil, un seul appel, strictement comme avant.
+  const plan = planSynthesis(corpus, SYNTHESIS_MAX_TOKENS);
+  if (plan.mode === 'too_large') return failNow(job, `${TOO_LARGE} ${plan.reason}. ${TOO_LARGE_ADVICE}`);
+  let request = { system: CONSOLIDATE_SYSTEM, content: `${label} Pièces exploitables : ${usable.length}/${live.length}.\n\n${JSON.stringify(corpus)}` };
+  let lots: string[] = [];
+  if (plan.mode === 'batches') {
+    const step = await largeSynthesisStep(job, dossier, plan.batches, label, `${usable.length}/${live.length}`);
+    if (!step) return; // un lot vient d'être synthétisé (travail remis en file) ou le travail est clos
+    ({ request, lots } = step);
+  }
+  const res = await synthesize(request.system, request.content);
   if (res.stop_reason === 'refusal') return finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`);
   const out = res.parsed_output as LlmAnalysis | null;
   if (!out) return finish(job, false, 'sortie du modèle non conforme au schéma');
@@ -426,12 +526,15 @@ async function runConsolidate(job: Job): Promise<void> {
     parties: clean(out.parties), facts: clean(out.facts), deadlines: clean(out.deadlines), contradictions: clean(out.contradictions),
     events: buildChronology(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)!.data }))),
   };
-  const coverageRow: CoverageInfo & { usable: number; generated_at: string } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString() };
+  const coverageRow: CoverageInfo & { usable: number; generated_at: string; synthesis_batches?: number } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString(), ...(lots.length ? { synthesis_batches: lots.length } : {}) };
   const ins = await db.from('ai_analyses').insert({
     dossier_id: dossier.id, user_id: dossier.user_id, revision, model: res.model, schema_version: SCHEMA_VERSION, coverage: coverageRow, data: analysis,
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens),
   });
   if (ins.error) return finish(job, false, `enregistrement analyse : ${ins.error.message}`);
+  // Synthèses partielles d'un ancien découpage : retirées. Celles des lots actuels sont gardées — à la
+  // prochaine analyse, un lot inchangé ne sera pas payé de nouveau.
+  if (lots.length) await db.from('ai_synthesis_parts').delete().eq('dossier_id', dossier.id).not('batch_sha256', 'in', `(${lots.join(',')})`);
 
   const mode = await reviewMode(dossier.id);
   if (mode === 'auto') {
