@@ -43,14 +43,14 @@ export async function expandArchives(input: File[]): Promise<Expanded> {
     try {
       // Le filtre écarte dossiers, fichiers système et entrées trop volumineuses AVANT décompression.
       entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
-        filter: (f) => !f.name.endsWith('/') && !f.name.startsWith('__MACOSX/') && !f.name.split('/').pop()!.startsWith('.') && f.originalSize <= MAX_ENTRY_BYTES,
+        filter: (f) => !f.name.endsWith('/') && !f.name.startsWith('__MACOSX/') && !f.name.split(/[\\/]/).pop()!.startsWith('.') && f.originalSize <= MAX_ENTRY_BYTES,
       });
     } catch {
       skipped.push(`${file.name} (archive illisible)`);
       continue;
     }
     for (const [path, bytes] of Object.entries(entries).slice(0, MAX_ENTRIES)) {
-      const name = path.split('/').pop()!;
+      const name = path.split(/[\\/]/).pop()!; // archives créées sous Windows : barre oblique inverse
       const e = ext(name);
       if (!ACCEPTED_EXTENSIONS.includes(e) || bytes.length === 0) {
         skipped.push(name);

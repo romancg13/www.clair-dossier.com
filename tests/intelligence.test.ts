@@ -42,7 +42,7 @@ test('intentions : treize formulations mènent au bon outil', () => {
 test('résumé : faits sourcés, mention de prudence, document proposé', () => {
   const r = runAssistant('Résume ce dossier.', ctx());
   assert.match(r.text, /12 880/);
-  assert.match(r.text, /ne constitue pas un conseil juridique/);
+  assert.match(r.text, /généré par intelligence artificielle[^.]*à vérifier ; ne constitue pas un conseil juridique/);
   assert.ok(r.sources.length > 0 && r.sources.every((s) => s.label.length > 0));
   assert.deepEqual(r.files.map((f) => f.key), ['resume']);
   assert.ok(r.steps.every((s) => s.ok));

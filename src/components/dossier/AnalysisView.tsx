@@ -124,7 +124,7 @@ export function AnalysisView({ analysis: a, coverage, revision, createdAt, docum
       )}
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Révision {revision} · calculé au {frDate(ref)} · généré automatiquement à partir de vos pièces, à vérifier ; ne constitue pas un conseil juridique.
+        Révision {revision} · calculé au {frDate(ref)} · généré par intelligence artificielle à partir de vos pièces, à vérifier ; ne constitue pas un conseil juridique.
         {costLabel ? ` ${costLabel}` : ""}
       </p>
     </div>

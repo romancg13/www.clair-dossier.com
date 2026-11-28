@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { zipSync } from "fflate";
+import { safeEntryName } from "../lib/deliverables-zip";
+import { pendantDepot } from "../lib/pwa";
 import { Seo } from "../lib/seo";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
@@ -568,7 +570,7 @@ export function DossierDetail() {
     const prefix = doc.kind === "deliverable" ? "deliverable-" : "";
     const path = `${dossier.user_id}/${dossier.id}/${prefix}${Date.now()}-${sanitizeFileName(file.name)}`;
     try {
-      await uploadVerified(path, file, null);
+      await pendantDepot(() => uploadVerified(path, file, null));
       const { data, error } = await supabase
         .from("dossier_documents")
         .update({ file_path: path, size_bytes: file.size })
@@ -747,16 +749,18 @@ export function DossierDetail() {
     }
     setUploading(true);
     try {
-      for (const file of files) {
-        const path = `${ownerId}/${dossier.id}/${Date.now()}-${sanitizeFileName(file.name)}`;
-        await uploadVerified(path, file, {
-          dossier_id: dossier.id,
-          user_id: ownerId,
-          file_name: file.name,
-          size_bytes: file.size,
-          kind: "piece",
-        });
-      }
+      await pendantDepot(async () => {
+        for (const file of files) {
+          const path = `${ownerId}/${dossier.id}/${Date.now()}-${sanitizeFileName(file.name)}`;
+          await uploadVerified(path, file, {
+            dossier_id: dossier.id,
+            user_id: ownerId,
+            file_name: file.name,
+            size_bytes: file.size,
+            kind: "piece",
+          });
+        }
+      });
       await refreshDocs();
       setActiveTab("pieces");
       if (skipped.length) setActionError(`${files.length} fichier${files.length > 1 ? "s" : ""} déposé${files.length > 1 ? "s" : ""}. Ignorés (format non accepté) : ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? "…" : ""}.`);
@@ -896,7 +900,8 @@ export function DossierDetail() {
           continue;
         }
         const buf = new Uint8Array(await res.arrayBuffer());
-        let name = downloadName(d.file_name, d.file_path);
+        // Nom d'entrée assaini : ni chemin, ni caractère de contrôle (un nom de pièce ne sort jamais de l'archive).
+        let name = safeEntryName(downloadName(d.file_name, d.file_path));
         while (used.has(name)) name = `copie-${name}`;
         used.add(name);
         entries[name] = buf;
@@ -952,16 +957,18 @@ export function DossierDetail() {
     setActionError(null);
     setDelivering(true);
     try {
-      for (const file of Array.from(fileList)) {
-        const path = `${dossier.user_id}/${dossier.id}/deliverable-${Date.now()}-${sanitizeFileName(file.name)}`;
-        await uploadVerified(path, file, {
-          dossier_id: dossier.id,
-          user_id: dossier.user_id,
-          file_name: file.name,
-          size_bytes: file.size,
-          kind: "deliverable",
-        });
-      }
+      await pendantDepot(async () => {
+        for (const file of Array.from(fileList)) {
+          const path = `${dossier.user_id}/${dossier.id}/deliverable-${Date.now()}-${sanitizeFileName(file.name)}`;
+          await uploadVerified(path, file, {
+            dossier_id: dossier.id,
+            user_id: dossier.user_id,
+            file_name: file.name,
+            size_bytes: file.size,
+            kind: "deliverable",
+          });
+        }
+      });
       await refreshDocs();
     } catch (e) {
       await refreshDocs();

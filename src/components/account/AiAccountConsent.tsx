@@ -82,7 +82,7 @@ export function AiAccountConsent({ userId }: { userId: string }) {
           <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => setChecked(e.target.checked)} disabled={pending} />
           <span>
             J'accepte que le contenu de mes pièces soit transmis à notre prestataire d'intelligence artificielle (Anthropic, sous-traitant, États-Unis) pour produire
-            ces documents, générés automatiquement, à vérifier, et qui ne constituent pas un conseil juridique (
+            ces documents, générés par intelligence artificielle, à vérifier, et qui ne constituent pas un conseil juridique (
             <Link to="/cgv" className="underline underline-offset-2">
               CGV, art. 6
             </Link>

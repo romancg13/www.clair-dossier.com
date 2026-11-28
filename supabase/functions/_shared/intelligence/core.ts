@@ -107,7 +107,7 @@ const DOC_LABEL: Record<DeliverableKey, string> = {
 };
 export const MAX_ACTIONS = 5;
 export const MAX_MESSAGE = 2000;
-const LEGAL = 'Élément généré à partir de vos pièces, à vérifier ; ne constitue pas un conseil juridique.';
+const LEGAL = 'Élément généré par intelligence artificielle à partir de vos pièces, à vérifier ; ne constitue pas un conseil juridique.';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'");
 const words = (s: string) => norm(s).match(/[a-z0-9]{3,}/g) ?? [];
