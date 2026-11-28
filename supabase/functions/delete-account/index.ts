@@ -9,8 +9,9 @@
 // compte », droit à l'effacement (RGPD art. 17).
 //
 // Chaîne : CORS strict → authentification → confirmation explicite →
-// suppression des fichiers du bucket privé → suppression de l'utilisateur
-// (les tables liées disparaissent par `on delete cascade`).
+// suppression des fichiers du bucket privé (espace du titulaire ET livrables
+// en attente de relecture sous `ai-review/<uid>/`) → suppression de
+// l'utilisateur (les tables liées disparaissent par `on delete cascade`).
 //
 // Secrets attendus (injectés par la plateforme, jamais dans le code) :
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY.
@@ -115,7 +116,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // 3. Fichiers du bucket privé : ils ne sont PAS supprimés en cascade.
   try {
-    const paths = await listAll(admin, user.id);
+    // Espace du titulaire, puis livrables en attente de relecture (préfixe du moteur, hors de son espace).
+    const paths = [...(await listAll(admin, user.id)), ...(await listAll(admin, `ai-review/${user.id}`))];
     for (let i = 0; i < paths.length; i += 100) {
       const slice = paths.slice(i, i + 100);
       const { error } = await admin.storage.from(BUCKET).remove(slice);

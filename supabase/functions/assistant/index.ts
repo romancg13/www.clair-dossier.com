@@ -1,6 +1,7 @@
 // Fonction Edge « assistant » : ClairDossier Intelligence avec modèle, en production.
 // Contrôles, dans l'ordre : identité (jeton), corps, propriété du dossier (RLS), interrupteur
-// et acceptation du compte, abonnement, réglages (clé, plafonds, pause), limite de débit.
+// et acceptation du compte, abonnement, réglages (clé, plafonds, pause), limite de débit,
+// puis décompte d'une « action » de l'offre (ai_consume_action) juste avant l'appel au modèle.
 // Si l'un manque : 409 « assistant_indisponible » → l'écran garde les règles locales (aucun appel payant).
 // Contexte reconstruit depuis la base sous l'identité du titulaire ; budget réservé avant chaque appel.
 // Corps « stream: true » : mêmes contrôles et mêmes refus en JSON, puis réponse en text/event-stream
@@ -136,7 +137,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
       onEvent,
     });
 
-  // 8. Historique privé (deux tours), sous l'identité du titulaire.
+  // 8. Actions de l'offre (migration 20261118) : une question = une action, décomptée et journalisée
+  //    en un seul appel, après tous les contrôles et avant tout appel payant. Quota épuisé ou nul,
+  //    ou décompte illisible : refus (jamais ouvert par défaut) — l'écran garde les règles locales.
+  //    Même refus en JSON pour la réponse diffusée.
+  const { data: action, error: actionError } = await admin.rpc('ai_consume_action', { p_user: user.id, p_dossier: dossier.id, p_kind: 'question' });
+  if (actionError || action !== true) return indisponible('actions');
+
+  // 9. Historique privé (deux tours), sous l'identité du titulaire.
   //    L'identifiant du modèle reste côté serveur (journal assistant_usage).
   const finish = async (r: AssistantReply) => {
     await caller.from('assistant_turns').insert([
@@ -147,7 +155,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   };
   if (!parsed.stream) return reply(200, await finish(await run()));
 
-  // 9. Réponse diffusée (« stream: true ») : même travail et même fin (règlement, historique), client présent ou parti.
+  // 10. Réponse diffusée (« stream: true ») : même travail et même fin (règlement, historique), client présent ou parti.
   return streamAnswer({
     run,
     finish,
