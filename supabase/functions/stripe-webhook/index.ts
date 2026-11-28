@@ -24,6 +24,7 @@ import {
   HANDLED_EVENTS,
   isMissingColumn,
   isUuid,
+  mirrorDiffers,
   paymentEmailMatchesAccount,
   priceTerms,
   planIdFromSubscription,
@@ -36,6 +37,10 @@ const STRIPE_SECRET_KEY = Deno.env.get('STRIPE_SECRET_KEY') ?? '';
 const STRIPE_WEBHOOK_SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+// Jeton serveur partagé avec pg_cron (lu dans Vault) : seul lui ouvre le rapprochement périodique.
+const WORKER_TOKEN = Deno.env.get('AI_WORKER_TOKEN') ?? '';
+/** Abonnements relus par passage. ponytail: plafond simple ; paginer par ancienneté au-delà de 200 abonnés. */
+const RECONCILE_MAX = 200;
 
 const stripe = new Stripe(STRIPE_SECRET_KEY, {
   apiVersion: '2024-12-18.acacia',
@@ -136,10 +141,67 @@ async function handle(event: Stripe.Event): Promise<string> {
   }
 }
 
+function sameToken(a: string, b: string): boolean {
+  if (!a || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Rapprochement périodique (filet de sécurité des webhooks manqués) : relit chez Stripe chaque
+ * abonnement déjà rattaché à un compte et met le reflet à jour s'il diffère ; compte les
+ * abonnements actifs chez Stripe sans reflet (jamais rattachés automatiquement). Lecture seule
+ * côté Stripe. Aucune donnée de paiement dans la réponse ni dans les journaux.
+ */
+async function reconcile(): Promise<Record<string, number>> {
+  const { data, error } = await admin
+    .from('subscriptions')
+    .select('user_id,stripe_subscription_id,status,plan_id,current_period_end,cancel_at_period_end')
+    .not('stripe_subscription_id', 'is', null)
+    .order('updated_at', { ascending: true })
+    .limit(RECONCILE_MAX);
+  if (error) throw new Error(`lecture subscriptions: ${error.code ?? 'erreur'}`);
+  const rows = (data ?? []) as { user_id: string; stripe_subscription_id: string; status: string | null; plan_id: string | null; current_period_end: string | null; cancel_at_period_end: boolean | null }[];
+  const known = new Set(rows.map((r) => r.stripe_subscription_id));
+  let verifies = 0, corriges = 0, echecs = 0;
+  for (const row of rows) {
+    try {
+      const sub = await retrieveSubscription(row.stripe_subscription_id);
+      const fresh = subscriptionRow(row.user_id, sub, await knownPlan(planIdFromSubscription(sub)));
+      verifies++;
+      if (mirrorDiffers(row, fresh)) {
+        await upsert(row.user_id, sub);
+        corriges++;
+      }
+    } catch {
+      echecs++;
+    }
+  }
+  let sans_reflet = 0;
+  for await (const sub of stripe.subscriptions.list({ status: 'active', limit: 100 })) {
+    if (!known.has(sub.id)) sans_reflet++;
+  }
+  const bilan = { verifies, corriges, echecs, sans_reflet };
+  // Bilan chiffré seulement (aucune donnée de compte) : visible dans les journaux de la fonction.
+  console.log('rapprochement abonnements', JSON.stringify(bilan));
+  return bilan;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
   if (!STRIPE_SECRET_KEY || !STRIPE_WEBHOOK_SECRET || !SERVICE_ROLE) {
     return json(500, { error: 'not_configured' });
+  }
+  // Rapprochement périodique : uniquement sur présentation du jeton serveur (pg_cron).
+  const workerToken = req.headers.get('x-worker-token');
+  if (workerToken !== null) {
+    if (!sameToken(workerToken, WORKER_TOKEN)) return json(401, { error: 'unauthorized' });
+    try {
+      return json(200, { reconciled: await reconcile() });
+    } catch {
+      return json(500, { error: 'reconcile_failed' });
+    }
   }
   const signature = req.headers.get('stripe-signature');
   if (!signature) return json(400, { error: 'missing_signature' });
