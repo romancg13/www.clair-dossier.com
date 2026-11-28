@@ -574,7 +574,7 @@ async function notifyClient(userId: string, dossierId: string, _title: string, r
       body: JSON.stringify({
         from: FROM, to: [to],
         subject: complete ? 'Vos livrables ClairDossier sont disponibles' : 'Vos livrables ClairDossier sont disponibles (analyse partielle)',
-        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés automatiquement et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
+        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés par intelligence artificielle et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
       }),
     });
     const body = await res.json().catch(() => ({}));
