@@ -98,3 +98,14 @@ test('appel diffusé : une étape efface le texte reçu avant elle (ce n’étai
   const flux = sseFrame('delta', { text: 'Je regarde.' }) + sseFrame('step', { label: 'Lecture des échéances' }) + sseFrame('delta', { text: 'Voici.' });
   assert.deepEqual(await call(fakeFetch([bytes(flux)], { cut: true }).impl), { kind: 'failed', partial: 'Voici.' });
 });
+
+test('appel diffusé : texte du premier tour puis étape → effacé ; « reset » efface aussi, sans étape ; « done » fait foi', async () => {
+  const debut = sseFrame('delta', { text: 'Je regarde.' });
+  const seen: AssistantProgress[] = [];
+  // Outil refusé (aucune étape) ou flux du modèle rompu : « reset » seul.
+  assert.deepEqual(await call(fakeFetch([bytes(debut + sseFrame('reset', {}))], { cut: true }).impl, (e) => seen.push(e)), { kind: 'failed', partial: '' });
+  assert.deepEqual(seen, [{ type: 'delta', text: 'Je regarde.' }, { type: 'reset' }]);
+  assert.deepEqual(await call(fakeFetch([bytes(debut + sseFrame('reset', {}) + sseFrame('delta', { text: 'Voici.' }))], { cut: true }).impl), { kind: 'failed', partial: 'Voici.' });
+  // Réponse complète : le texte partiel, quel qu'il soit, est remplacé par « done ».
+  assert.deepEqual(await call(fakeFetch([bytes(debut + sseFrame('reset', {}) + sseFrame('step', { label: 'Lecture des échéances' }) + sseFrame('delta', { text: 'Voi' }) + sseFrame('done', REPLY))]).impl), { kind: 'reply', reply: REPLY });
+});

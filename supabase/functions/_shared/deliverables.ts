@@ -100,7 +100,7 @@ interface Ctx {
   doc: (key: DeliverableKey, title: string) => Promise<Charte>;
 }
 
-const PDF_FOOT = 'Document généré automatiquement (IA) à partir des pièces du dossier — à vérifier ; ne constitue pas un conseil juridique.';
+const PDF_FOOT = 'Document généré par intelligence artificielle à partir des pièces du dossier — à vérifier ; ne constitue pas un conseil juridique.';
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 const FACT_TONE = { documented: 'navy', asserted_by_party: 'cream', inferred: 'outline', missing: 'gold' } as const;
 
@@ -347,7 +347,7 @@ function context(input: DeliverableInput): Ctx {
     visible: events.filter((e) => !e.hidden),
     overrides: input.overrides ?? [],
     upcoming: deadlines.filter((d) => !d.done && d.date && d.date >= today),
-    legal: 'Document généré automatiquement par ClairDossier à partir des pièces déposées. Il doit être vérifié et ne constitue ni un conseil ni un acte juridique.',
+    legal: 'Document généré par intelligence artificielle par ClairDossier à partir des pièces déposées. Il doit être vérifié et ne constitue ni un conseil ni un acte juridique.',
     doc: (key, docTitle) => {
       const i = DELIVERABLE_CATALOG.findIndex((d) => d.key === key);
       return Charte.create({

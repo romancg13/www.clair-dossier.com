@@ -4,8 +4,8 @@ import type { PendingAction, Reply } from "../../../supabase/functions/_shared/i
 import type { DeliverableKey } from "../../../supabase/functions/_shared/analysis-model.ts";
 import { boldSegments } from "../../lib/rich-text";
 
-/** Progression d'une réponse diffusée : outil exécuté, ou morceau du texte de la réponse. */
-export type IntelligenceProgress = (e: { type: "step"; label: string } | { type: "delta"; text: string }) => void;
+/** Progression d'une réponse diffusée : outil exécuté, morceau de texte, ou texte déjà reçu à effacer (« reset »). */
+export type IntelligenceProgress = (e: { type: "step"; label: string } | { type: "delta"; text: string } | { type: "reset" }) => void;
 /** Transport de l'assistant : exécution locale (démonstration) ou appel serveur (service réel). */
 export type IntelligenceTransport = (message: string, onProgress?: IntelligenceProgress) => Promise<Reply & { notice?: string }>;
 
@@ -94,9 +94,9 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
     setTurns((t) => [...t, { from: "vous", text: msg }]);
     setBusy(true);
     try {
-      // Une étape efface le texte déjà reçu : la réponse finale vient toujours après le dernier outil.
+      // Une étape ou un « reset » efface le texte déjà reçu : la réponse finale vient toujours après le dernier outil.
       const reply = await transport(msg, (e) =>
-        setPartial((p) => (e.type === "step" ? { steps: [...(p?.steps ?? []), e.label], text: "" } : { steps: p?.steps ?? [], text: (p?.text ?? "") + e.text })),
+        setPartial((p) => (e.type === "delta" ? { steps: p?.steps ?? [], text: (p?.text ?? "") + e.text } : { steps: e.type === "step" ? [...(p?.steps ?? []), e.label] : (p?.steps ?? []), text: "" })),
       );
       setTurns((t) => [...t, { from: "ia", text: reply.text, reply }]);
     } catch {

@@ -19,6 +19,9 @@
 //    faire confiance à l'expéditeur pour le routage ;
 //  - destinataire inconnu, adresse révoquée ou dossier clôturé : 200 sans
 //    détail (rien n'est révélé) ;
+//  - offre revérifiée À CHAQUE RÉCEPTION (email_inbound_included) : une adresse
+//    créée sous une offre qui ne comprend plus la réception n'enregistre plus
+//    rien — l'e-mail est consigné « rejected », aucune pièce n'est stockée ;
 //  - l'e-mail original reste chez le fournisseur : jamais supprimé ici, et
 //    aucun lien contenu dans l'e-mail n'est suivi (seules les URL de
 //    téléchargement DE PIÈCES JOINTES fournies par l'API Resend le sont) ;
@@ -172,6 +175,11 @@ Deno.serve(async (req) => {
 
   const { data: closed } = await db.rpc('dossier_is_closed', { p_dossier: addr.dossier_id });
   if (closed === true) return conclude('rejected', 'dossier clôturé', 0);
+
+  // Droit de l'offre du titulaire, revérifié à chaque réception (il ne l'était qu'à la création
+  // de l'adresse). Lecture impossible = refus : rien n'est récupéré ni stocké.
+  const { data: included } = await db.rpc('email_inbound_included', { p_user: dossier.user_id });
+  if (included !== true) return conclude('rejected', 'réception par e-mail non comprise dans l’offre en cours du titulaire', 0);
 
   // Débit horaire par adresse (la ligne courante comprise).
   const { count } = await db

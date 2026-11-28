@@ -127,9 +127,10 @@ export interface AssistantDeps {
 export type AssistantReply = Reply & { mode: 'modele' | 'regles'; model?: string; notice?: string };
 /**
  * Progression d'une réponse diffusée. « start » : budget réservé, premier appel au modèle imminent (signal
- * interne au serveur, jamais envoyé au client) ; « step » : outil exécuté ; « delta » : morceau de la réponse finale.
+ * interne au serveur, jamais envoyé au client) ; « step » : outil exécuté ; « delta » : morceau de texte du tour en
+ * cours ; « reset » : le texte déjà diffusé n'était pas la réponse finale (appel d'outil, refus, flux rompu) — à effacer.
  */
-export type AssistantEvent = { type: 'start' } | { type: 'step'; label: string } | { type: 'delta'; text: string };
+export type AssistantEvent = { type: 'start' } | { type: 'step'; label: string } | { type: 'delta'; text: string } | { type: 'reset' };
 
 /** Réponse envoyée au client : l'identifiant du modèle reste côté serveur (journal assistant_usage). */
 export function publicReply(r: AssistantReply): Omit<AssistantReply, 'model'> {
@@ -138,7 +139,7 @@ export function publicReply(r: AssistantReply): Omit<AssistantReply, 'model'> {
 }
 
 /**
- * Réponse HTTP diffusée (text/event-stream) : « step », « delta », puis « done » (ce que rend « finish ») ou
+ * Réponse HTTP diffusée (text/event-stream) : « step », « delta », « reset », puis « done » (ce que rend « finish ») ou
  * « error » (code seul). Le flux ne s'ouvre qu'une fois le budget réservé (« start ») : une réponse sans appel
  * au modèle (règles, budget atteint) est rendue par « json », comme sans diffusion. « finish » (historique,
  * réponse publique) s'exécute toujours une fois, client présent ou parti ; « keepAlive » prolonge l'exécution.
@@ -173,7 +174,7 @@ export async function streamAnswer<P>(o: {
   const opened = new Promise<'flux'>((resolve) => {
     started = () => resolve('flux');
   });
-  const work = o.run((e) => (e.type === 'start' ? started() : send(e.type, e.type === 'step' ? { label: e.label } : { text: e.text })));
+  const work = o.run((e) => (e.type === 'start' ? started() : send(e.type, e.type === 'step' ? { label: e.label } : e.type === 'delta' ? { text: e.text } : {})));
   const first = await Promise.race([opened, work.then(() => 'json' as const, () => 'json' as const)]);
   if (first === 'json') return o.json(await o.finish(await work));
   const fin = work
@@ -235,6 +236,10 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
     const t0 = Date.now();
     let res: ModelMessage;
     let live = false; // texte de ce tour déjà parti au fil de l'eau
+    // Ce texte n'était pas la réponse finale : le client l'efface (sans attendre un « step », absent si l'outil est refusé).
+    const retract = () => {
+      if (live) emit({ type: 'reset' });
+    };
     try {
       res = await callModel(
         deps.client,
@@ -247,11 +252,13 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
           output_config: { effort: tier === 'avance' ? 'medium' : 'low' },
           messages,
         },
-        // Seule la réponse finale est diffusée. Au premier tour, rien ne dit encore si le texte précède un appel
-        // d'outil : il est retenu jusqu'à la fin du tour. Ensuite (un outil a répondu), il part au fil de l'eau.
-        opts.onEvent && turn > 0 ? (text) => ((live = true), emit({ type: 'delta', text })) : undefined,
+        // Le texte part au fil de l'eau dès le premier tour (mesure du 28/11 : retenu, il arrivait d'un bloc à 7,7 s).
+        // S'il précède un appel d'outil, un refus ou une rupture du flux, « reset » le fait effacer par le client
+        // (comme tout « step ») ; « done » porte toujours la réponse exacte.
+        opts.onEvent ? (text) => ((live = true), emit({ type: 'delta', text })) : undefined,
       );
     } catch {
+      retract();
       await deps.finops.settle(userId, reserve, 0);
       await deps.finops.record({ at: deps.now().toISOString(), user_id: userId, feature, model, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, estimated_micro_usd: reserve, actual_micro_usd: 0, duration_ms: Date.now() - t0, status: 'erreur' });
       // Authentification, permission, quota : jamais de nouvelle tentative ; repli annoncé.
@@ -261,7 +268,10 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
     const actual = costMicroUsd(res.model ?? model, u.input_tokens ?? 0, u.output_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0);
     await deps.finops.settle(userId, reserve, actual);
     await deps.finops.record({ at: deps.now().toISOString(), user_id: userId, feature, model: res.model ?? model, input_tokens: u.input_tokens ?? 0, output_tokens: u.output_tokens ?? 0, cache_read_tokens: u.cache_read_input_tokens ?? 0, cache_write_tokens: u.cache_creation_input_tokens ?? 0, estimated_micro_usd: reserve, actual_micro_usd: actual, duration_ms: Date.now() - t0, status: res.stop_reason === 'refusal' ? 'refus' : 'ok' });
-    if (res.stop_reason === 'refusal') return { ...out, refused: true, text: 'Je ne peux pas répondre à cette demande.' };
+    if (res.stop_reason === 'refusal') {
+      retract();
+      return { ...out, refused: true, text: 'Je ne peux pas répondre à cette demande.' };
+    }
     const text = res.content.flatMap((b) => (b.type === 'text' ? [(b as TextBlock).text] : [])).join('\n').trim();
     const uses = res.content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
@@ -269,6 +279,7 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
       if (!live && out.text) emit({ type: 'delta', text: out.text });
       break;
     }
+    retract();
     messages.push({ role: 'assistant', content: res.content });
     const results: Record<string, unknown>[] = [];
     for (const use of uses) {

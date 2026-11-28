@@ -38,6 +38,7 @@
 //   AI_BUDGET_CENTS_GLOBAL_MONTH       un plafond codé n'est pas une autorisation de dépense) ; atteint ⇒ pause (BUDGET)
 //   AI_ENGINE_PAUSED                 — « 1 » : arrêt d'urgence serveur (rien n'est réclamé ni envoyé)
 //   RESEND_API_KEY                   — e-mail client (facultatif : sinon pas d'e-mail)
+//   ADMIN_NOTIFICATION_EMAIL         — destinataire des alertes de budget (70 %, 90 %, 100 % des plafonds ; même secret que notify-lead)
 //   AI_WORKER_TOKEN                  — OBLIGATOIRE : l'en-tête x-worker-token est exigé (pg_cron le lit dans Vault)
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY — injectés par la plateforme
 // Dépendances épinglées (deno.json + deno.lock).
@@ -46,7 +47,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
+import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -66,6 +67,9 @@ const GLOBAL_BUDGET_CENTS = positiveInt(Deno.env.get('AI_BUDGET_CENTS_GLOBAL_MON
 const reserve = (budget: number): number => Math.max(1, Math.ceil(budget * 0.05));
 const PAUSED = Deno.env.get('AI_ENGINE_PAUSED') === '1';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+// Alertes de budget : même destinataire que notify-lead (secret, sinon adresse historique de l'administrateur).
+const ADMIN_EMAIL = Deno.env.get('ADMIN_NOTIFICATION_EMAIL') || 'prestige.seller@icloud.com';
+const FROM = 'ClairDossier <noreply@clair-dossier.com>';
 // Jeton partagé OBLIGATOIRE : chaque appel le présente dans l'en-tête
 // x-worker-token (pg_cron le lit dans Vault, voir migration 20261102). Sans lui
 // le worker refuse tout : la clé anon publique ne suffit jamais à déclencher
@@ -157,6 +161,41 @@ async function overBudget(userId: string): Promise<boolean> {
 }
 
 /**
+ * Alerte de budget à l'administrateur (migration 20261130160000) : quand la dépense du mois atteint
+ * 70 %, 90 % ou 100 % du plafond global, puis du plafond du compte. La ligne ai_budget_alerts (unique
+ * par mois, portée et seuil) est insérée AVANT l'envoi : un seul e-mail, même si plusieurs
+ * invocations se chevauchent. Chiffres seulement. Un échec ici n'a aucun effet sur les travaux.
+ */
+async function budgetAlerts(userId: string): Promise<void> {
+  try {
+    const [g, u] = await Promise.all([
+      db.rpc('ai_global_month_cost_cents'),
+      db.rpc('ai_month_cost_cents', { p_user: userId }),
+    ]);
+    const month = new Date().toISOString().slice(0, 7);
+    for (const s of [{ scope: 'global', read: g, budget: GLOBAL_BUDGET_CENTS }, { scope: userId, read: u, budget: BUDGET_CENTS }]) {
+      if (s.read.error) continue;
+      const spentCents = Number(s.read.data ?? 0);
+      const threshold = budgetAlertThreshold(spentCents, s.budget);
+      if (!threshold) continue;
+      const key = { month, scope: s.scope, threshold };
+      const claim = await db.from('ai_budget_alerts').insert({ ...key, spent_cents: spentCents, budget_cents: s.budget, status: RESEND_API_KEY ? 'pending' : 'not_configured' }).select('threshold').maybeSingle();
+      if (claim.error || !claim.data || !RESEND_API_KEY) continue; // déjà signalé (unicité) ou envoi non configuré
+      const mail = budgetAlertEmail({ ...key, spentCents, budgetCents: s.budget });
+      const sent = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `budget-${month}-${s.scope}-${threshold}` },
+        body: JSON.stringify({ from: FROM, to: [ADMIN_EMAIL], subject: mail.subject, text: mail.text }),
+        signal: AbortSignal.timeout(10_000),
+      }).then((res) => res.ok, () => false);
+      await db.from('ai_budget_alerts').update({ status: sent ? 'sent' : 'failed' }).match(key);
+    }
+  } catch {
+    console.error('ai-worker : alerte de budget non envoyée'); // jamais de détail de dossier dans les journaux
+  }
+}
+
+/**
  * Essai prospect (migration 20261125) : motif de refus, ou null si le travail est
  * permis — ce qui est TOUJOURS le cas d'un dossier hors essai (abonnés : inchangé).
  * Fonction absente (migration non appliquée) = aucun essai n'existe : non concerné.
@@ -218,6 +257,12 @@ async function processable(dossierId: string): Promise<{ id: string; user_id: st
 
 /* ── Lecture d'une pièce ────────────────────────────────────────────────── */
 
+/** Empreinte SHA-256 (hexadécimale) du contenu d'une pièce. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 type Content = Anthropic.MessageParam['content'];
 
 async function documentContent(bytes: Uint8Array, fileName: string, mime: string | null): Promise<{ content: Content; pages: number | null } | { unsupported: string }> {
@@ -254,7 +299,27 @@ async function runExtract(job: Job): Promise<void> {
   if (!doc.file_path.startsWith(`${doc.user_id}/`)) return unsupported('Chemin de fichier hors de l’espace du titulaire');
   const dl = await db.storage.from(BUCKET).download(doc.file_path);
   if (dl.error || !dl.data) return finish(job, false, `téléchargement : ${dl.error?.message ?? 'vide'}`);
+  // size_bytes est déclarée par le client : la limite s'applique à la taille RÉELLE du fichier
+  // stocké, avant toute lecture en mémoire, conversion ou envoi au modèle.
+  if (dl.data.size > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
   const bytes = new Uint8Array(await dl.data.arrayBuffer());
+  // Pièce identique déjà lue dans CE compte (même contenu, octet pour octet) : sa lecture est reprise
+  // telle quelle — aucun appel au modèle, aucune page décomptée. Jamais de rapprochement entre comptes.
+  // Colonne absente (migration 20261130170000 non installée) : lecture normale, sans empreinte.
+  const sha = await sha256Hex(bytes);
+  const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
+    .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
+    .neq('document_id', doc.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const fingerprint = twin.error ? {} : { content_sha256: sha };
+  if (twin.data) {
+    const source = twin.data as { document_id: string; data: unknown; pages: number | null; model: string | null };
+    const reuse = await db.from('ai_extractions').upsert({
+      dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: source.model,
+      schema_version: SCHEMA_VERSION, pages: source.pages, data: source.data, input_tokens: 0, output_tokens: 0, cost_cents: 0,
+      error: null, created_at: new Date().toISOString(), content_sha256: sha, reused_from: source.document_id,
+    }, { onConflict: 'document_id' });
+    if (!reuse.error) return finish(job, true);
+  }
   const prepared = await documentContent(bytes, doc.file_name, dl.data.type || null);
   if ('unsupported' in prepared) return unsupported(prepared.unsupported);
   // Quota de l'offre (pages IA du mois — migration 20261118, configuration
@@ -282,6 +347,7 @@ async function runExtract(job: Job): Promise<void> {
     schema_version: SCHEMA_VERSION, pages: prepared.pages, data: { ...out, verification: { evidence_problems: check.problems } },
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens,
     cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens), error: null, created_at: new Date().toISOString(),
+    ...fingerprint,
   }, { onConflict: 'document_id' });
   await finish(job, true);
 }
@@ -506,9 +572,9 @@ async function notifyClient(userId: string, dossierId: string, _title: string, r
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `livrables-${dossierId}-${revision}` },
       body: JSON.stringify({
-        from: 'ClairDossier <noreply@clair-dossier.com>', to: [to],
+        from: FROM, to: [to],
         subject: complete ? 'Vos livrables ClairDossier sont disponibles' : 'Vos livrables ClairDossier sont disponibles (analyse partielle)',
-        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés automatiquement et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
+        text: `Bonjour,\n\nDe nouveaux documents de travail (résumé, chronologie, échéances, projets de relance) sont disponibles pour l'un de vos dossiers dans votre espace ClairDossier.${complete ? '' : "\n\nCertaines pièces n'ont pas pu être exploitées : le détail figure dans votre espace."}\n\nConsulter : ${link}\n\nCes documents sont générés par intelligence artificielle et doivent être vérifiés ; ils ne constituent pas un conseil juridique.\n\nClairDossier — 07 82 98 36 44`,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -557,6 +623,8 @@ Deno.serve(async (req) => {
       else if (job.kind === 'publish') await runPublish(job);
       else await runConsolidate(job);
       results[job.id] = `${job.kind}: ok`;
+      // Après un travail payant (lecture, synthèse) : seuils de budget franchis ?
+      if (job.kind === 'extract' || job.kind === 'consolidate') await budgetAlerts(job.user_id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const api = e instanceof Anthropic.APIError ? e : null;
