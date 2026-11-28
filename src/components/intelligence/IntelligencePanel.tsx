@@ -4,8 +4,10 @@ import type { PendingAction, Reply } from "../../../supabase/functions/_shared/i
 import type { DeliverableKey } from "../../../supabase/functions/_shared/analysis-model.ts";
 import { boldSegments } from "../../lib/rich-text";
 
+/** Progression d'une réponse diffusée : outil exécuté, ou morceau du texte de la réponse. */
+export type IntelligenceProgress = (e: { type: "step"; label: string } | { type: "delta"; text: string }) => void;
 /** Transport de l'assistant : exécution locale (démonstration) ou appel serveur (service réel). */
-export type IntelligenceTransport = (message: string) => Promise<Reply & { notice?: string }>;
+export type IntelligenceTransport = (message: string, onProgress?: IntelligenceProgress) => Promise<Reply & { notice?: string }>;
 
 type Props = {
   /** Envoie une demande et rend la réponse réellement produite. */
@@ -22,6 +24,9 @@ type Props = {
 };
 
 type Turn = { from: "vous" | "ia"; text: string; reply?: Reply & { notice?: string }; done?: Record<string, string> };
+
+/** Texte d'une réponse, complète ou en cours d'arrivée : seul « **gras** » est interprété. */
+const rich = (text: string) => boldSegments(text).map((seg, k) => (seg.bold ? <strong key={k}>{seg.text}</strong> : seg.text));
 
 /** Bouton discret + panneau latéral rétractable (feuille plein écran sur mobile). Pas de bulle flottante. */
 export function IntelligenceLauncher(props: Props) {
@@ -57,6 +62,8 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
   const [turns, setTurns] = useState<Turn[]>(() => initial ?? []);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  // Réponse en cours d'arrivée (étapes, puis texte) ; null hors diffusion.
+  const [partial, setPartial] = useState<{ steps: string[]; text: string } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -78,7 +85,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
   }, [onClose]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [turns, busy]);
+  }, [turns, busy, partial]);
 
   const send = async (text: string) => {
     const msg = text.trim();
@@ -87,12 +94,16 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
     setTurns((t) => [...t, { from: "vous", text: msg }]);
     setBusy(true);
     try {
-      const reply = await transport(msg);
+      // Une étape efface le texte déjà reçu : la réponse finale vient toujours après le dernier outil.
+      const reply = await transport(msg, (e) =>
+        setPartial((p) => (e.type === "step" ? { steps: [...(p?.steps ?? []), e.label], text: "" } : { steps: p?.steps ?? [], text: (p?.text ?? "") + e.text })),
+      );
       setTurns((t) => [...t, { from: "ia", text: reply.text, reply }]);
     } catch {
       setTurns((t) => [...t, { from: "ia", text: "Je n’ai pas pu traiter cette demande. Réessayez dans un instant." }]);
     } finally {
       setBusy(false);
+      setPartial(null);
       input.current?.focus();
     }
   };
@@ -146,7 +157,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
             ) : (
               <div key={i} className="mr-4 rounded-2xl rounded-bl-sm border hairline bg-white px-3.5 py-3 text-sm leading-relaxed text-navy-900">
                 {t.reply && t.reply.steps.length > 0 && <p className="mb-1.5 text-[0.7rem] text-slate-500">{t.reply.steps.map((s) => s.label).join(" · ")}</p>}
-                <p className="whitespace-pre-line break-words">{boldSegments(t.text).map((seg, k) => (seg.bold ? <strong key={k}>{seg.text}</strong> : seg.text))}</p>
+                <p className="whitespace-pre-line break-words">{rich(t.text)}</p>
                 {t.reply?.notice && <p className="mt-1.5 text-[0.7rem] text-slate-500">{t.reply.notice}</p>}
                 {t.reply && t.reply.files.length > 0 && (
                   <p className="mt-2.5 flex flex-wrap gap-2">
@@ -185,7 +196,14 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
               </div>
             ),
           )}
-          {busy && <p role="status" className="mr-4 rounded-2xl border hairline bg-white px-3.5 py-2.5 text-sm text-slate-500">Je consulte votre dossier…</p>}
+          {busy && !partial?.text && <p role="status" className="mr-4 rounded-2xl border hairline bg-white px-3.5 py-2.5 text-sm text-slate-500">{partial?.steps.length ? `${partial.steps.join(" · ")}…` : "Je consulte votre dossier…"}</p>}
+          {/* Même gabarit que la réponse finale, qui la remplace sans déplacer le texte ; annoncée une fois complète. */}
+          {busy && partial?.text && (
+            <div aria-busy="true" className="mr-4 rounded-2xl rounded-bl-sm border hairline bg-white px-3.5 py-3 text-sm leading-relaxed text-navy-900">
+              {partial.steps.length > 0 && <p className="mb-1.5 text-[0.7rem] text-slate-500">{partial.steps.join(" · ")}</p>}
+              <p className="whitespace-pre-line break-words">{rich(partial.text)}</p>
+            </div>
+          )}
           <div ref={end} />
         </div>
 

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answer, type AssistantFinops, type ModelClient } from '../supabase/functions/_shared/intelligence/assistant-model.ts';
+import { REPLI, answer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type ModelClient } from '../supabase/functions/_shared/intelligence/assistant-model.ts';
 import type { Context } from '../supabase/functions/_shared/intelligence/core.ts';
+import { createSseParser, sseFrame, type SseEvent } from '../supabase/functions/_shared/intelligence/sse.ts';
 
 const ctx: Context = {
   title: 'Dossier fictif',
@@ -42,4 +43,230 @@ test('assistant : budget refusé dès le premier appel → règles, aucun appel 
   const r = await answer({ client, models: { simple: 'm', courant: 'm', avance: 'm' }, finops: { ...finops, reserve: async () => false }, now: () => new Date() }, 'u1', 'Où en est mon dossier ?', ctx);
   assert.equal(r.mode, 'regles');
   assert.equal(appels, 0);
+});
+
+/* ── Réponse diffusée ─────────────────────────────────────────────────── */
+
+type FakeTurn = { stop_reason: string; content: unknown[]; deltas?: string[]; fail?: boolean };
+const DEMANDE = 'Prépare un rappel le 10/01/2027 pour répondre au bailleur';
+const OUTIL: FakeTurn = { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Je regarde votre dossier.' }, { type: 'tool_use', id: 't1', name: 'creer_rappel', input: { requete: 'x' } }], deltas: ['Je regarde ', 'votre dossier.'] };
+const FINAL: FakeTurn = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Rappel **préparé**, à confirmer.' }], deltas: ['Rappel **pré', 'paré**, à confirmer.'] };
+
+/** Client factice diffusant : « stream » émet les morceaux du tour puis rend le message complet (ou échoue). */
+function streaming(turns: FakeTurn[]) {
+  let n = 0;
+  const used = { create: 0, stream: 0 };
+  const message = (t: FakeTurn) => ({ model: 'modele-secret', stop_reason: t.stop_reason, content: t.content, usage: { input_tokens: 10, output_tokens: 5 } });
+  const client: ModelClient = {
+    messages: {
+      create: async () => (used.create++, message(turns[n++])),
+      stream: () => {
+        used.stream++;
+        const t = turns[n++];
+        let onText = (_delta: string) => {};
+        return {
+          on: (_event, listener) => void (onText = listener),
+          abort: () => undefined,
+          finalMessage: async () => {
+            for (const d of t.deltas ?? []) onText(d);
+            if (t.fail) throw new Error('flux rompu');
+            return message(t);
+          },
+        };
+      },
+    },
+  };
+  return { client, used };
+}
+/** Comptabilité factice : chaque réservation et chaque règlement sont notés. */
+function compta(accepte = true) {
+  const log = { reserve: [] as number[], settle: [] as [number, number][] };
+  const f: AssistantFinops = {
+    reserve: async (_u, micro) => (accepte && log.reserve.push(micro), accepte),
+    settle: async (_u, reserved, actual) => void log.settle.push([reserved, actual]),
+    record: async () => undefined,
+  };
+  return { log, finops: f };
+}
+const deps = (client: ModelClient, f: AssistantFinops = finops) => ({ client, models: { simple: 'm', courant: 'm', avance: 'm' }, finops: f, now: () => new Date('2026-11-28T10:00:00Z') });
+const texte = (events: AssistantEvent[]) => events.flatMap((e) => (e.type === 'delta' ? [e.text] : [])).join('');
+
+test('diffusion : étape, puis texte au fil de l’eau, puis « done » identique à la réponse non diffusée', async () => {
+  // Arrange
+  const sans = await answer(deps(streaming([OUTIL, FINAL]).client), 'u1', DEMANDE, ctx);
+  const { client, used } = streaming([OUTIL, FINAL]);
+  const events: AssistantEvent[] = [];
+  // Act
+  const r = await answer(deps(client), 'u1', DEMANDE, ctx, [], { onEvent: (e) => events.push(e) });
+  // Assert : même réponse ; le texte qui précède un appel d'outil n'est jamais diffusé.
+  assert.deepEqual(r, sans);
+  assert.deepEqual(used, { create: 1, stream: 1 }, 'premier tour retenu, tour final diffusé');
+  assert.deepEqual(events.map((e) => e.type), ['start', 'step', 'delta', 'delta']);
+  assert.equal(texte(events), r.text);
+  assert.doesNotMatch(JSON.stringify(events), /Je regarde/);
+  // Sur le fil : step → delta → done, et jamais l'identifiant du modèle.
+  const fil = events.flatMap((e) => (e.type === 'start' ? [] : [sseFrame(e.type, e.type === 'step' ? { label: e.label } : { text: e.text })])).join('') + sseFrame('done', publicReply(r));
+  const recus: SseEvent[] = [];
+  createSseParser((e) => recus.push(e))(fil);
+  assert.deepEqual(recus.map((e) => e.event), ['step', 'delta', 'delta', 'done']);
+  assert.equal(sans.model, 'm', 'la réponse interne porte le modèle');
+  const { model: _modele, ...publique } = sans;
+  assert.deepEqual(recus[3].data, JSON.parse(JSON.stringify(publique)));
+  assert.doesNotMatch(fil, /"model"|modele-secret/);
+});
+
+test('diffusion : réponse sans outil rendue en un seul morceau, une fois le tour terminé', async () => {
+  const direct: FakeTurn = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Pour quelle date souhaitez-vous ce rappel ?' }], deltas: ['Pour quelle date'] };
+  const { client, used } = streaming([direct]);
+  const events: AssistantEvent[] = [];
+  const r = await answer(deps(client), 'u1', DEMANDE, ctx, [], { onEvent: (e) => events.push(e) });
+  assert.equal(used.stream, 0);
+  assert.deepEqual(events, [{ type: 'start' }, { type: 'delta', text: r.text }]);
+});
+
+test('diffusion : client parti en cours de route → même réponse, chaque réservation réglée une seule fois', async () => {
+  for (const turns of [[FINAL], [OUTIL, FINAL]]) {
+    const sans = await answer(deps(streaming(turns).client), 'u1', DEMANDE, ctx);
+    const c = compta();
+    const r = await answer(deps(streaming(turns).client, c.finops), 'u1', DEMANDE, ctx, [], {
+      onEvent: () => {
+        throw new Error('client déconnecté');
+      },
+    });
+    assert.deepEqual(r, sans);
+    assert.equal(c.log.reserve.length, turns.length);
+    assert.deepEqual(c.log.settle.map(([reserved]) => reserved), c.log.reserve, 'un règlement par réservation, dans l’ordre');
+    assert.ok(c.log.settle.every(([, actual]) => actual > 0), 'coût réel réglé');
+  }
+});
+
+test('diffusion : flux du modèle rompu après un début de texte → réservation libérée une seule fois, repli annoncé', async () => {
+  const c = compta();
+  const events: AssistantEvent[] = [];
+  const r = await answer(deps(streaming([OUTIL, { ...FINAL, fail: true }]).client, c.finops), 'u1', DEMANDE, ctx, [], { onEvent: (e) => events.push(e) });
+  assert.equal(c.log.settle.length, 2);
+  assert.deepEqual(c.log.settle[1], [c.log.reserve[1], 0]);
+  assert.equal(texte(events), FINAL.deltas!.join(''), 'le début était déjà parti');
+  assert.equal(r.notice, REPLI.indisponible);
+  assert.ok(r.text);
+  assert.equal(r.confirm.length, 1, 'le résultat de l’outil déjà exécuté est conservé');
+});
+
+test('diffusion : budget refusé dès le premier appel → aucun événement (la réponse reste en JSON)', async () => {
+  const events: AssistantEvent[] = [];
+  const { client, used } = streaming([FINAL]);
+  const r = await answer(deps(client, compta(false).finops), 'u1', DEMANDE, ctx, [], { onEvent: (e) => events.push(e) });
+  assert.equal(r.mode, 'regles');
+  assert.deepEqual(events, []);
+  assert.deepEqual(used, { create: 0, stream: 0 });
+});
+
+test('diffusion : un tour diffusé de plus de 30 s est interrompu, puis réglé comme un appel échoué', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let abort = () => {};
+  const c = compta();
+  const client: ModelClient = {
+    messages: {
+      create: streaming([OUTIL]).client.messages.create,
+      // Flux qui ne se termine jamais de lui-même.
+      stream: () => ({
+        on: () => undefined,
+        abort: () => abort(),
+        finalMessage: () =>
+          new Promise((_ok, ko) => {
+            abort = () => ko(new Error('interrompu'));
+          }),
+      }),
+    },
+  };
+  const pending = answer(deps(client, c.finops), 'u1', DEMANDE, ctx, [], { onEvent: () => undefined });
+  await new Promise((ok) => setImmediate(ok));
+  t.mock.timers.tick(30_000);
+  const r = await pending;
+  assert.equal(r.notice, REPLI.indisponible);
+  assert.deepEqual(c.log.settle[1], [c.log.reserve[1], 0]);
+});
+
+/* ── Réponse HTTP diffusée (ce que fait la fonction Edge une fois les contrôles passés) ── */
+
+const HEADERS = { 'Access-Control-Allow-Origin': 'https://www.clair-dossier.com', 'Content-Type': 'application/json' };
+/** Monte la réponse HTTP d'une demande, avec un historique factice qui compte ses écritures. */
+function http(client: ModelClient, f: AssistantFinops = finops) {
+  const written: string[] = [];
+  let background: Promise<unknown> = Promise.resolve();
+  const response = streamAnswer({
+    run: (onEvent) => answer(deps(client, f), 'u1', DEMANDE, ctx, [], { onEvent }),
+    finish: async (r) => (written.push(r.text), publicReply(r)),
+    json: (body) => new Response(JSON.stringify(body), { status: 200, headers: HEADERS }),
+    headers: HEADERS,
+    keepAlive: (work) => void (background = work),
+  });
+  return { response, written, done: () => background };
+}
+const eventsOf = (text: string) => {
+  const events: SseEvent[] = [];
+  createSseParser((e) => events.push(e))(text);
+  return events;
+};
+
+test('réponse HTTP diffusée : text/event-stream, step → delta → done, « done » = la réponse JSON habituelle', async () => {
+  const sans = JSON.parse(JSON.stringify(publicReply(await answer(deps(streaming([OUTIL, FINAL]).client), 'u1', DEMANDE, ctx))));
+  const h = http(streaming([OUTIL, FINAL]).client);
+  const res = await h.response;
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') ?? '', /^text\/event-stream/);
+  assert.equal(res.headers.get('access-control-allow-origin'), HEADERS['Access-Control-Allow-Origin'], 'en-têtes CORS conservés');
+  const body = await res.text();
+  const events = eventsOf(body);
+  assert.deepEqual(events.map((e) => e.event), ['step', 'delta', 'delta', 'done']);
+  assert.deepEqual(events[3].data, sans);
+  assert.doesNotMatch(body, /"model"|modele-secret|start/);
+  assert.deepEqual(h.written, [sans.text], 'historique écrit une fois');
+});
+
+test('réponse HTTP diffusée : sans appel au modèle (budget atteint), réponse JSON comme sans « stream »', async () => {
+  const h = http(streaming([FINAL]).client, compta(false).finops);
+  const res = await h.response;
+  assert.equal(res.headers.get('content-type'), 'application/json');
+  const body = await res.json();
+  assert.equal(body.mode, 'regles');
+  assert.equal(body.notice, REPLI.budget);
+  assert.deepEqual(h.written, [body.text]);
+});
+
+test('réponse HTTP diffusée : client parti en cours de route → coût réglé et historique écrit quand même, une seule fois', async () => {
+  // Arrange : le modèle attend un signal avant son tour final ; le client lit la première trame puis part.
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  const { client } = streaming([OUTIL, FINAL]);
+  const stream = client.messages.stream!;
+  client.messages.stream = (body, options) => {
+    const s = stream(body, options);
+    return { ...s, finalMessage: async () => (await gate, s.finalMessage()) };
+  };
+  const c = compta();
+  const h = http(client, c.finops);
+  const reader = (await h.response).body!.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /^event: step/);
+  // Act
+  await reader.cancel();
+  release();
+  await h.done();
+  // Assert
+  assert.equal(c.log.settle.length, 2);
+  assert.deepEqual(c.log.settle.map(([reserved]) => reserved), c.log.reserve);
+  assert.deepEqual(h.written, ['Rappel **préparé**, à confirmer.']);
+});
+
+test('réponse HTTP diffusée : panne après l’ouverture du flux → « error » avec un code, sans détail interne', async () => {
+  // Panne simulée dans l'écriture de l'historique, après une réponse du modèle.
+  const res = await streamAnswer({
+    run: (onEvent) => answer(deps(streaming([OUTIL, FINAL]).client), 'u1', DEMANDE, ctx, [], { onEvent }),
+    finish: async () => Promise.reject(new Error('détail interne à ne pas divulguer')),
+    json: () => new Response('{}'),
+    headers: HEADERS,
+  });
+  const body = await res.text();
+  assert.deepEqual(eventsOf(body).at(-1), { event: 'error', data: { error: 'assistant_erreur' } });
+  assert.doesNotMatch(body, /détail interne|done/);
 });

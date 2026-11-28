@@ -4,7 +4,8 @@
 // Activé par le build VITE_INTELLIGENCE=1 (inerte sans la migration 20261126120000).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { IntelligenceLauncher } from "./IntelligencePanel";
+import { streamAssistant, type StreamOutcome } from "../../lib/assistant-stream";
+import { IntelligenceLauncher, type IntelligenceProgress } from "./IntelligencePanel";
 import { runAssistant, suggestions, type Context, type PendingAction, type Reply } from "../../../supabase/functions/_shared/intelligence/core.ts";
 import { planificationDe } from "../../../supabase/functions/_shared/intelligence/planification.ts";
 import { buildAttention } from "../../../supabase/functions/_shared/attention.ts";
@@ -28,6 +29,15 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+
+/** Appel diffusé de la fonction « assistant » : même configuration publique que src/lib/supabase, jeton de la session courante. */
+async function diffuse(body: Record<string, unknown>, onProgress?: IntelligenceProgress): Promise<StreamOutcome> {
+  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  const token = (await supabase.auth.getSession().catch(() => null))?.data.session?.access_token;
+  if (!url || !anonKey || !token) return { kind: "failed", partial: "" };
+  return streamAssistant({ url, anonKey, token, body, onProgress });
+}
 
 export function DossierIntelligence(p: Props) {
   const [analysis, setAnalysis] = useState<{ coverage: CoverageInfo; data: AnalysisData } | null>(null);
@@ -114,12 +124,20 @@ export function DossierIntelligence(p: Props) {
       suggestions={suggestions(ctx)}
       onFile={p.onFile}
       onConfirm={confirm}
-      transport={async (m) => {
+      transport={async (m, onProgress) => {
         // Serveur avec modèle (fonction Edge « assistant », qui écrit lui-même l'historique) quand il est ouvert
         // pour ce compte ; sinon, ou s'il refuse (409 : réglages, interrupteur, abonnement), règles locales.
         if (serveur) {
-          const { data, error } = await supabase.functions.invoke("assistant", { body: { dossier_id: p.dossierId, message: m, available: p.available } });
-          if (!error && data && typeof data === "object" && typeof (data as Reply).text === "string") return data as Reply;
+          const body = { dossier_id: p.dossierId, message: m, available: p.available };
+          // Réponse diffusée d'abord. Flux rompu avant tout texte : repli silencieux sur l'appel habituel ;
+          // après : on garde ce qui est arrivé (le serveur termine et enregistre la réponse de son côté).
+          const flux = await diffuse(body, onProgress);
+          if (flux.kind === "reply") return flux.reply;
+          if (flux.kind === "failed" && flux.partial) return { text: flux.partial, steps: [], sources: [], files: [], confirm: [], notice: "La réponse a été interrompue avant la fin. Reposez votre question dans un instant." };
+          if (flux.kind === "failed") {
+            const { data, error } = await supabase.functions.invoke("assistant", { body });
+            if (!error && data && typeof data === "object" && typeof (data as Reply).text === "string") return data as Reply;
+          }
         }
         const r = runAssistant(m, ctx);
         void remember(m, r.text);

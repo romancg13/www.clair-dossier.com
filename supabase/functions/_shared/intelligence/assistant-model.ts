@@ -7,6 +7,7 @@
 // Aucune dépendance : le client du modèle est décrit structurellement (SDK Anthropic compatible).
 import { MODEL_PRICES_USD_PER_MTOK } from '../ai-pipeline.ts';
 import { MAX_ACTIONS, TOOLS, executeTool, isForbiddenRequest, planDeterministic, runAssistant, toolSpecs, type Context, type Reply } from './core.ts';
+import { sseFrame } from './sse.ts';
 
 export type Tier = 'simple' | 'courant' | 'avance';
 export interface ModelMap {
@@ -76,8 +77,32 @@ export interface ModelRequest {
   output_config?: unknown;
   messages: unknown[];
 }
+/** Appel diffusé (sous-ensemble structurel de MessageStream du SDK officiel). */
+export interface ModelStream {
+  on(event: 'text', listener: (delta: string) => void): unknown;
+  finalMessage(): PromiseLike<unknown>;
+  abort(): void;
+}
+type CallOptions = { timeout?: number; maxRetries?: number };
 export interface ModelClient {
-  messages: { create(body: ModelRequest, options?: { timeout?: number; maxRetries?: number }): PromiseLike<unknown> };
+  messages: { create(body: ModelRequest, options?: CallOptions): PromiseLike<unknown>; stream?(body: ModelRequest, options?: CallOptions): ModelStream };
+}
+// Au plus 4 tours de 30 s sans nouvelle tentative : sous la limite d'exécution d'une fonction Edge.
+const CALL_TIMEOUT_MS = 30_000;
+const CALL_OPTIONS = { timeout: CALL_TIMEOUT_MS, maxRetries: 0 };
+
+/** Un appel au modèle ; avec « onText », le texte est rendu au fil de l'eau et le message complet à la fin. */
+async function callModel(client: ModelClient, body: ModelRequest, onText?: (delta: string) => void): Promise<ModelMessage> {
+  if (!onText || !client.messages.stream) return (await client.messages.create(body, CALL_OPTIONS)) as ModelMessage;
+  const stream = client.messages.stream(body, CALL_OPTIONS);
+  stream.on('text', onText);
+  // « timeout » ne borne que l'attente de la réponse, pas la durée du flux : même limite de 30 s par tour.
+  const timer = setTimeout(() => stream.abort(), CALL_TIMEOUT_MS);
+  try {
+    return (await stream.finalMessage()) as ModelMessage;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const SYSTEM = `Tu es ClairDossier Intelligence, l'assistant administratif du titulaire de ce dossier. Tu réponds en français, simplement, en phrases courtes.
@@ -100,6 +125,71 @@ export interface AssistantDeps {
   maxOutputTokens?: number;
 }
 export type AssistantReply = Reply & { mode: 'modele' | 'regles'; model?: string; notice?: string };
+/**
+ * Progression d'une réponse diffusée. « start » : budget réservé, premier appel au modèle imminent (signal
+ * interne au serveur, jamais envoyé au client) ; « step » : outil exécuté ; « delta » : morceau de la réponse finale.
+ */
+export type AssistantEvent = { type: 'start' } | { type: 'step'; label: string } | { type: 'delta'; text: string };
+
+/** Réponse envoyée au client : l'identifiant du modèle reste côté serveur (journal assistant_usage). */
+export function publicReply(r: AssistantReply): Omit<AssistantReply, 'model'> {
+  const { model: _modele, ...publique } = r;
+  return publique;
+}
+
+/**
+ * Réponse HTTP diffusée (text/event-stream) : « step », « delta », puis « done » (ce que rend « finish ») ou
+ * « error » (code seul). Le flux ne s'ouvre qu'une fois le budget réservé (« start ») : une réponse sans appel
+ * au modèle (règles, budget atteint) est rendue par « json », comme sans diffusion. « finish » (historique,
+ * réponse publique) s'exécute toujours une fois, client présent ou parti ; « keepAlive » prolonge l'exécution.
+ */
+export async function streamAnswer<P>(o: {
+  run: (onEvent: (e: AssistantEvent) => void) => Promise<AssistantReply>;
+  finish: (r: AssistantReply) => Promise<P>;
+  json: (body: P) => Response;
+  headers: Record<string, string>;
+  keepAlive?: (work: Promise<unknown>) => void;
+}): Promise<Response> {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  let open = true; // faux dès que le client est parti : plus rien n'est écrit, le travail continue
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => {
+      controller = c;
+    },
+    cancel: () => {
+      open = false;
+    },
+  });
+  const send = (event: string, data: unknown) => {
+    if (!open) return;
+    try {
+      controller.enqueue(encoder.encode(sseFrame(event, data)));
+    } catch {
+      open = false;
+    }
+  };
+  let started = () => {};
+  const opened = new Promise<'flux'>((resolve) => {
+    started = () => resolve('flux');
+  });
+  const work = o.run((e) => (e.type === 'start' ? started() : send(e.type, e.type === 'step' ? { label: e.label } : { text: e.text })));
+  const first = await Promise.race([opened, work.then(() => 'json' as const, () => 'json' as const)]);
+  if (first === 'json') return o.json(await o.finish(await work));
+  const fin = work
+    .then(o.finish)
+    .then((publique) => send('done', publique), () => send('error', { error: 'assistant_erreur' }))
+    .finally(() => {
+      if (!open) return;
+      try {
+        controller.close();
+      } catch {
+        // Flux déjà fermé.
+      }
+    });
+  o.keepAlive?.(fin);
+  return new Response(body, { status: 200, headers: { ...o.headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
+}
 
 export const REPLI = {
   budget: 'Réponse établie par les règles automatiques : le budget d’analyse approfondie du mois est atteint.',
@@ -111,7 +201,15 @@ export const REPLI = {
 type Turn = { role: 'user' | 'assistant'; content: unknown };
 
 /** Répond à une demande. Droits déjà vérifiés par l'appelant (ctx.rights en est le reflet). */
-export async function answer(deps: AssistantDeps, userId: string, message: string, ctx: Context, history: { from: 'vous' | 'ia'; text: string }[] = [], opts: { preferences?: string[]; feature?: string } = {}): Promise<AssistantReply> {
+export async function answer(deps: AssistantDeps, userId: string, message: string, ctx: Context, history: { from: 'vous' | 'ia'; text: string }[] = [], opts: { preferences?: string[]; feature?: string; onEvent?: (e: AssistantEvent) => void } = {}): Promise<AssistantReply> {
+  // Un client parti (rappel en erreur) n'interrompt jamais la boucle : le coût est réglé et la réponse rendue.
+  const emit = (e: AssistantEvent) => {
+    try {
+      opts.onEvent?.(e);
+    } catch {
+      // Client déconnecté : rien à lui envoyer.
+    }
+  };
   const regles = (why: keyof typeof REPLI): AssistantReply => ({ ...runAssistant(message, ctx), mode: 'regles', notice: REPLI[why] });
   // Refus et cas sans modèle : aucun appel payant.
   if (!ctx.rights.owner || !ctx.rights.assistant || isForbiddenRequest(message) || !message.trim()) return regles('absent');
@@ -133,10 +231,13 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
     const estIn = Math.ceil((SYSTEM.length + JSON.stringify(tools).length + JSON.stringify(messages).length) / 2.5) + 400;
     const reserve = costMicroUsd(model, estIn, maxOut);
     if (!(await deps.finops.reserve(userId, reserve))) return turn === 0 ? regles('budget') : { ...out, text: out.text || runAssistant(message, ctx).text, notice: REPLI.budget };
+    if (turn === 0) emit({ type: 'start' });
     const t0 = Date.now();
     let res: ModelMessage;
+    let live = false; // texte de ce tour déjà parti au fil de l'eau
     try {
-      res = (await deps.client.messages.create(
+      res = await callModel(
+        deps.client,
         {
           model,
           max_tokens: maxOut,
@@ -146,9 +247,10 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
           output_config: { effort: tier === 'avance' ? 'medium' : 'low' },
           messages,
         },
-        // Au plus 4 tours de 30 s sans nouvelle tentative : sous la limite d'exécution d'une fonction Edge.
-        { timeout: 30_000, maxRetries: 0 },
-      )) as ModelMessage;
+        // Seule la réponse finale est diffusée. Au premier tour, rien ne dit encore si le texte précède un appel
+        // d'outil : il est retenu jusqu'à la fin du tour. Ensuite (un outil a répondu), il part au fil de l'eau.
+        opts.onEvent && turn > 0 ? (text) => ((live = true), emit({ type: 'delta', text })) : undefined,
+      );
     } catch {
       await deps.finops.settle(userId, reserve, 0);
       await deps.finops.record({ at: deps.now().toISOString(), user_id: userId, feature, model, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, estimated_micro_usd: reserve, actual_micro_usd: 0, duration_ms: Date.now() - t0, status: 'erreur' });
@@ -164,6 +266,7 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
     const uses = res.content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) {
       out.text = text || out.text;
+      if (!live && out.text) emit({ type: 'delta', text: out.text });
       break;
     }
     messages.push({ role: 'assistant', content: res.content });
@@ -181,6 +284,7 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
         continue;
       }
       out.steps.push(done.step);
+      emit({ type: 'step', label: done.step.label });
       if (!done.result) {
         results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Action non incluse dans les droits du compte.' });
         continue;
