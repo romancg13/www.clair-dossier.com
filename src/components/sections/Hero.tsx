@@ -19,10 +19,10 @@ const heroTitleWords: Array<string | { node: ReactNode }> = [
 ];
 
 const heroPanelRows = [
-  { label: "Statut", value: "Validation pro (option)", tone: "gold" as const },
+  { label: "Statut", value: "Dossier en cours", tone: "gold" as const },
   { label: "Pièces déposées", value: "7 / 9" },
   { label: "Chronologie", value: "4 évènements datés" },
-  { label: "Validation", value: "Sous 24 h ouvrées", tone: "navy" as const },
+  { label: "Prochaine échéance", value: "Dans 12 jours", tone: "navy" as const },
 ];
 
 const timelineSteps = [

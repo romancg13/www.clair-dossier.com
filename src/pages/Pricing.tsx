@@ -33,16 +33,16 @@ import { trackEvent } from '../lib/analytics';
 
 const DEVIS_CAPABILITIES = [
   {
-    title: "Marque blanche complète",
-    body: "Logo, palette, domaine, exports : votre identité, votre clientèle ne saura pas qu'il s'agit de ClairDossier.",
+    title: "Marque blanche",
+    body: "Logo, palette, domaine, exports à vos couleurs : développé pour vous, sur devis — non inclus dans les formules en ligne.",
   },
   {
     title: "API et webhooks dédiés",
-    body: "Intégration avec votre CRM, votre outil de gestion ou votre stack maison — périmètre défini ensemble, sur cadrage.",
+    body: "Intégration avec votre CRM ou votre outil de gestion : périmètre et développement définis ensemble, sur devis.",
   },
   {
     title: "SSO et audit renforcé",
-    body: "SSO (SAML 2.0 / OIDC), journalisation renforcée et DPA personnalisé — mis en place sur cadrage avec votre DPO.",
+    body: "SSO (SAML 2.0 / OIDC), journalisation renforcée et accord de traitement adapté : mis en place sur devis, après cadrage avec votre DPO.",
   },
   {
     title: "Onboarding sur site",
@@ -55,13 +55,13 @@ const PRICING_FAQ = [
     id: "engagement",
     question: "Y a-t-il un engagement de durée ?",
     answer:
-      "Aucun. Tous les plans payants sont sans engagement, résiliables à tout moment depuis l'espace facturation. Le remboursement au prorata est appliqué automatiquement.",
+      "Aucun. Tous les plans payants sont sans engagement et résiliables à tout moment, depuis votre espace client ou par e-mail. La résiliation prend effet au terme de la période en cours ; toute somme versée au-delà est remboursée au prorata par notre équipe.",
   },
   {
     id: "changement",
     question: "Puis-je changer de plan en cours de mois ?",
     answer:
-      "Oui, à la hausse comme à la baisse. La facturation est ajustée au prorata des jours restants.",
+      "Oui, à la hausse comme à la baisse, sur simple demande à notre équipe. La facturation est ajustée au prorata des jours restants.",
   },
   {
     id: "tva",
@@ -73,7 +73,7 @@ const PRICING_FAQ = [
     id: "essai",
     question: "Faut-il payer pour créer un compte ?",
     answer:
-      "Non. La création de compte est gratuite et vous pouvez constituer vos dossiers immédiatement. Un abonnement n'est nécessaire que pour débloquer plus de dossiers, d'utilisateurs et les fonctions IA avancées. Sans engagement, résiliable à tout moment.",
+      "Non. La création de compte est gratuite et vous pouvez constituer vos dossiers immédiatement. Un abonnement n'est nécessaire que pour gérer davantage de dossiers et accéder aux fonctions incluses dans chaque formule. Sans engagement, résiliable à tout moment.",
   },
   {
     id: "annuel",

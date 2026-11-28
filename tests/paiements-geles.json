@@ -1,8 +1,8 @@
 {
-  "reference": "main ed12601 (production 2026-11-04) — paiements gelés sur décision du propriétaire ; 2026-11-04 : teintes des 3 fichiers tarifs restaurées à l’identique d’avant la PR #46 sur instruction écrite (couleurs seules, liens inchangés)",
+  "reference": "main ed12601 (production 2026-11-04) — paiements gelés sur décision du propriétaire ; 2026-11-04 : teintes des 3 fichiers tarifs restaurées à l’identique d’avant la PR #46 sur instruction écrite (couleurs seules, liens inchangés) ; 2026-11-29 : textes des offres corrigés sur instruction écrite du propriétaire (« Oui, corrige les textes ») — promesses non tenues retirées (utilisateurs par offre, marque blanche / API / SSO de l’offre Premium, remboursement automatique) ; prix, produits et 12 liens de paiement inchangés",
   "fichiers": {
-    "src/data/pricing.ts": "977bfd717257d8588bf931565399f815c0deee7bfc5e86e37ff886cc408aa4e7",
-    "src/pages/Pricing.tsx": "7c06c8f3fc2b4df421b48290a5ed4ebf8db1d751140886d226d13a22ed20e367",
+    "src/data/pricing.ts": "b684f638dc060310034b011ce7facd3ff9e820b38d5b7789a76d56d53a7e79f5",
+    "src/pages/Pricing.tsx": "cb6e1b8fb28f309ae14292153881401e7f3d6344c67c0cbac7eca01a1c17880a",
     "src/components/landing/PricingCinematic.tsx": "dd7a7b0aa4ceacb23b7509b7aaeef9c0f547d5a7517fec2f1cc3aae2100b87ae",
     "src/components/sections/PricingPreview.tsx": "9b38de4fa8c6beca3bc855ed0802db3cd9a27fae66d52eafe4d87c15db439f73",
     "src/components/account/AccountPanels.tsx": "1f6b81ab44215dc333a8ed2026837fdf6893a386831ca138dbe660da3f87338c",
