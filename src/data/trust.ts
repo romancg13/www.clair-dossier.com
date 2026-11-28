@@ -30,8 +30,7 @@ export const subprocessors: Subprocessor[] = [
     donnees: 'Comptes et profils, dossiers, pièces déposées, notifications internes.',
     localisation: 'Union européenne — Francfort, Allemagne (région eu-central-1), vérifiée le 28/11/2026.',
     retention: 'Durée du contrat, puis délais de la politique de confidentialité (comptes : 12 mois après résiliation).',
-    dpa: 'Cadre de sous-traitance Supabase : référence à publier ici.',
-    dpaTodo: true,
+    dpa: 'Accord de traitement des données Supabase, public (supabase.com/legal/dpa) et intégré aux conditions du service.',
   },
   {
     name: 'Anthropic',
@@ -51,8 +50,8 @@ export const subprocessors: Subprocessor[] = [
   },
   {
     name: 'Resend',
-    finalite: 'Envoi des e-mails : confirmation de compte et notifications internes à l’équipe (nouvelle inscription, nouveau dossier).',
-    donnees: 'Adresse e-mail du destinataire et contenu du message. Les notifications internes ne contiennent ni pièce ni contenu de dossier.',
+    finalite: 'Envoi des e-mails : confirmation de compte, avis qu’un document de travail est disponible, notifications internes à l’équipe.',
+    donnees: 'Adresse e-mail du destinataire et contenu du message. Aucun de ces e-mails ne contient de pièce ni de contenu de dossier.',
     localisation: 'Société américaine — encadrement des transferts (clauses contractuelles types) : à confirmer.',
     localisationTodo: true,
     retention: 'Journaux d’envoi côté prestataire : durée à confirmer.',
