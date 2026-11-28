@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { plateforme } from '../src/lib/pwa.ts';
+import { appliquerMiseAJour, depotEnCours, pendantDepot, plateforme } from '../src/lib/pwa.ts';
 
 const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url));
 const taille = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
@@ -67,4 +67,33 @@ test('consigne d’installation choisie selon le navigateur réel', () => {
   assert.equal(plateforme('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36 Edg/126.0', false), 'ordinateur');
   assert.equal(plateforme('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36', false), 'ordinateur');
   assert.equal(plateforme('', false), 'autre');
+});
+
+test('mise à jour : indisponible pendant un dépôt, même s’il échoue ; le bandeau l’annonce', async () => {
+  assert.equal(depotEnCours(), false);
+  let pendant = false;
+  await pendantDepot(async () => {
+    pendant = depotEnCours();
+    await pendantDepot(async () => assert.equal(depotEnCours(), true)); // dépôts imbriqués ou simultanés
+    assert.equal(depotEnCours(), true, 'le premier dépôt court encore');
+    appliquerMiseAJour(); // sans effet : aucun rechargement tant qu'un dépôt est en cours
+  });
+  assert.equal(pendant, true);
+  assert.equal(depotEnCours(), false);
+  await assert.rejects(pendantDepot(async () => Promise.reject(new Error('réseau'))), /réseau/);
+  assert.equal(depotEnCours(), false, 'un dépôt en échec libère la mise à jour');
+  assert.match(lire('src/lib/pwa.ts').toString(), /if \(!sw \|\| depotEnCours\(\)\) return;/);
+  const bandeau = lire('src/components/pwa/InstallApp.tsx').toString();
+  assert.match(bandeau, /disabled=\{depotEnCours\}/);
+  assert.match(bandeau, /Disponible à la fin du dépôt/);
+  // Tous les dépôts de pièces passent par le signalement.
+  const detail = lire('src/pages/DossierDetail.tsx').toString();
+  assert.equal((detail.match(/uploadVerified\(/g) ?? []).length, (detail.match(/pendantDepot\(/g) ?? []).length);
+  assert.match(lire('src/pages/DossierFlow.tsx').toString(), /pendantDepot\(\(\) => uploadFiles\(dossierId\)\)/);
+});
+
+test('page hors connexion : dit vrai sur ce qui reste sur l’appareil (brouillon de création de dossier)', () => {
+  const hc = lire('public/hors-connexion.html').toString();
+  assert.doesNotMatch(hc, /rien n'est conservé/);
+  assert.match(hc, /brouillon de dossier en cours de création peut être gardé sur cet appareil/);
 });

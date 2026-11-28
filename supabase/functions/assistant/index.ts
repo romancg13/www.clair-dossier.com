@@ -3,12 +3,14 @@
 // et acceptation du compte, abonnement, réglages (clé, plafonds, pause), limite de débit.
 // Si l'un manque : 409 « assistant_indisponible » → l'écran garde les règles locales (aucun appel payant).
 // Contexte reconstruit depuis la base sous l'identité du titulaire ; budget réservé avant chaque appel.
+// Corps « stream: true » : mêmes contrôles et mêmes refus en JSON, puis réponse en text/event-stream
+// (« step », « delta », « done » = la réponse JSON habituelle, « error ») ; sans ce champ, rien ne change.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildAttention } from '../_shared/attention.ts';
 import { usableAnalysis, type AnalysisData, type CoverageInfo } from '../_shared/analysis-model.ts';
 import type { Context } from '../_shared/intelligence/core.ts';
-import { answer, type AssistantFinops, type LedgerEntry } from '../_shared/intelligence/assistant-model.ts';
+import { answer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type AssistantReply, type LedgerEntry } from '../_shared/intelligence/assistant-model.ts';
 import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest } from '../_shared/intelligence/assistant-request.ts';
 
 const SITE = 'https://www.clair-dossier.com';
@@ -127,16 +129,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
   };
 
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') ?? '', maxRetries: 1 });
-  const r = await answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, parsed.message, ctx, history, {
-    preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
-  });
+  const question = parsed.message;
+  const run = (onEvent?: (e: AssistantEvent) => void) =>
+    answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, question, ctx, history, {
+      preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
+      onEvent,
+    });
 
   // 8. Historique privé (deux tours), sous l'identité du titulaire.
-  await caller.from('assistant_turns').insert([
-    { user_id: user.id, dossier_id: dossier.id, author: 'vous', body: parsed.message.slice(0, 4000) },
-    { user_id: user.id, dossier_id: dossier.id, author: 'ia', body: (r.text || '…').slice(0, 4000) },
-  ]);
-  // L'identifiant du modèle reste côté serveur (journal assistant_usage).
-  const { model: _modele, ...publique } = r;
-  return reply(200, publique);
+  //    L'identifiant du modèle reste côté serveur (journal assistant_usage).
+  const finish = async (r: AssistantReply) => {
+    await caller.from('assistant_turns').insert([
+      { user_id: user.id, dossier_id: dossier.id, author: 'vous', body: question.slice(0, 4000) },
+      { user_id: user.id, dossier_id: dossier.id, author: 'ia', body: (r.text || '…').slice(0, 4000) },
+    ]);
+    return publicReply(r);
+  };
+  if (!parsed.stream) return reply(200, await finish(await run()));
+
+  // 9. Réponse diffusée (« stream: true ») : même travail et même fin (règlement, historique), client présent ou parti.
+  return streamAnswer({
+    run,
+    finish,
+    json: (publique) => reply(200, publique),
+    headers,
+    // deno-lint-ignore no-explicit-any
+    keepAlive: (work) => (globalThis as any).EdgeRuntime?.waitUntil?.(work),
+  });
 });

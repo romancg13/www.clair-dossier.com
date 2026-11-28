@@ -217,7 +217,7 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
               <span>
                 {account?.enabled ? "Je demande aussi l'analyse des pièces déjà déposées dans ce dossier : leur contenu est transmis" : "Je demande le traitement automatique de ce dossier : le contenu des pièces déposées est transmis"} à notre prestataire
                 d'intelligence artificielle (sous-traitant) pour produire des documents de travail. Ces documents sont générés
-                automatiquement, doivent être vérifiés et ne constituent pas un conseil juridique. Je peux désactiver ce traitement à
+                par intelligence artificielle, doivent être vérifiés et ne constituent pas un conseil juridique. Je peux désactiver ce traitement à
                 tout moment ; les pièces ajoutées ensuite ne seront plus lues.
               </span>
             </label>
@@ -279,7 +279,7 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
             Premiers résultats
           </h3>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">
-            Lecture pièce par pièce, à vérifier. La synthèse du dossier et vos documents suivent dans quelques instants.
+            Lecture pièce par pièce, générée par intelligence artificielle, à vérifier. La synthèse du dossier et vos documents suivent dans quelques instants.
           </p>
           <ul className="mt-4 space-y-4">
             {first.map((r) => (

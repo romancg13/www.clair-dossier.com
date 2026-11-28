@@ -88,10 +88,26 @@ export async function installer(): Promise<'acceptee' | 'refusee' | 'indisponibl
   return outcome === 'accepted' ? 'acceptee' : 'refusee';
 }
 
+// Dépôts de pièces en cours (DossierDetail, DossierFlow) : tant qu'il y en a un, la mise à jour — qui recharge
+// la page — est refusée et son bouton désactivé.
+let depots = 0;
+export const depotEnCours = (): boolean => depots > 0;
+/** Exécute un dépôt en le signalant, même s'il échoue. */
+export async function pendantDepot<T>(depot: () => Promise<T>): Promise<T> {
+  depots++;
+  publier({});
+  try {
+    return await depot();
+  } finally {
+    depots--;
+    publier({});
+  }
+}
+
 /** Applique la nouvelle version : uniquement sur demande de l'utilisateur (jamais pendant un dépôt en cours). */
 export function appliquerMiseAJour(): void {
   const sw = etat.miseAJour;
-  if (!sw) return;
+  if (!sw || depotEnCours()) return;
   navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
   sw.postMessage('ACTIVER');
 }
@@ -103,5 +119,5 @@ export function usePwa() {
     abonnes.add(f);
     return () => void abonnes.delete(f);
   }, []);
-  return { invitationDisponible: Boolean(etat.invitation), miseAJourDisponible: Boolean(etat.miseAJour), installeeMaintenant: etat.installee };
+  return { invitationDisponible: Boolean(etat.invitation), miseAJourDisponible: Boolean(etat.miseAJour), installeeMaintenant: etat.installee, depotEnCours: depotEnCours() };
 }

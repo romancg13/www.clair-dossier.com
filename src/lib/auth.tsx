@@ -8,6 +8,7 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured } from './supabase-env';
 import { setDraftOwner } from './drafts';
+import { resetAdminCache } from './admin-cache';
 
 // Perf (audit 2026-09) : le SDK Supabase (~209 Ko) était tiré dans le chunk
 // d'entrée via cet import statique, donc téléchargé et parsé sur toutes les
@@ -80,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Les brouillons locaux suivent le compte connecté (aucun brouillon hors session).
   function setSession(next: Session | null) {
     setDraftOwner(next?.user.id);
+    resetAdminCache(); // rôle d'administration revérifié pour le compte désormais connecté
     setSessionState(next);
   }
 

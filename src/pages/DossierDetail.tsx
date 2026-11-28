@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { zipSync } from "fflate";
+import { safeEntryName } from "../lib/deliverables-zip";
+import { pendantDepot } from "../lib/pwa";
 import { Seo } from "../lib/seo";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
@@ -9,6 +11,7 @@ import { hasDossierTrash, logAudit } from "../lib/admin";
 import { hasQuotaEngine } from "../lib/dossier-workspace";
 import { SectionBoundary } from "../components/SectionBoundary";
 import { expandArchives } from "../lib/archives";
+import { fileSignatureError, runQueue } from "../lib/depot";
 import { AiPanel, type AiProgress } from "../components/dossier/AiPanel";
 import { DossierAttention } from "../components/dossier/DossierAttention";
 import { EmailInbox } from "../components/dossier/EmailInbox";
@@ -120,6 +123,11 @@ function fmtShort(iso: string): string {
 
 const DOC_COLS_BASE = "id,file_name,file_path,kind,size_bytes,created_at";
 
+/** Longues listes : pièces affichées par tranche (les plus récentes d'abord, tri par défaut). */
+const PIECES_PAGE = 50;
+/** Nombre de fichiers nommés dans un message de dépôt (au-delà : « … »). */
+const UPLOAD_NOTES_SHOWN = 5;
+
 type TabId = "apercu" | "pieces" | "echeances" | "dashboard" | "activite";
 
 /* ── Ligne document : nom + méta, actions sobres, menu ••• ─────────────── */
@@ -138,9 +146,9 @@ function DocRow({
   showCategory = true,
 }: {
   doc: DocumentRow;
-  /** undefined = lien en préparation. */
+  /** undefined = lien pas encore demandé : il est signé au clic, jamais au chargement. */
   link?: LinkState;
-  /** Régénère un lien signé frais (lien expiré ou erreur transitoire). */
+  /** Génère un lien signé frais (premier clic, lien expiré ou erreur transitoire). */
   onRefreshLink?: () => Promise<LinkState>;
   /** Remplace le fichier absent du stockage (même ligne, même nom). */
   onReimport?: (file: File) => void;
@@ -161,7 +169,8 @@ function DocRow({
   const isDeliverable = doc.kind === "deliverable";
   const ext = displayExt(doc.file_name, doc.file_path);
 
-  // Lien signé trop ancien (page restée ouverte) : régénéré au clic, jamais d'URL expirée.
+  // Lien signé au clic (premier accès ou lien trop ancien) : jamais d'URL expirée, aucune
+  // signature au chargement de la page.
   async function openFresh(e: MouseEvent, download: boolean) {
     if (link?.status === "ok" && Date.now() - link.at < LINK_MAX_AGE_MS) return;
     if (!onRefreshLink) return;
@@ -207,10 +216,10 @@ function DocRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          {viewHref ? (
+          {!link || viewHref ? (
             <>
               <a
-                href={viewHref}
+                href={viewHref ?? "#"}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => void openFresh(e, false)}
@@ -219,7 +228,7 @@ function DocRow({
                 Visualiser
               </a>
               <a
-                href={dlHref}
+                href={dlHref ?? "#"}
                 download={dlName}
                 onClick={(e) => void openFresh(e, true)}
                 className="inline-flex min-h-[40px] items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700"
@@ -227,8 +236,6 @@ function DocRow({
                 Télécharger
               </a>
             </>
-          ) : link === undefined ? (
-            <span className="text-xs text-slate-500">Préparation du lien…</span>
           ) : link.status === "missing" ? (
             <>
               <span className="text-xs font-medium text-gold-700">Fichier à réimporter</span>
@@ -380,6 +387,10 @@ export function DossierDetail() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [trashOpen, setTrashOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  // Fichiers dont le dépôt a échoué : conservés pour un nouvel essai, jamais perdus.
+  const [failedUploads, setFailedUploads] = useState<File[]>([]);
+  const [shownPieces, setShownPieces] = useState(PIECES_PAGE);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Échéances.
@@ -456,10 +467,9 @@ export function DossierDetail() {
 
       if (row) {
         await Promise.all([
-          reloadDocuments(row.id, row.user_id, extras, aiMeta, (v) => {
+          reloadDocuments(row.id, extras, aiMeta, (v) => {
             if (active) {
-              setDocuments(v.docs);
-              setLinks(v.links);
+              setDocuments(v);
             }
           }),
           dlOk ? reloadDeadlines(row.id, (v) => active && setDeadlines(v)) : Promise.resolve(),
@@ -476,10 +486,9 @@ export function DossierDetail() {
 
   async function reloadDocuments(
     dossierId: string,
-    ownerUserId: string,
     extras: boolean,
     aiMeta: boolean,
-    apply: (v: { docs: DocumentRow[]; links: Record<string, LinkState> }) => void,
+    apply: (v: DocumentRow[]) => void,
   ) {
     const cols = `${DOC_COLS_BASE}${extras ? ",category,deleted_at" : ""}${aiMeta ? ",generated_by" : ""}`;
     const { data: docs } = await supabase
@@ -499,26 +508,9 @@ export function DossierDetail() {
       deleted_at: d.deleted_at ?? null,
       generated_by: d.generated_by ?? null,
     }));
-    // Liens générés à partir du chemin stable stocké en base (jamais d'URL
-    // enregistrée). Fichier introuvable : recherche du chemin réel dans le
-    // dossier de stockage puis mise à jour de la ligne ; sinon « à réimporter ».
-    const signed: Record<string, LinkState> = {};
-    const referenced = new Set(list.map((d) => d.file_path));
-    await Promise.all(
-      list.map(async (doc) => {
-        let state = await signDocument(doc.file_path);
-        if (state.status === "missing") {
-          const found = await locateMissingObject(doc, ownerUserId, dossierId, referenced);
-          if (found) {
-            doc.file_path = found;
-            referenced.add(found);
-            state = await signDocument(found);
-          }
-        }
-        signed[doc.id] = state;
-      }),
-    );
-    apply({ docs: list, links: signed });
+    // Aucun lien n'est signé ici : chaque lien est généré au clic (refreshLink), à partir
+    // du chemin stable stocké en base — un dossier de 250 pièces s'ouvre sans 250 signatures.
+    apply(list);
   }
 
   async function reloadDeadlines(dossierId: string, apply: (v: DeadlineRow[]) => void) {
@@ -542,14 +534,21 @@ export function DossierDetail() {
 
   async function refreshDocs() {
     if (!dossier) return;
-    await reloadDocuments(dossier.id, dossier.user_id, docExtras, docAiMeta, (v) => {
-      setDocuments(v.docs);
-      setLinks(v.links);
-    });
+    await reloadDocuments(dossier.id, docExtras, docAiMeta, setDocuments);
   }
 
+  // Lien signé à la demande. Fichier introuvable : recherche du chemin réel dans le
+  // dossier de stockage puis mise à jour de la ligne ; sinon « à réimporter ».
   async function refreshLink(doc: DocumentRow): Promise<LinkState> {
-    const state = await signDocument(doc.file_path);
+    let state = await signDocument(doc.file_path);
+    if (state.status === "missing" && dossier) {
+      const referenced = new Set(documents.map((d) => d.file_path));
+      const found = await locateMissingObject(doc, dossier.user_id, dossier.id, referenced);
+      if (found) {
+        setDocuments((ds) => ds.map((d) => (d.id === doc.id ? { ...d, file_path: found } : d)));
+        state = await signDocument(found);
+      }
+    }
     setLinks((l) => ({ ...l, [doc.id]: state }));
     return state;
   }
@@ -558,7 +557,7 @@ export function DossierDetail() {
   // dépôt vérifié sous un nouveau chemin, puis mise à jour de la ligne.
   async function handleReimport(doc: DocumentRow, file: File) {
     if (!dossier || !user) return;
-    const err = validateUpload(file);
+    const err = validateUpload(file) ?? (await fileSignatureError(file));
     if (err) {
       setActionError(err);
       return;
@@ -568,7 +567,7 @@ export function DossierDetail() {
     const prefix = doc.kind === "deliverable" ? "deliverable-" : "";
     const path = `${dossier.user_id}/${dossier.id}/${prefix}${Date.now()}-${sanitizeFileName(file.name)}`;
     try {
-      await uploadVerified(path, file, null);
+      await pendantDepot(() => uploadVerified(path, file, null));
       const { data, error } = await supabase
         .from("dossier_documents")
         .update({ file_path: path, size_bytes: file.size })
@@ -578,6 +577,8 @@ export function DossierDetail() {
         await supabase.storage.from("documents").remove([path]);
         throw error ?? new Error("mise à jour refusée");
       }
+      // Nouveau chemin : l'ancien état de lien (« à réimporter ») ne vaut plus.
+      setLinks((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== doc.id)));
       await refreshDocs();
       void logDossierEvent(dossier.id, user.id, "document_reimporte", `« ${doc.file_name} »`).then(
         refreshEvents,
@@ -688,19 +689,29 @@ export function DossierDetail() {
     return sorted;
   }, [pieces, search, catFilter, sortBy]);
 
+  // Recherche, filtre ou tri : la liste repart de la première tranche.
+  useEffect(() => setShownPieces(PIECES_PAGE), [search, catFilter, sortBy]);
+  // Seule la tranche affichée est rendue ; recherche, tri, sélection et compteurs portent sur tout.
+  const visiblePieces = useMemo(() => filteredPieces.slice(0, shownPieces), [filteredPieces, shownPieces]);
+  const hiddenPieces = filteredPieces.length - visiblePieces.length;
+
   const groupedPieces = useMemo(() => {
     const groups = new Map<string, DocumentRow[]>();
-    for (const d of filteredPieces) {
+    const totals = new Map<string, number>();
+    filteredPieces.forEach((d, i) => {
       const c = effectiveCategory(d.file_name, d.category);
+      totals.set(c, (totals.get(c) ?? 0) + 1);
+      if (i >= shownPieces) return;
       if (!groups.has(c)) groups.set(c, []);
       groups.get(c)!.push(d);
-    }
+    });
     return PIECE_CATEGORIES.filter((c) => groups.has(c.id)).map((c) => ({
       id: c.id,
       label: c.label,
       docs: groups.get(c.id)!,
+      total: totals.get(c.id)!,
     }));
-  }, [filteredPieces]);
+  }, [filteredPieces, shownPieces]);
 
   const grouping = !search.trim() && catFilter === "tous";
 
@@ -724,49 +735,83 @@ export function DossierDetail() {
     void logDossierEvent(dossier.id, user.id, "dossier_renomme", `« ${value} »`).then(refreshEvents);
   }
 
-  async function handleUpload(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0 || !dossier || !user || !ownerId) return;
+  // Dépôt en file d'attente : 3 fichiers en parallèle au plus, un nouvel essai par fichier
+  // après une coupure réseau. Un échec n'arrête pas les suivants ; les fichiers non déposés
+  // restent proposés (« Réessayer ») et chaque refus est nommé avec son motif.
+  async function handleUpload(input: File[]) {
+    if (input.length === 0 || !dossier || !user || !ownerId) return;
     setActionError(null);
+    setFailedUploads([]);
     // Archive ZIP (même renommée) : ouverte ici, ses fichiers sont déposés un par un.
-    const { files, skipped } = await expandArchives(Array.from(fileList));
-    if (files.length === 0) {
-      setActionError(`Aucun fichier exploitable dans l'archive déposée${skipped.length ? ` (ignorés : ${skipped.slice(0, 5).join(", ")})` : ""}.`);
-      return;
-    }
+    const { files, skipped } = await expandArchives(input);
+    const refused: string[] = [];
+    const accepted: File[] = [];
     for (const f of files) {
-      const err = validateUpload(f);
-      if (err) {
-        setActionError(err);
-        return;
-      }
+      // Extension, taille, puis format réel (signature) : un fichier renommé est refusé.
+      const err = validateUpload(f) ?? (await fileSignatureError(f));
+      if (err) refused.push(err);
+      else accepted.push(f);
     }
     // Doublons : avertir, jamais bloquer (§ le client peut ajouter quand même).
-    for (const f of files) {
+    for (const f of accepted) {
       const warn = duplicateWarning(f, documents.filter((d) => d.kind !== "deliverable"));
       if (warn && !window.confirm(`${warn}\n\nAjouter quand même ?`)) return;
     }
+    const notes = [
+      ...refused.slice(0, UPLOAD_NOTES_SHOWN),
+      ...(refused.length > UPLOAD_NOTES_SHOWN
+        ? [`… et ${refused.length - UPLOAD_NOTES_SHOWN} autre(s) fichier(s) refusé(s).`]
+        : []),
+      ...(skipped.length
+        ? [
+            `Non déposés depuis l'archive (format non accepté, sauf mention) : ${skipped.slice(0, UPLOAD_NOTES_SHOWN).join(", ")}${skipped.length > UPLOAD_NOTES_SHOWN ? "…" : ""}.`,
+          ]
+        : []),
+    ];
+    if (accepted.length === 0) {
+      setActionError(notes.join(" ") || "Aucun fichier exploitable dans ce dépôt.");
+      return;
+    }
+    const total = accepted.length;
+    const base = Date.now();
     setUploading(true);
+    setUploadProgress({ done: 0, total });
     try {
-      for (const file of files) {
-        const path = `${ownerId}/${dossier.id}/${Date.now()}-${sanitizeFileName(file.name)}`;
-        await uploadVerified(path, file, {
-          dossier_id: dossier.id,
-          user_id: ownerId,
-          file_name: file.name,
-          size_bytes: file.size,
-          kind: "piece",
-        });
+      // Dépôt signalé à l'application installée : aucune mise à jour ne recharge la page pendant l'envoi.
+      const { ok, failed } = await pendantDepot(() => runQueue(
+        accepted,
+        (file, attempt, i) =>
+          // Chemin unique par fichier ET par tentative (même format « horodatage-nom »).
+          uploadVerified(
+            `${ownerId}/${dossier.id}/${base + attempt * total + i}-${sanitizeFileName(file.name)}`,
+            file,
+            {
+              dossier_id: dossier.id,
+              user_id: ownerId,
+              file_name: file.name,
+              size_bytes: file.size,
+              kind: "piece",
+            },
+          ),
+        { onProgress: (done) => setUploadProgress({ done, total }) },
+      ));
+      await refreshDocs();
+      if (ok.length) setActiveTab("pieces");
+      setFailedUploads(failed.map((f) => f.item));
+      if (failed.length) {
+        const named = failed
+          .slice(0, UPLOAD_NOTES_SHOWN)
+          .map((f) => `« ${f.item.name} » : ${uploadErrorMessage(f.error, "connexion interrompue.")}`);
+        notes.unshift(
+          `${ok.length} / ${total} déposées. ${failed.length} fichier(s) en attente — ${named.join(" ")}${failed.length > UPLOAD_NOTES_SHOWN ? " …" : ""}`,
+        );
+      } else if (notes.length) {
+        notes.unshift(`${ok.length} / ${total} déposées.`);
       }
-      await refreshDocs();
-      setActiveTab("pieces");
-      if (skipped.length) setActionError(`${files.length} fichier${files.length > 1 ? "s" : ""} déposé${files.length > 1 ? "s" : ""}. Ignorés (format non accepté) : ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? "…" : ""}.`);
-    } catch (e) {
-      await refreshDocs();
-      setActionError(
-        uploadErrorMessage(e, "Le dépôt a échoué. Vérifiez votre connexion puis réessayez."),
-      );
+      setActionError(notes.length ? notes.join(" ") : null);
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   }
 
@@ -886,17 +931,17 @@ export function DossierDetail() {
     try {
       const entries: Record<string, Uint8Array> = {};
       const used = new Set<string>();
-      let skipped = 0;
-      for (const d of docs) {
-        // Lien régénéré à chaque export : jamais d'URL expirée.
-        const state = await refreshLink(d);
-        const res = state.status === "ok" ? await fetch(state.url).catch(() => null) : null;
-        if (!res?.ok) {
-          skipped++;
-          continue;
-        }
-        const buf = new Uint8Array(await res.arrayBuffer());
-        let name = downloadName(d.file_name, d.file_path);
+      // Lien signé à chaque export (jamais d'URL expirée), 3 fichiers en parallèle au plus.
+      const { ok, failed } = await runQueue(docs, async (d) => {
+        const state = await signDocument(d.file_path);
+        const res = state.status === "ok" ? await fetch(state.url) : null;
+        if (!res?.ok) throw Object.assign(new Error("indisponible"), { status: 404 });
+        return new Uint8Array(await res.arrayBuffer());
+      });
+      const skipped = failed.length;
+      for (const { item: d, value: buf } of ok) {
+        // Nom d'entrée assaini : ni chemin, ni caractère de contrôle (un nom de pièce ne sort jamais de l'archive).
+        let name = safeEntryName(downloadName(d.file_name, d.file_path));
         while (used.has(name)) name = `copie-${name}`;
         used.add(name);
         entries[name] = buf;
@@ -952,16 +997,18 @@ export function DossierDetail() {
     setActionError(null);
     setDelivering(true);
     try {
-      for (const file of Array.from(fileList)) {
-        const path = `${dossier.user_id}/${dossier.id}/deliverable-${Date.now()}-${sanitizeFileName(file.name)}`;
-        await uploadVerified(path, file, {
-          dossier_id: dossier.id,
-          user_id: dossier.user_id,
-          file_name: file.name,
-          size_bytes: file.size,
-          kind: "deliverable",
-        });
-      }
+      await pendantDepot(async () => {
+        for (const file of Array.from(fileList)) {
+          const path = `${dossier.user_id}/${dossier.id}/deliverable-${Date.now()}-${sanitizeFileName(file.name)}`;
+          await uploadVerified(path, file, {
+            dossier_id: dossier.id,
+            user_id: dossier.user_id,
+            file_name: file.name,
+            size_bytes: file.size,
+            kind: "deliverable",
+          });
+        }
+      });
       await refreshDocs();
     } catch (e) {
       await refreshDocs();
@@ -1378,7 +1425,11 @@ export function DossierDetail() {
                         </button>
                       )}
                       <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
-                        {uploading ? "Dépôt en cours…" : "Ajouter des pièces"}
+                        {uploading
+                          ? uploadProgress
+                            ? `Dépôt en cours… ${uploadProgress.done} / ${uploadProgress.total} déposées`
+                            : "Dépôt en cours…"
+                          : "Ajouter des pièces"}
                         <input
                           ref={fileInputRef}
                           type="file"
@@ -1387,13 +1438,36 @@ export function DossierDetail() {
                           className="hidden"
                           disabled={uploading}
                           onChange={(e) => {
-                            void handleUpload(e.target.files);
+                            void handleUpload(Array.from(e.target.files ?? []));
                             e.currentTarget.value = "";
                           }}
                         />
                       </label>
                     </div>
                   </div>
+
+                  {failedUploads.length > 0 && !uploading && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
+                      <span className="font-medium text-navy-900">
+                        {failedUploads.length} fichier{failedUploads.length > 1 ? "s" : ""} non déposé
+                        {failedUploads.length > 1 ? "s" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleUpload(failedUploads)}
+                        className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50"
+                      >
+                        Réessayer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFailedUploads([])}
+                        className="text-xs font-medium text-slate-500 hover:text-navy-900"
+                      >
+                        Abandonner
+                      </button>
+                    </div>
+                  )}
 
                   {pieces.length > 0 && (
                     <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -1497,7 +1571,7 @@ export function DossierDetail() {
                         <details key={g.id} open className="group rounded-xl border hairline">
                           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-cream-50">
                             <span className="text-sm font-medium text-navy-900">
-                              {g.label} ({g.docs.length})
+                              {g.label} ({g.docs.length < g.total ? `${g.docs.length} sur ${g.total}` : g.total})
                             </span>
                             <span
                               aria-hidden="true"
@@ -1544,7 +1618,7 @@ export function DossierDetail() {
                           Aucun document ne correspond à cette recherche.
                         </p>
                       ) : (
-                        filteredPieces.map((doc) => (
+                        visiblePieces.map((doc) => (
                           <DocRow
                             key={doc.id}
                             doc={doc}
@@ -1569,6 +1643,21 @@ export function DossierDetail() {
                         ))
                       )}
                     </ul>
+                  )}
+
+                  {hiddenPieces > 0 && (
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShownPieces((n) => n + PIECES_PAGE)}
+                        className="rounded-full border hairline-strong bg-white px-4 py-2 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100"
+                      >
+                        Afficher les {Math.min(PIECES_PAGE, hiddenPieces)} suivantes
+                      </button>
+                      <p className="text-xs text-slate-500">
+                        {visiblePieces.length} pièces affichées sur {filteredPieces.length}
+                      </p>
+                    </div>
                   )}
 
                   {/* Corbeille (restaurable) — visible seulement si non vide. */}

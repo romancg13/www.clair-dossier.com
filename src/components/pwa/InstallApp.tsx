@@ -52,12 +52,14 @@ export function InstallApp({ discret = false }: { discret?: boolean }) {
 
 /** Nouvelle version disponible : proposée, jamais imposée (aucun rechargement pendant un dépôt). */
 export function MiseAJourDisponible() {
-  const { miseAJourDisponible } = usePwa();
+  const { miseAJourDisponible, depotEnCours } = usePwa();
   if (!miseAJourDisponible) return null;
   return (
     <div role="status" className="fixed inset-x-0 bottom-0 z-50 flex flex-wrap items-center justify-center gap-3 bg-navy-900 px-4 py-2.5 text-[13.5px] text-cream-50" style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom))' }}>
       Une nouvelle version de ClairDossier est prête.
-      <button type="button" onClick={appliquerMiseAJour} className="rounded-full bg-gold-500 px-4 py-1.5 font-semibold text-navy-900">Actualiser</button>
+      <button type="button" onClick={appliquerMiseAJour} disabled={depotEnCours} className="rounded-full bg-gold-500 px-4 py-1.5 font-semibold text-navy-900 disabled:cursor-not-allowed disabled:opacity-60">
+        {depotEnCours ? 'Disponible à la fin du dépôt' : 'Actualiser'}
+      </button>
     </div>
   );
 }

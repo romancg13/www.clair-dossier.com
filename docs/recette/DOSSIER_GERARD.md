@@ -213,3 +213,45 @@ Facturation : l'organisation de Gérard paie l'usage du projet jusqu'au transfer
    correctif `20261125150000` : 3 × `true` ; `cron.job` `clairdossier-automatisations` présent.
 4. Gérard retiré de l'organisation ; jetons et intégrations relus, ceux devenus inutiles révoqués après accord.
 5. Reprise du volet 2 sans Gérard : étapes 6 à 9 exécutées par Claude Code (sauvegarde d'abord).
+
+## État du projet au 28/11/2026 (mandat V20) — rien à refaire, deux opérations à planifier
+
+Relevé par l'API de gestion Supabase le 28/11/2026 au soir. Aucun rôle ni aucune permission n'a été modifié.
+
+### Ce qui est installé et vérifié (pour information)
+
+| Élément | État |
+|---|---|
+| Projet | `buzgokfmxpmyceppvjpp`, région Francfort, sain ; Postgres 17.11 |
+| Migrations au registre (depuis le 23/10) | 20261023120000, 20261102120000, 20261104120000, 20261118120000, 20261118130000, 20261125140000, 20261125150000, 20261126100000, 20261126120000, 20261128120000, 20261128130000, 20261129120000, 20261130120000, 20261130130000, 20261130140000, 20261130150000 |
+| Fonctions | `ai-worker`, `assistant`, `stripe-webhook`, `stripe-reconcile`, `email-inbound`, `notify-lead` |
+| Tâches planifiées | `clairdossier-ai-worker` (chaque minute, filet de sécurité), `clairdossier-automatisations` (minute 7), `clairdossier-ai-sante` (06:15 UTC), `clairdossier-abonnements-rapprochement` (05:40 UTC) — aucun échec sur 24 h |
+| Sécurité | aucune table sans RLS ; aucune fonction privilégiée exécutable par l'anonyme ; protection des mots de passe compromis et double authentification TOTP activées |
+| Sauvegardes | quotidiennes, 8 conservées, dernière le 28/11 à 05:29 UTC ; restauration à un instant donné non activée |
+| Stockage | bucket `documents` privé, 537 objets, 278 Mo ; base 18 Mo |
+
+Chaque migration a son retour arrière dans `supabase/rollback/` (même nom, suffixe `.down.sql`).
+
+### Opérations à planifier en heure creuse (coupure brève, à annoncer)
+
+1. **Taille de calcul** : aucune option de calcul n'est sélectionnée (taille de base). L'offre Pro inclut un
+   crédit de calcul qui couvre la taille « Micro » : *Project Settings → Compute and Disk → Micro*. Le projet
+   redémarre (une à deux minutes). Contrôle après : `select 1` par l'éditeur SQL, puis un dépôt de pièce fictive.
+2. **Mise à niveau mineure de Postgres** : 17.11 → 17.12 proposée (durée estimée par Supabase : une heure,
+   aucun changement incompatible signalé). *Project Settings → Infrastructure → Upgrade*. Vérifier avant que la
+   sauvegarde du jour est « COMPLETED ». Contrôle après : les quatre tâches planifiées sont toujours actives
+   (`select jobname, active from cron.job`).
+
+### À décider avec le fondateur (coût ou durée)
+
+- **Test de restauration** : jamais fait. Restaurer la sauvegarde du jour dans un projet temporaire, compter
+  comptes, dossiers et objets, puis supprimer le projet. Coût : un projet supplémentaire le temps du test.
+- **Restauration à un instant donné** (option payante) : aujourd'hui la perte maximale est de 24 heures.
+- **Copie séparée des fichiers** : les sauvegardes Supabase couvrent la base, pas le contenu du stockage.
+  Destination chiffrée à choisir par le fondateur avant toute copie.
+
+### Points de performance relevés par le conseiller Supabase (non urgents à 29 comptes)
+
+46 règles d'accès appellent `auth.uid()` sans sous-requête, 84 règles permissives se cumulent sur les mêmes
+tables, 32 clés étrangères sans index. À traiter avant de dépasser quelques centaines de comptes, par une
+migration dédiée et testée. Le service Realtime est signalé « non sain » ; le produit ne l'utilise pas.

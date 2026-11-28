@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readFlag } from './src/lib/flag-parse';
+import { withCsp } from './scripts/lib/csp';
 
 // SPA fallback: GitHub Pages serves 404.html on unknown routes — copy index.html
 // so BrowserRouter routes survive direct loads / refresh.
@@ -30,15 +31,32 @@ function shortlinkPage(): Plugin {
     },
     closeBundle() {
       const safe = (v: string | undefined) => (v && /^[\w.:/-]+$/.test(v) ? v : '');
-      const html = readFileSync(resolve(__dirname, 'src/shortlink/v.html'), 'utf-8')
+      const gabarit = readFileSync(resolve(__dirname, 'src/shortlink/v.html'), 'utf-8')
         .replaceAll('__SUPABASE_URL__', safe(env.VITE_SUPABASE_URL))
         .replaceAll('__SUPABASE_ANON_KEY__', safe(env.VITE_SUPABASE_ANON_KEY))
         .replaceAll('__PLAUSIBLE_DOMAIN__', safe(env.VITE_PLAUSIBLE_DOMAIN));
+      // Empreinte calculée APRÈS substitution : c'est le script réellement servi qui est autorisé.
+      const html = withCsp(gabarit, env);
       const dist = resolve(__dirname, 'dist');
       writeFileSync(resolve(dist, 'v.html'), html);
       mkdirSync(resolve(dist, 'v'), { recursive: true });
       writeFileSync(resolve(dist, 'v', 'index.html'), html); // /v/ (barre finale)
     },
+  };
+}
+
+// Politique de sécurité du contenu (scripts/lib/csp.ts) : balise <meta> posée au BUILD seulement —
+// jamais en développement, où Vite injecte ses propres scripts en ligne. « post » : la politique
+// est calculée sur le HTML final (scripts en ligne réellement présents).
+function cspMeta(): Plugin {
+  let env: Record<string, string> = {};
+  return {
+    name: 'csp-meta',
+    apply: 'build',
+    configResolved(config) {
+      env = config.env;
+    },
+    transformIndexHtml: { order: 'post', handler: (html) => withCsp(html, env) },
   };
 }
 
@@ -79,7 +97,7 @@ export default defineConfig({
     // Horloge du build : le HTML prérendu affiche les campagnes (src/data/campagnes.ts) en cours à cet instant.
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
-  plugins: [react(), sourcesSousDrapeau(), tailwindcss(), spaFallback(), shortlinkPage()],
+  plugins: [react(), sourcesSousDrapeau(), tailwindcss(), cspMeta(), spaFallback(), shortlinkPage()],
   build: {
     target: 'es2022',
     sourcemap: false,

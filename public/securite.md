@@ -27,7 +27,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - **Données** : Comptes et profils, dossiers, pièces déposées, notifications internes.
 - **Localisation** : Union européenne — Francfort, Allemagne (région eu-central-1), vérifiée le 28/11/2026.
 - **Conservation** : Durée du contrat, puis délais de la politique de confidentialité (comptes : 12 mois après résiliation).
-- **DPA** : Cadre de sous-traitance Supabase : référence à publier ici. *(À CONFIRMER)*
+- **DPA** : Accord de traitement des données Supabase, public (supabase.com/legal/dpa) et intégré aux conditions du service.
 
 ### Anthropic
 
@@ -47,8 +47,8 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 
 ### Resend
 
-- **Finalité** : Envoi des e-mails : confirmation de compte et notifications internes à l’équipe (nouvelle inscription, nouveau dossier).
-- **Données** : Adresse e-mail du destinataire et contenu du message. Les notifications internes ne contiennent ni pièce ni contenu de dossier.
+- **Finalité** : Envoi des e-mails : confirmation de compte, avis qu’un document de travail est disponible, notifications internes à l’équipe.
+- **Données** : Adresse e-mail du destinataire et contenu du message. Aucun de ces e-mails ne contient de pièce ni de contenu de dossier.
 - **Localisation** : Société américaine — encadrement des transferts (clauses contractuelles types) : à confirmer. *(À CONFIRMER)*
 - **Conservation** : Journaux d’envoi côté prestataire : durée à confirmer.
 - **DPA** : DPA Resend : référence à publier ici. *(À CONFIRMER)*

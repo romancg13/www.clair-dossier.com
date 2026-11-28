@@ -45,7 +45,9 @@ import {
 } from '../_shared/inbound-email.ts';
 
 const WEBHOOK_SECRET = Deno.env.get('RESEND_INBOUND_WEBHOOK_SECRET') ?? '';
-const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
+// Lire un e-mail reçu exige une clé Resend à accès complet : elle est séparée de la clé d'envoi
+// (RESEND_API_KEY, accès « envoi » seulement), qui reste le repli si la clé dédiée est absente.
+const RESEND_API_KEY = Deno.env.get('RESEND_INBOUND_API_KEY') || (Deno.env.get('RESEND_API_KEY') ?? '');
 const DOMAIN = Deno.env.get('INBOUND_EMAIL_DOMAIN') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
