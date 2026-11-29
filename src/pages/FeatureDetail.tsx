@@ -116,9 +116,9 @@ export function FeatureDetail() {
             </ul>
             <Link
               to={newDossierHref(Boolean(session))}
-              className="mt-7 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 hover:bg-navy-800"
+              className="sheen mt-7 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-gold-500 px-5 py-3 text-sm font-semibold text-navy-900 shadow-gold hover:-translate-y-0.5"
             >
-              Essayer maintenant
+              Créer un dossier
               <ArrowRightIcon width={14} height={14} strokeWidth={2} />
             </Link>
           </aside>

@@ -72,7 +72,8 @@ const AUDIENCES: Audience[] = [
   })),
 ];
 
-export function AudienceSwitcher() {
+/** `embedded` : rendu dans un bloc repliable (sans marges de section ni titre, déjà porté par le bloc). */
+export function AudienceSwitcher({ embedded = false }: { embedded?: boolean } = {}) {
   const reduce = useReducedMotion();
   const [active, setActive] = useState(AUDIENCES[0].id);
   const tabsRef = useRef<Array<HTMLButtonElement | null>>([]);
@@ -92,22 +93,24 @@ export function AudienceSwitcher() {
   }
 
   return (
-    <Reveal as="section" id="pour-qui" className="bg-cream-50">
-      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12 lg:py-32">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-3xl">
-            <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Pour qui</p>
-            <h2 className="mt-3 font-display text-[clamp(2.1rem,4.4vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.015em] text-navy-900">
-              Le même dossier, adapté à votre métier.
-            </h2>
+    <Reveal as={embedded ? 'div' : 'section'} id={embedded ? undefined : 'pour-qui'} className={embedded ? undefined : 'bg-cream-50'}>
+      <div className={embedded ? '' : 'mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12 lg:py-32'}>
+        {!embedded && (
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div className="max-w-3xl">
+              <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Pour qui</p>
+              <h2 className="mt-3 font-display text-[clamp(2.1rem,4.4vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.015em] text-navy-900">
+                Le même dossier, adapté à votre métier.
+              </h2>
+            </div>
           </div>
-        </div>
+        )}
 
         <div
           role="tablist"
           aria-label="Choisir un profil"
           onKeyDown={onKeyDown}
-          className="mt-10 flex flex-wrap gap-2 rounded-full border hairline bg-white/70 p-1.5"
+          className={`${embedded ? 'mt-2' : 'mt-10'} flex flex-wrap gap-2 rounded-full border hairline bg-white/70 p-1.5`}
         >
           {AUDIENCES.map((a, i) => {
             const isActive = a.id === active;
@@ -124,7 +127,7 @@ export function AudienceSwitcher() {
                 aria-controls={`audience-panel-${a.id}`}
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => setActive(a.id)}
-                className={`relative min-h-[40px] rounded-full px-4 py-2 text-[0.82rem] font-medium transition-colors sm:px-5 ${
+                className={`relative min-h-[44px] rounded-full px-4 py-2 text-[0.82rem] font-medium transition-colors sm:px-5 ${
                   isActive ? 'text-cream-50' : 'text-slate-500 hover:text-navy-900'
                 }`}
               >

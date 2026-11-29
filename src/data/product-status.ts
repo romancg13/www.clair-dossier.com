@@ -87,6 +87,15 @@ export const operational: ProductStatusEntry[] = [
 
 export const partial: ProductStatusEntry[] = [
   {
+    // Ajout du 2026-11-29 (pages publiques plus simples) : l'accueil annonce
+    // l'analyse ; cette page dit dans quelles limites. La date générale
+    // ci-dessus n'est pas avancée : le reste de la liste n'a pas été revu.
+    label: 'Analyse automatique des documents',
+    detail:
+      'Avec votre accord exprès (CGV, art. 6), ClairDossier lit vos pièces et prépare six documents : Résumé IA, Tableau de bord, Chronologie, Dates modifiables, Échéances et calendrier, Relances e-mails (des brouillons, jamais envoyés automatiquement). Le service ouvre progressivement, compte par compte : au 29 novembre 2026, il n’est pas encore proposé à tous les comptes. Vous pouvez désactiver l’analyse à tout moment.',
+    verification: '/securite · /cgv',
+  },
+  {
     label: 'Quotas de dossiers des formules',
     detail:
       'Le contrôle serveur des plafonds de dossiers (vérification et décompte à la validation, exceptions gérées par l’équipe) est écrit et testé hors production ; il n’est pas activé en production à ce jour. Aucune limite n’est appliquée à un abonné tant que son abonnement n’est pas rattaché.',

@@ -4,6 +4,7 @@ import { SCATTERED_DOCS, type DemoPiece } from './demo-dossier';
 import { DocumentGlyph } from './DocumentGlyph';
 import { DemoBadge } from './Stage';
 import { useCinematic } from './useCinematic';
+import { STORY_ANCHOR } from './TroisTemps';
 // Phase 4b — arrière-plan 3D de la scène épinglée (client-only, différé).
 import { CinematicGate } from './cinematics/CinematicGate';
 import { CINEMATIC_SCENES } from './cinematics/scenes';
@@ -19,7 +20,8 @@ import { CINEMATIC_SCENES } from './cinematics/scenes';
  * Ailleurs : composition statique équivalente (même contenu, même ordre).
  */
 
-export const STORY_ANCHOR = 'comment-ca-fonctionne';
+// Ancre partagée avec la section « Comment ça marche » de l'accueil (TroisTemps).
+export { STORY_ANCHOR };
 
 // Positions en px, relatives au centre de la scène (dispersion volontairement irrégulière).
 const SCATTER = [
