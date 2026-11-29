@@ -325,6 +325,8 @@ export const ANSWER_LABELS: Record<string, string> = {
   children: "Nombre d'enfants concernés",
   deathDate: 'Date du décès',
   heirCount: "Nombre d'héritiers connus",
+  // Création en deux étapes (web) : nom proposé d'après les fichiers, à affiner après l'analyse.
+  titre_provisoire: 'Nom proposé automatiquement',
 };
 
 export function answerLabel(key: string): string {
