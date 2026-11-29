@@ -7,6 +7,7 @@
 @source not "./recette"; /* VITE_RECETTE */
 @source not "../recette"; /* VITE_RECETTE */
 @source not "./components/clarte"; /* VITE_HOME_CLARTE */
+@source not "./demo"; /* VITE_DEMO_BACKEND */
 
 /* Sous-ensembles latins uniquement (Phase 4b, perf) : couvrent le français (accents, œ, €) ;
    10 @font-face au lieu de 65 dans la CSS bloquante (Inter 300 retiré : aucun

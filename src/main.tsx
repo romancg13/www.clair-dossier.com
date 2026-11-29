@@ -32,6 +32,8 @@ const app = (
 // serveur. Coquille SPA vierge (routes privées, fallback) : rendu client
 // classique, comportement inchangé.
 demarrerPwa();
+// Démonstration isolée (build VITE_DEMO_BACKEND=1 uniquement) : bandeau et serveur dans le navigateur, hors de l'arbre du site.
+if (import.meta.env.VITE_DEMO_BACKEND === '1') void import('./demo/mount').then((m) => m.mountDemo());
 if (container.firstElementChild) {
   void preloadForPath(window.location.pathname).finally(() => hydrateRoot(container, app));
 } else {

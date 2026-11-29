@@ -8,15 +8,15 @@
 //   exception illimitée j.gomes, console admin sans MFA (rôle serveur seul),
 //   notifications, champs immuables.
 //
-// Hors CI (dépendance non déclarée dans package.json, volontairement) :
-//   npm install --no-save @electric-sql/pglite
+// Bouchons et rejeu des migrations : tests/sql/stubs.mjs (partagés avec la démonstration isolée).
 //   node tests/sql/migrations.pglite.mjs
 // ou PGLITE_MODULE=/chemin/vers/@electric-sql/pglite/dist/index.js
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { STUBS, applyMigrations, migrationFiles, migrationSql } from './stubs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -27,53 +27,6 @@ const { PGlite } = mod;
 
 const db = new PGlite();
 
-const STUBS = `
-  create schema if not exists auth;
-  create schema if not exists storage;
-  create schema if not exists net;
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  grant usage on schema public, auth, storage to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-
-  create table auth.users (
-    id uuid primary key default gen_random_uuid(),
-    email text,
-    email_confirmed_at timestamptz,
-    raw_user_meta_data jsonb not null default '{}'::jsonb,
-    created_at timestamptz not null default now()
-  );
-  create function auth.jwt() returns jsonb language sql stable as $$
-    select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
-  $$;
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(auth.jwt() ->> 'sub', '')::uuid
-  $$;
-  grant execute on function auth.jwt(), auth.uid() to anon, authenticated, service_role;
-
-  create table storage.buckets (id text primary key, name text, public boolean);
-  create table storage.objects (
-    id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid
-  );
-  alter table storage.objects enable row level security;
-  create function storage.foldername(name text) returns text[] language sql immutable as $$
-    select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
-  $$;
-
-  create table net.calls (id bigserial primary key, url text, body jsonb, at timestamptz default now());
-  create function net.http_post(
-    url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb,
-    headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 5000
-  ) returns bigint language plpgsql security definer as $$
-  declare v bigint;
-  begin
-    insert into net.calls (url, body) values (url, body) returning id into v;
-    return v;
-  end $$;
-`;
 
 let passed = 0;
 let failed = 0;
@@ -155,21 +108,16 @@ await db.exec(STUBS);
 const ADMIN = await newUser('prestige.seller@icloud.com');
 const JGOMES = await newUser('j.gomes@avocats-gojuris.fr');
 
-const files = readdirSync(join(root, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
-for (const f of files) {
-  const sql = readFileSync(join(root, 'supabase', 'migrations', f), 'utf8')
-    // Extension non disponible dans PGlite : remplacée par le bouchon net.http_post.
-    .replace(/create extension if not exists pg_net;/gi, '');
-  try {
-    await db.exec(sql);
-  } catch (e) {
-    console.error(`✖ Échec de la migration ${f} : ${e.message}`);
-    process.exit(1);
-  }
+const files = migrationFiles();
+try {
+  await applyMigrations(db, files);
+} catch (e) {
+  console.error(`✖ ${e.message}`);
+  process.exit(1);
 }
 // Idempotence : rejouer la dernière migration ne doit ni échouer ni dupliquer.
 const last = files[files.length - 1];
-await db.exec(readFileSync(join(root, 'supabase', 'migrations', last), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+await db.exec(migrationSql(last));
 console.log(`Migrations appliquées : ${files.length} (+ rejeu de ${last})\n`);
 // 20261128120000 : l'interrupteur général est fermé par défaut. Les tests historiques du
 // moteur (activation par dossier) supposent l'analyse ouverte ; les tests de l'activation
@@ -2537,7 +2485,7 @@ await test('Supervision : installation sans le moteur IA — lecture disponible,
   const sansIa = files.filter((f) => f < '20261023' || f.startsWith('20261103') || f.startsWith('20261125140000') || f.startsWith('20261125150000'));
   assert.ok(sansIa.includes('20261125140000_supervision_fondateur.sql'));
   for (const f of sansIa) {
-    await db2.exec(readFileSync(join(root, 'supabase', 'migrations', f), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+    await db2.exec(migrationSql(f));
   }
   const client2 = await insert('client@test.local');
   const as = (id) => db2.exec(`set role authenticated; set request.jwt.claims = '${JSON.stringify({ sub: id, role: 'authenticated' })}';`);
@@ -2565,7 +2513,7 @@ await test('intelligence : installable sans le moteur IA (même base que la prod
   const db3 = new PGlite();
   await db3.exec(STUBS);
   const sansIa = files.filter((f) => f < '20261023' || f.startsWith('20261103') || f.startsWith('20261125140000') || f.startsWith('20261125150000') || f.startsWith('20261126120000'));
-  for (const f of sansIa) await db3.exec(readFileSync(join(root, 'supabase', 'migrations', f), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+  for (const f of sansIa) await db3.exec(migrationSql(f));
   const r = await db3.query(`select to_regclass('public.client_automations') as t, to_regclass('public.ai_jobs') as ia`);
   assert.equal(r.rows[0].t, 'client_automations');
   assert.equal(r.rows[0].ia, null, 'le moteur IA n’est pas installé');
