@@ -5590,5 +5590,133 @@ console.log('\nCollaborateurs : comptes à plusieurs utilisateurs (2026120112000
   });
 }
 
+console.log('\nDemandes de devis : catalogue des options, sur devis seulement (20261201170000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201170000_demandes_devis.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201170000_demandes_devis.down.sql'), 'utf8');
+  const C1 = await newUser('devis-1@test.fr');
+  const C2 = await newUser('devis-2@test.fr');
+  const liste = (xs) => `{${xs.join(',')}}`;
+  const creer = async (services, message = null, modalite = null) =>
+    (await q('select public.create_quote_request($1::text[], $2, $3) as id', [liste(services), message, modalite]))[0].id;
+  const notifs = async () => { await asSuperuser(); return q(`select user_id, dossier_id, email_status, sms_status from public.admin_notifications where type = 'quote_request'`); };
+  let d1;
+  let d2;
+
+  await test('création : une demande « envoyee », doublons retirés, précision et modalité facultatives', async () => {
+    await asUser(C1);
+    d1 = await creer(['automation-pro', 'redaction-linkedin', 'automation-pro'], '  Deux agences, 40 dossiers.  ', 'les_deux');
+    const [r] = await q('select user_id, services, message, modalite, status, cancelled_at from public.quote_requests where id = $1', [d1]);
+    assert.deepEqual([r.user_id, r.services, r.message, r.modalite, r.status, r.cancelled_at], [C1, ['automation-pro', 'redaction-linkedin'], 'Deux agences, 40 dossiers.', 'les_deux', 'envoyee', null]);
+    await asUser(C2);
+    d2 = await creer(['marque-blanche']);
+    const [s] = await q('select message, modalite from public.quote_requests where id = $1', [d2]);
+    assert.deepEqual([s.message, s.modalite], [null, null]);
+  });
+
+  await test('cloisonnement : un client ne lit ni n’annule la demande d’un autre ; aucune écriture directe', async () => {
+    await asUser(C2);
+    assert.deepEqual((await q('select id from public.quote_requests')).map((r) => r.id), [d2]);
+    await rejects(q('select public.cancel_quote_request($1)', [d1]), /DEVIS_DEJA_CLOSE/);
+    await rejects(q(`insert into public.quote_requests (user_id, services) values ($1, '{marque-blanche}')`, [C2]), /permission denied/);
+    await rejects(q(`update public.quote_requests set status = 'devis_transmis', services = '{api-webhooks}' where id = $1`, [d2]), /permission denied/);
+    await rejects(q('delete from public.quote_requests where id = $1', [d2]), /permission denied/);
+    await asSuperuser();
+    const [r] = await q('select status, services, cancelled_at from public.quote_requests where id = $1', [d1]);
+    assert.deepEqual([r.status, r.services.length, r.cancelled_at], ['envoyee', 2, null]);
+    await asAnon();
+    await rejects(q('select id from public.quote_requests'), /permission denied/);
+    await rejects(q(`select public.create_quote_request('{marque-blanche}')`), /permission denied/);
+  });
+
+  await test('limites : au moins un service, 20 au plus, forme des identifiants, 2 000 caractères, modalité connue', async () => {
+    await asUser(C1);
+    await rejects(creer([]), /DEVIS_SANS_SERVICE/);
+    await rejects(q('select public.create_quote_request(null)'), /DEVIS_SANS_SERVICE/);
+    await rejects(creer(Array.from({ length: 21 }, (_, i) => `service-${i}`)), /DEVIS_TROP_DE_SERVICES/);
+    await rejects(creer(['Marque Blanche']), /check constraint/);
+    await rejects(creer(['a;drop']), /check constraint/);
+    await rejects(creer(['marque-blanche'], 'x'.repeat(2001)), /DEVIS_MESSAGE_TROP_LONG/);
+    await rejects(creer(['marque-blanche'], null, 'abonnement'), /check constraint/);
+    await asSuperuser();
+    assert.equal((await q('select count(*)::int as n from public.quote_requests where user_id = $1', [C1]))[0].n, 1, 'aucun refus ne laisse de ligne');
+  });
+
+  await test('limite : cinq demandes par 24 heures et par compte, puis de nouveau possible', async () => {
+    await asUser(C1);
+    for (let i = 0; i < 3; i++) await creer(Array.from({ length: 20 }, (_, n) => `service-${n}`), 'x'.repeat(2000), 'ponctuelle');
+    await creer(['sso-securite']);
+    await rejects(creer(['sso-securite']), /DEVIS_LIMITE_JOUR/);
+    // Un autre compte n'est pas touché par la limite du premier.
+    await asUser(C2);
+    await creer(['sso-securite']);
+    await asSuperuser();
+    await q(`update public.quote_requests set created_at = now() - interval '25 hours' where user_id = $1 and id <> $2`, [C1, d1]);
+    await asUser(C1);
+    await creer(['sso-securite']);
+  });
+
+  await test('statut : réservé à l’administration, valeurs connues seulement', async () => {
+    await asUser(C1);
+    await rejects(q(`select public.admin_set_quote_request_status($1, 'devis_transmis')`, [d1]), /DEVIS_RESERVE_ADMIN/);
+    await asUser(ADMIN);
+    assert.ok((await q('select id from public.quote_requests')).length >= 7, 'l’administration lit toutes les demandes');
+    await rejects(q(`select public.admin_set_quote_request_status($1, 'accepte')`, [d1]), /DEVIS_STATUT_INCONNU/);
+    await rejects(q(`update public.quote_requests set status = 'close' where id = $1`, [d1]), /permission denied/);
+    await q(`select public.admin_set_quote_request_status($1, 'en_etude')`, [d1]);
+    await q(`select public.admin_set_quote_request_status($1, 'devis_transmis')`, [d1]);
+    await asUser(C1);
+    const [r] = await q('select status, cancelled_at from public.quote_requests where id = $1', [d1]);
+    assert.deepEqual([r.status, r.cancelled_at], ['devis_transmis', null]);
+  });
+
+  await test('annulation : par le client seulement, définitive, sans autre modification', async () => {
+    await asUser(C1);
+    await q('select public.cancel_quote_request($1)', [d1]);
+    const [r] = await q('select status, services, message, cancelled_at from public.quote_requests where id = $1', [d1]);
+    assert.deepEqual([r.status, r.services, r.message], ['close', ['automation-pro', 'redaction-linkedin'], 'Deux agences, 40 dossiers.']);
+    assert.notEqual(r.cancelled_at, null);
+    await rejects(q('select public.cancel_quote_request($1)', [d1]), /DEVIS_DEJA_CLOSE/);
+    // L'administration ne rouvre pas une demande annulée par le client.
+    await asUser(ADMIN);
+    await rejects(q(`select public.admin_set_quote_request_status($1, 'en_etude')`, [d1]), /DEVIS_DEJA_CLOSE/);
+  });
+
+  await test('administration prévenue dans sa console : aucun e-mail, aucun SMS, aucun appel réseau', async () => {
+    await asSuperuser();
+    const appels = (await q('select count(*)::int as n from net.calls'))[0].n;
+    const avant = (await notifs()).length;
+    await asUser(C2);
+    await creer(['agents-ia']);
+    const apres = await notifs();
+    assert.equal(apres.length, avant + 1);
+    assert.ok(apres.every((n) => n.dossier_id === null && n.email_status === 'not_configured' && n.sms_status === 'not_configured'));
+    assert.ok(apres.some((n) => n.user_id === C2));
+    assert.equal((await q('select count(*)::int as n from net.calls'))[0].n, appels, 'aucun appel sortant');
+    // Le client ne voit pas la console.
+    await asUser(C2);
+    assert.equal((await q('select id from public.admin_notifications')).length, 0);
+  });
+
+  await test('retour arrière : demandes, fonctions et lignes de console retirées ; réinstallation rejouable', async () => {
+    await asSuperuser();
+    const autres = (await q(`select count(*)::int as n from public.admin_notifications where type <> 'quote_request'`))[0].n;
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regclass('public.quote_requests') as t,
+        to_regprocedure('public.create_quote_request(text[], text, text)') as creer,
+        to_regprocedure('public.cancel_quote_request(uuid)') as annuler,
+        to_regprocedure('public.admin_set_quote_request_status(uuid, text)') as statut`);
+    assert.deepEqual([r.t, r.creer, r.annuler, r.statut], [null, null, null, null]);
+    assert.equal((await notifs()).length, 0);
+    assert.equal((await q(`select count(*)::int as n from public.admin_notifications`))[0].n, autres, 'les autres notifications restent');
+    await db.exec(RETOUR);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    await asUser(C1);
+    const id = await creer(['pilotage-pro']);
+    assert.deepEqual((await q('select id from public.quote_requests')).map((x) => x.id), [id]);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

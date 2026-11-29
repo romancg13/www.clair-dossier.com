@@ -282,6 +282,7 @@ export function NewDossiersSection({
 
 type NotificationRow = {
   id: string;
+  type?: string;
   dossier_id: string | null;
   user_id: string | null;
   created_at: string;
@@ -319,7 +320,7 @@ export function NotificationsSection({
   const load = useCallback(async () => {
     const { data } = await supabase
       .from("admin_notifications")
-      .select("id,dossier_id,user_id,created_at,read_at,email_status,sms_status,retry_count,last_error")
+      .select("id,type,dossier_id,user_id,created_at,read_at,email_status,sms_status,retry_count,last_error")
       .order("created_at", { ascending: false })
       .limit(100);
     setRows((data as NotificationRow[] | null) ?? []);
@@ -372,7 +373,7 @@ export function NotificationsSection({
               <li key={n.id} className={`rounded-xl border px-4 py-3 text-sm ${n.read_at ? "hairline bg-cream-50" : "hairline-gold bg-gold-500/5"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="min-w-0 flex-1 text-navy-900">
-                    Nouveau dossier créé par {n.user_id ? names[n.user_id] || emails[n.user_id] || "un client" : "un client"}
+                    {n.type === "quote_request" ? "Demande de devis (onglet Demandes) de" : "Nouveau dossier créé par"} {n.user_id ? names[n.user_id] || emails[n.user_id] || "un client" : "un client"}
                   </p>
                   <span className="font-mono text-[0.62rem] text-slate-500">{fmtDate(n.created_at, true)}</span>
                 </div>

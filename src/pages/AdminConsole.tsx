@@ -22,6 +22,7 @@ import {
   SubscriptionsTable,
 } from "../components/admin/AdminAutomation";
 import { AdminRequests } from "../components/admin/AdminRequests";
+import { AdminQuoteRequests } from "../components/admin/AdminQuoteRequests";
 import { AdminRevenue } from "../components/admin/AdminRevenue";
 import { AdminCampaign } from "../components/admin/AdminCampaign";
 import { AdminPrivateAi } from "../components/admin/AdminPrivateAi";
@@ -712,6 +713,7 @@ export function AdminConsole() {
                 ))}
 
               {section === "demandes" && <AdminRequests onError={setError} />}
+              {section === "demandes" && <AdminQuoteRequests emails={emails} onError={setError} />}
               {section === "ia" && <AdminPrivateAi emails={emails} onError={setError} />}
               {section === "supervision" && <AdminSupervision emails={emails} onError={setError} />}
 
