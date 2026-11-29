@@ -1,5 +1,5 @@
-// ClairDossier Intelligence dans la page dossier ORIGINALE (Supabase) : bouton « ClairDossier IA » à droite de
-// « Vos résultats », même composant que la démonstration. Données lues sous RLS (titulaire seulement) ; les actions
+// ClairDossier Intelligence dans la page dossier ORIGINALE (Supabase) : UN seul bouton « ClairDossier IA », dans
+// l'en-tête du dossier (visible depuis les trois onglets), même composant que la démonstration. Données lues sous RLS (titulaire seulement) ; les actions
 // confirmées sont réellement écrites en base : échéance du dossier, ou automatisation exécutée par la base.
 // Activé par le build VITE_INTELLIGENCE=1 (inerte sans la migration 20261126120000).
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -26,8 +26,6 @@ type Props = {
   /** Commande rapide : demande pré-remplie dans le champ du panneau (jamais envoyée d'office). */
   draft?: string | null;
   onDraftDone?: () => void;
-  /** Sans bouton : instance ouverte par une commande rapide depuis un autre onglet. */
-  bare?: boolean;
 };
 
 const today = () => {
@@ -128,7 +126,6 @@ export function DossierIntelligence(p: Props) {
       initial={history}
       draft={p.draft}
       onDraftDone={p.onDraftDone}
-      hideButton={p.bare}
       suggestions={suggestions(ctx)}
       onFile={p.onFile}
       onConfirm={confirm}

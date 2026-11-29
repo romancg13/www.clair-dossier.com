@@ -1,4 +1,5 @@
 import { LEVEL_LABEL, NATURE_LABEL, type AttentionItem, type AttentionLevel, type AttentionResult, type ChangeSummary } from "../../../supabase/functions/_shared/attention.ts";
+import { prioritesVisibles, titreAVerifier } from "../../lib/espace-dossier";
 
 type Props = {
   attention: AttentionResult;
@@ -14,9 +15,6 @@ const LEVEL_STYLE: Record<AttentionLevel, { badge: string; edge: string }> = {
   a_confirmer: { badge: "bg-cream-100 text-slate-600 border-transparent", edge: "border-l-slate-300" },
 };
 
-/** Nombre de priorités visibles d'emblée : au-delà, le client ne lit plus. */
-const VISIBLE = 3;
-
 /** Un point = un titre, UNE action concrète ; conséquence et source au clic. */
 function Item({ item }: { item: AttentionItem }) {
   const s = LEVEL_STYLE[item.level];
@@ -28,7 +26,7 @@ function Item({ item }: { item: AttentionItem }) {
       </p>
       <p className="mt-1 text-sm leading-relaxed text-slate-700">{item.action}</p>
       <details className="mt-1 text-xs leading-relaxed text-slate-600">
-        <summary className="cursor-pointer rounded py-0.5 font-medium text-slate-500 hover:text-navy-900">Pourquoi, et d’où vient l’information</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center rounded py-0.5 font-medium text-slate-500 hover:text-navy-900 sm:min-h-0">Pourquoi, et d’où vient l’information</summary>
         <p className="mt-1">{item.consequence}</p>
         <p className="mt-1 break-words">
           <span className="font-semibold text-slate-500">{NATURE_LABEL[item.nature]} — source : </span>
@@ -46,20 +44,20 @@ function Item({ item }: { item: AttentionItem }) {
  * supabase/functions/_shared/attention.ts (déterministes, sans IA).
  */
 export function AttentionBox({ attention, changes, sinceNote }: Props) {
-  const all = [...attention.items, ...attention.more];
-  const items = all.slice(0, VISIBLE);
-  const more = all.slice(VISIBLE);
+  // Toutes les urgences, puis trois priorités au plus ; le reste derrière « Voir tout ».
+  const { visibles: items, reste: more } = prioritesVisibles([...attention.items, ...attention.more]);
   const total = attention.total;
   const since = changes && !changes.firstVisit ? changes.since : null;
+  const changed = Boolean(changes && since && changes.entries.length > 0);
+  // Aucun bloc vide : sans point à vérifier ni changement depuis la dernière visite, rien n'est rendu.
+  if (total === 0 && !changed) return null;
   return (
     <section aria-labelledby="attention-title" className="rounded-2xl border hairline bg-white p-5 shadow-card sm:p-6">
       <h2 id="attention-title" className="font-display text-xl text-navy-900">
-        {total === 0 ? "Rien à faire pour le moment" : total === 1 ? "1 point demande votre attention" : `À faire — ${Math.min(total, VISIBLE)} priorité${Math.min(total, VISIBLE) > 1 ? "s" : ""}`}
+        {total === 0 ? "Depuis votre dernière visite" : titreAVerifier(total)}
       </h2>
 
-      {total === 0 ? (
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">D’après les pièces analysées, rien ne demande de décision de votre part.</p>
-      ) : (
+      {total > 0 && (
         <ul className="mt-3 space-y-2">
           {items.map((it) => (
             <Item key={it.id} item={it} />
@@ -69,8 +67,8 @@ export function AttentionBox({ attention, changes, sinceNote }: Props) {
 
       {more.length > 0 && (
         <details className="mt-2">
-          <summary className="cursor-pointer rounded-lg py-1.5 text-sm font-medium text-slate-600 hover:text-navy-900">
-            {more.length === 1 ? "1 autre point, moins pressant" : `${more.length} autres points, moins pressants`}
+          <summary className="flex min-h-11 cursor-pointer items-center rounded-lg py-1.5 text-sm font-medium text-slate-600 hover:text-navy-900 sm:min-h-0">
+            Voir tout ({total})
           </summary>
           <ul className="mt-2 space-y-2">
             {more.map((it) => (
@@ -80,9 +78,9 @@ export function AttentionBox({ attention, changes, sinceNote }: Props) {
         </details>
       )}
 
-      {changes && since && changes.entries.length > 0 && (
+      {changes && since && changed && (
         <details className="mt-2 text-sm text-slate-700">
-          <summary className="cursor-pointer rounded-lg py-1.5 font-medium text-slate-600 hover:text-navy-900">
+          <summary className="flex min-h-11 cursor-pointer items-center rounded-lg py-1.5 font-medium text-slate-600 hover:text-navy-900 sm:min-h-0">
             Depuis votre dernière visite du {new Date(since).toLocaleDateString("fr-FR", { day: "2-digit", month: "long" })}
             {sinceNote ? ` (${sinceNote})` : ""} : {changes.entries.map((e) => e.label.toLowerCase()).join(", ")}
           </summary>

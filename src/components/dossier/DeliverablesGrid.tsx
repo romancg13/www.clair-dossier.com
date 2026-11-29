@@ -21,13 +21,15 @@ type Props = {
   catalogHint?: boolean;
   /** Actions placées à droite du titre (ex. bouton ClairDossier IA). */
   actions?: ReactNode;
+  /** Une action discrète par ligne, au plus (ex. commande rapide ClairDossier IA). */
+  rowAction?: (doc: { key: DeliverableKey; label: string }) => ReactNode;
 };
 
 const VIEW_ORDER = ["pdf", "csv", "ics"];
 const ext = (n: string) => n.split(".").pop()?.toLowerCase() ?? "";
 
 /** Les six résultats ClairDossier : Voir, Télécharger, autres formats au clic, un seul ZIP. */
-export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadAll, actions, catalogHint = true }: Props) {
+export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadAll, actions, rowAction, catalogHint = true }: Props) {
   const ready = files.length > 0;
   const missing = DELIVERABLE_CATALOG.filter((d) => !files.some((f) => f.key === d.key));
   return (
@@ -46,7 +48,7 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
               type="button"
               onClick={onDownloadAll}
               disabled={busy}
-              className="rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
+              className="min-h-11 rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60 sm:min-h-0"
             >
               {busy ? "Préparation…" : "Tout télécharger (.zip)"}
             </button>
@@ -76,7 +78,7 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     {viewable && (
-                      <button type="button" onClick={() => void viewable.open()} aria-label={`Voir ${d.label}`} className="rounded-full bg-gold-500 px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-gold-400">
+                      <button type="button" onClick={() => void viewable.open()} aria-label={`Voir ${d.label}`} className="min-h-11 rounded-full bg-gold-500 px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-gold-400 sm:min-h-0">
                         Voir
                       </button>
                     )}
@@ -84,12 +86,12 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
                       type="button"
                       onClick={() => void main.download()}
                       aria-label={`Télécharger ${d.label} au format ${ext(main.name).toUpperCase()}`}
-                      className="rounded-full border hairline-strong px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100"
+                      className="min-h-11 rounded-full border hairline-strong px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100 sm:min-h-0"
                     >
                       Télécharger
                     </button>
                     <details className="relative text-xs">
-                      <summary className="cursor-pointer rounded-full px-2 py-1.5 font-medium text-slate-500 hover:text-navy-900" aria-label={`Détails et autres formats — ${d.label}`}>
+                      <summary className="flex min-h-11 cursor-pointer items-center rounded-full px-2 py-1.5 font-medium text-slate-500 hover:text-navy-900 sm:min-h-0" aria-label={`Détails et autres formats — ${d.label}`}>
                         Détails
                       </summary>
                       <div className="mt-2 w-full max-w-sm rounded-xl bg-cream-50 p-3 text-slate-600 sm:absolute sm:right-0 sm:z-10 sm:w-72 sm:shadow-card">
@@ -103,7 +105,7 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
                                 type="button"
                                 onClick={() => void f.download()}
                                 aria-label={`Télécharger ${d.label} au format ${ext(f.name).toUpperCase()}`}
-                                className="rounded-full border hairline-strong bg-white px-2.5 py-1 font-mono text-[0.68rem] font-semibold uppercase text-navy-900 hover:bg-cream-100"
+                                className="min-h-11 rounded-full border hairline-strong bg-white px-3 py-1 font-mono text-[0.68rem] font-semibold uppercase text-navy-900 hover:bg-cream-100 sm:min-h-0"
                               >
                                 {ext(f.name)}
                               </button>
@@ -112,6 +114,7 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
                         )}
                       </div>
                     </details>
+                    {rowAction?.(d)}
                   </div>
                 </li>
               );

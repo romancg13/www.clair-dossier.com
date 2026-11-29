@@ -191,7 +191,7 @@ function deadlineItems(analysis: AnalysisData, rows: AttentionDeadline[] | undef
     const base = { nature, source, evidence: d.evidence };
 
     if (!d.date) {
-      items.push({ ...base, id: `hypothese:${d.key}`, level: 'a_confirmer', category: 'hypothese', nature: 'hypothesis', title: `Échéance sans date : ${d.title}`, consequence: 'Sans date retenue, aucun rappel ne peut être programmé pour cette échéance.', action: 'Vérifier la date dans vos pièces puis la saisir dans l’onglet Échéances.' });
+      items.push({ ...base, id: `hypothese:${d.key}`, level: 'a_confirmer', category: 'hypothese', nature: 'hypothesis', title: `Échéance sans date : ${d.title}`, consequence: 'Sans date retenue, aucun rappel ne peut être programmé pour cette échéance.', action: 'Vérifier la date dans vos pièces puis la saisir dans les échéances du dossier.' });
       continue;
     }
     const left = daysBetween(today, d.date);
@@ -215,7 +215,7 @@ function deadlineItems(analysis: AnalysisData, rows: AttentionDeadline[] | undef
       continue;
     }
     if (hypothetical) {
-      items.push({ ...base, id: `hypothese:${d.key}`, date: d.date, level: 'a_confirmer', category: 'hypothese', nature: 'hypothesis', title: `Échéance à confirmer (${frDate(d.date)}) : ${d.title}`, consequence: d.basis ? `Date proposée, non tirée d’une pièce — ${d.basis}.` : 'Date proposée, non tirée d’une pièce.', action: 'Confirmer ou corriger cette date dans l’onglet Échéances.' });
+      items.push({ ...base, id: `hypothese:${d.key}`, date: d.date, level: 'a_confirmer', category: 'hypothese', nature: 'hypothesis', title: `Échéance à confirmer (${frDate(d.date)}) : ${d.title}`, consequence: d.basis ? `Date proposée, non tirée d’une pièce — ${d.basis}.` : 'Date proposée, non tirée d’une pièce.', action: 'Confirmer ou corriger cette date dans les échéances du dossier.' });
     }
   }
   return items;
@@ -262,7 +262,7 @@ export function buildAttention(input: AttentionInput): AttentionResult {
   }
 
   a.missing_items.forEach((m, i) => {
-    items.push({ id: `piece_manquante:${i}`, level: 'a_confirmer', category: 'piece_manquante', nature: 'missing', title: `Pièce manquante : ${m.text}`, source: 'Aucune pièce du dossier', evidence: [], consequence: m.why ? `${m.why.charAt(0).toUpperCase()}${m.why.slice(1)}.`.replace(/\.\.$/, '.') : 'Cette information ne figure dans aucune pièce.', action: 'Déposer la pièce dans l’onglet Pièces si vous l’avez.' });
+    items.push({ id: `piece_manquante:${i}`, level: 'a_confirmer', category: 'piece_manquante', nature: 'missing', title: `Pièce manquante : ${m.text}`, source: 'Aucune pièce du dossier', evidence: [], consequence: m.why ? `${m.why.charAt(0).toUpperCase()}${m.why.slice(1)}.`.replace(/\.\.$/, '.') : 'Cette information ne figure dans aucune pièce.', action: 'Déposer la pièce dans ce dossier si vous l’avez.' });
   });
 
   a.facts.forEach((f, i) => {
