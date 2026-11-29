@@ -5666,5 +5666,150 @@ console.log('\nDemandes de devis : catalogue des options, sur devis seulement (2
   });
 }
 
+console.log('\nMax — mémoire privée, journal sans contenu, actions réservées au titulaire (20261203120000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261203120000_max_memoire.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261203120000_max_memoire.down.sql'), 'utf8');
+  const T = await newUser('max-titulaire@test.fr');
+  const X = await newUser('max-autre@test.fr');
+  const M = await newUser('max-membre@test.fr');
+  const dossier = await insertDossier(T, { title: 'Chantier Max' });
+  const autre = await insertDossier(X, { title: 'Dossier de X' });
+  const piece = async (user, d, name) => {
+    await asUser(user);
+    const [r] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, $4, 'piece') returning id`, [d, user, `${user}/${d}/${name}`, name]);
+    return r.id;
+  };
+  const facture = await piece(T, dossier, 'facture-12.pdf');
+  const contrat = await piece(T, dossier, 'contrat-cadre.pdf');
+  const pieceX = await piece(X, autre, 'facture-x.pdf');
+  await asSuperuser();
+  await q(`insert into public.account_members (owner_id, member_id, email, role, status, accepted_at) values ($1, $2, 'max-membre@test.fr', 'editeur', 'actif', now())`, [T, M]);
+  const demain = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+
+  await test('profil : le titulaire lit, ajoute, modifie et efface le sien ; un autre compte ne voit rien', async () => {
+    await asUser(T);
+    const [p] = await q(`insert into public.max_profil (kind, body) values ('entreprise', '  Martin Rénovation SARL ') returning id, user_id, body`);
+    assert.deepEqual([p.user_id, p.body], [T, 'Martin Rénovation SARL']);
+    await q(`insert into public.max_profil (kind, body) values ('habitude', 'Signer « Jean Martin, gérant »')`);
+    await q(`update public.max_profil set body = 'Martin Rénovation SAS' where id = $1`, [p.id]);
+    assert.equal((await q('select body from public.max_profil where id = $1', [p.id]))[0].body, 'Martin Rénovation SAS');
+    await rejects(q(`insert into public.max_profil (kind, body) values ('entreprise', 'Deuxième entreprise')`), /duplicate|unique/);
+    await rejects(q(`insert into public.max_profil (kind, body) values ('secret', 'x')`), /check/);
+    await rejects(q(`insert into public.max_profil (kind, body) values ('habitude', E'ligne\\ncachée')`), /check/);
+    await asUser(X);
+    assert.equal((await q('select id from public.max_profil')).length, 0, 'isolation entre comptes');
+    await q(`update public.max_profil set body = 'piraté' where id = $1`, [p.id]);
+    await q(`delete from public.max_profil where id = $1`, [p.id]);
+    await rejects(q(`insert into public.max_profil (user_id, kind, body) values ($1, 'habitude', 'glissé chez T')`, [T]), /row-level security/);
+    // Un membre du compte du titulaire ne voit pas non plus sa mémoire.
+    await asUser(M);
+    assert.equal((await q('select id from public.max_profil')).length, 0, 'jamais partagée avec un membre');
+    await asAnon();
+    await rejects(q('select id from public.max_profil'), /permission denied/);
+    await asUser(T);
+    assert.equal((await q('select body from public.max_profil where id = $1', [p.id]))[0].body, 'Martin Rénovation SAS', 'intact après les tentatives');
+    await q('delete from public.max_profil where id = $1', [p.id]);
+    assert.equal((await q('select id from public.max_profil')).length, 1, 'effacement par le titulaire');
+  });
+
+  await test('profil : 30 lignes au plus, propriétaire et date de création figés', async () => {
+    await asUser(T);
+    for (let i = 0; i < 29; i++) await q(`insert into public.max_profil (kind, body) values ('correction', $1)`, [`Correction ${i}`]);
+    await rejects(q(`insert into public.max_profil (kind, body) values ('correction', 'de trop')`), /PROFIL_PLEIN/);
+    const [l] = await q(`select id, created_at from public.max_profil limit 1`);
+    await q(`update public.max_profil set user_id = $1, created_at = '2000-01-01' where id = $2`, [X, l.id]);
+    const [apres] = await q('select user_id, created_at from public.max_profil where id = $1', [l.id]);
+    assert.deepEqual([apres.user_id, String(apres.created_at)], [T, String(l.created_at)], 'propriétaire et date figés');
+    await q(`delete from public.max_profil where kind = 'correction'`);
+  });
+
+  await test('classement : réservé au titulaire, catégorie validée, idempotent, journal sans contenu', async () => {
+    const changes = JSON.stringify([{ document_id: facture, category: 'factures' }, { document_id: contrat, category: 'contrats' }]);
+    for (const u of [X, M]) {
+      await asUser(u);
+      await rejects(q('select public.max_classer_pieces($1, $2::jsonb, $3)', [dossier, changes, 'k1']), /DOSSIER_INTROUVABLE/);
+    }
+    await asUser(T);
+    await rejects(q('select public.max_classer_pieces($1, $2::jsonb, $3)', [dossier, JSON.stringify([{ document_id: facture, category: 'secret' }]), 'k0']), /CATEGORIE_INVALIDE/);
+    await rejects(q('select public.max_classer_pieces($1, $2::jsonb, $3)', [dossier, JSON.stringify([{ document_id: pieceX, category: 'factures' }]), 'k0']), /PIECE_INTROUVABLE/);
+    await rejects(q('select public.max_classer_pieces($1, $2::jsonb, $3)', [dossier, '{}', 'k0']), /ENTREE_INVALIDE/);
+    assert.equal((await q('select count(*)::int as n from public.max_journal'))[0].n, 0, 'un refus n’écrit rien');
+    assert.equal((await q('select public.max_classer_pieces($1, $2::jsonb, $3) as n', [dossier, changes, 'k1']))[0].n, 2);
+    assert.equal((await q('select public.max_classer_pieces($1, $2::jsonb, $3) as n', [dossier, changes, 'k1']))[0].n, 2, 'même clé : même résultat');
+    const cats = await q('select id, category from public.dossier_documents where dossier_id = $1 order by file_name', [dossier]);
+    assert.deepEqual(cats.map((c) => c.category), ['contrats', 'factures']);
+    const journal = await q('select * from public.max_journal');
+    assert.equal(journal.length, 1, 'une seule exécution journalisée');
+    assert.deepEqual([journal[0].outil, journal[0].statut, journal[0].nb], ['classer_pieces', 'execute', 2]);
+    assert.match(journal[0].idem_key, /^[0-9a-f]{32}$/, 'empreinte seulement');
+    assert.doesNotMatch(JSON.stringify(journal), /facture|contrat|k1/, 'aucun contenu dans le journal');
+    await asUser(X);
+    assert.equal((await q('select id from public.max_journal')).length, 0, 'journal privé');
+    await rejects(q(`insert into public.max_journal (user_id, outil, statut) values ($1, 'x', 'execute')`, [X]), /permission denied|row-level security/);
+    assert.equal((await q('select category from public.dossier_documents where id = $1', [pieceX]))[0].category, null, 'pièce de X intacte');
+  });
+
+  await test('classement : plus de 5 pièces sans confirmation refusé côté serveur', async () => {
+    await asUser(T);
+    const six = JSON.stringify(Array.from({ length: 6 }, () => ({ document_id: facture, category: 'factures' })));
+    await rejects(q('select public.max_classer_pieces($1, $2::jsonb, $3)', [dossier, six, 'k6']), /CONFIRMATION_REQUISE/);
+    assert.equal((await q('select public.max_classer_pieces($1, $2::jsonb, $3, true) as n', [dossier, six, 'k6']))[0].n, 0, 'déjà classée : rien ne change');
+  });
+
+  await test('échéance : ajout et déplacement par le titulaire seulement, date et titre validés, idempotent', async () => {
+    for (const u of [X, M]) {
+      await asUser(u);
+      await rejects(q('select public.max_echeance($1, $2, $3::date, $4)', [dossier, 'Appeler le client', demain, 'e1']), /DOSSIER_INTROUVABLE/);
+    }
+    await asUser(T);
+    await rejects(q('select public.max_echeance($1, $2, $3::date, $4)', [dossier, 'Hier', '2020-01-01', 'e0']), /DATE_INVALIDE/);
+    await rejects(q('select public.max_echeance($1, $2, $3::date, $4)', [dossier, '   ', demain, 'e0']), /ENTREE_INVALIDE/);
+    const [{ id }] = await q('select public.max_echeance($1, $2, $3::date, $4, null, true) as id', [dossier, 'Appeler le client', demain, 'e1']);
+    const [{ id: encore }] = await q('select public.max_echeance($1, $2, $3::date, $4, null, true) as id', [dossier, 'Appeler le client', demain, 'e1']);
+    assert.equal(encore, id, 'même clé : même échéance, aucun doublon');
+    assert.equal((await q('select count(*)::int as n from public.dossier_deadlines where dossier_id = $1', [dossier]))[0].n, 1);
+    const plusTard = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+    await q('select public.max_echeance($1, null, $2::date, $3, $4)', [dossier, plusTard, 'e2', id]);
+    const [dl] = await q('select title, to_char(due_date, $2) as d, description from public.dossier_deadlines where id = $1', [id, 'YYYY-MM-DD']);
+    assert.deepEqual([dl.title, dl.d], ['Appeler le client', plusTard]);
+    assert.match(dl.description, /Max, après votre confirmation/);
+    // Une échéance d'un autre dossier ne se déplace pas par ce biais.
+    await asUser(X);
+    const [{ id: ex }] = await q('select public.max_echeance($1, $2, $3::date, $4) as id', [autre, 'Échéance de X', demain, 'x1']);
+    await asUser(T);
+    await rejects(q('select public.max_echeance($1, null, $2::date, $3, $4)', [dossier, plusTard, 'e3', ex]), /ECHEANCE_INTROUVABLE/);
+  });
+
+  await test('vue d’ensemble : seulement les dossiers de l’appelant, échéances comptées', async () => {
+    await asUser(T);
+    const rows = await q('select * from public.max_dossiers_overview()');
+    assert.deepEqual(rows.map((r) => r.title), ['Chantier Max']);
+    assert.deepEqual([rows[0].pieces, rows[0].en_retard], [2, 0]);
+    assert.equal(rows[0].prochaine_titre, 'Appeler le client');
+    await asUser(M);
+    assert.equal((await q('select * from public.max_dossiers_overview()')).length, 0, 'un membre n’y lit pas les dossiers du titulaire');
+    await asAnon();
+    await rejects(q('select * from public.max_dossiers_overview()'), /permission denied/);
+  });
+
+  await test('fonctions internes non appelables ; retour arrière propre ; réinstallation rejouable', async () => {
+    await asUser(T);
+    await rejects(q('select public.max_titulaire($1)', [dossier]), /permission denied/);
+    await rejects(q(`select public.max_journal_reserver($1, 'classer_pieces', 'z')`, [dossier]), /permission denied/);
+    await asSuperuser();
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regclass('public.max_profil') as p, to_regclass('public.max_journal') as j, to_regprocedure('public.max_echeance(uuid, text, date, text, uuid, boolean)') as e`);
+    assert.deepEqual([r.p, r.j, r.e], [null, null, null]);
+    assert.equal((await q('select category from public.dossier_documents where id = $1', [facture]))[0].category, 'factures', 'les données du client restent');
+    await db.exec(RETOUR);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    await asUser(T);
+    await q(`insert into public.max_profil (kind, body) values ('metier', 'Plombier')`);
+    assert.equal((await q('select id from public.max_profil')).length, 1);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

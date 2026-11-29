@@ -10,8 +10,8 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildAttention } from '../_shared/attention.ts';
 import { usableAnalysis, type AnalysisData, type CoverageInfo } from '../_shared/analysis-model.ts';
-import type { Context } from '../_shared/intelligence/core.ts';
-import { answer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type AssistantReply, type LedgerEntry } from '../_shared/intelligence/assistant-model.ts';
+import { TOOLS, type AutomationRef, type Context, type DeadlineRef, type DossierOverview } from '../_shared/intelligence/core.ts';
+import { MAX_VERSION, answer, orchestrer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type AssistantReply, type LedgerEntry, type ProfilEntry } from '../_shared/intelligence/assistant-model.ts';
 import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest } from '../_shared/intelligence/assistant-request.ts';
 
 const SITE = 'https://www.clair-dossier.com';
@@ -83,19 +83,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if ((count ?? 0) >= ASSISTANT_MESSAGES_PER_HOUR) return reply(429, { error: 'trop_de_demandes' });
 
   // 6. Contexte depuis la base, sous l'identité du titulaire.
-  const [s, a, pieces, deadlines, turns, prefs] = await Promise.all([
+  // Max (20261203) : vue d'ensemble des dossiers, automatisations et profil de travail, sous la même identité.
+  // Fonction ou table absente (migration non installée) : la donnée manque, Max le dit, rien n'échoue.
+  const [s, a, pieces, deadlines, turns, prefs, overview, autos, profil] = await Promise.all([
     caller.from('dossier_ai_settings').select('enabled_at').eq('dossier_id', dossier.id).maybeSingle(),
     caller.from('ai_analyses').select('coverage,data').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle(),
-    caller.from('dossier_documents').select('id,file_name').eq('dossier_id', dossier.id).eq('kind', 'piece').is('deleted_at', null).order('created_at').limit(500),
-    caller.from('dossier_deadlines').select('title,due_date,priority,done,ai_key').eq('dossier_id', dossier.id).limit(200),
+    caller.from('dossier_documents').select('id,file_name,category').eq('dossier_id', dossier.id).eq('kind', 'piece').is('deleted_at', null).order('created_at').limit(500),
+    caller.from('dossier_deadlines').select('id,title,due_date,priority,done,ai_key').eq('dossier_id', dossier.id).limit(200),
     caller.from('assistant_turns').select('author,body').eq('dossier_id', dossier.id).order('created_at', { ascending: false }).limit(6),
     caller.from('assistant_preferences').select('body').limit(12),
+    caller.rpc('max_dossiers_overview'),
+    caller.from('client_automations').select('id,title,status,frequence,jour,heure').neq('status', 'annulee').limit(50),
+    caller.from('max_profil').select('kind,body').order('created_at').limit(30),
   ]);
   // L'analyse n'est transmise au modèle que si l'analyse est activée sur CE dossier.
   const row = s.data?.enabled_at ? (a.data as { coverage: CoverageInfo; data: unknown } | null) : null;
   const usable = usableAnalysis(row?.data);
   const analysis: { coverage: CoverageInfo; data: AnalysisData } | null = row && usable ? { coverage: row.coverage, data: usable } : null;
-  const pieceList = ((pieces.data ?? []) as { id: string; file_name: string }[]);
+  const pieceList = ((pieces.data ?? []) as { id: string; file_name: string; category: string | null }[]);
   const t = today();
   const ctx: Context = {
     title: dossier.title ?? 'Dossier',
@@ -107,6 +112,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
       : null,
     available: parsed.available,
     processing: null,
+    overview: overview.error ? null : ((overview.data ?? []) as DossierOverview[]),
+    deadlines: deadlines.error ? null : ((deadlines.data ?? []) as DeadlineRef[]),
+    automations: autos.error ? null : ((autos.data ?? []) as AutomationRef[]),
     rights: { owner: true, assistant: true, automations: true },
   };
   const history = ((turns.data ?? []) as { author: 'vous' | 'ia'; body: string }[]).reverse().map((h) => ({ from: h.author, text: h.body }));
@@ -134,6 +142,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const run = (onEvent?: (e: AssistantEvent) => void) =>
     answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, question, ctx, history, {
       preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
+      profil: profil.error ? [] : ((profil.data ?? []) as ProfilEntry[]),
       onEvent,
     });
 
@@ -160,6 +169,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
       { user_id: user.id, dossier_id: dossier.id, author: 'vous', body: question.slice(0, 4000) },
       { user_id: user.id, dossier_id: dossier.id, author: 'ia', body: (r.text || '…').slice(0, 4000) },
     ]);
+    // Journal de Max SANS contenu : outil, compétence, statut, version des instructions. Échec sans effet sur la réponse.
+    const competence = orchestrer(question).competence;
+    const lignes = r.steps.slice(0, 10).map((st) => ({
+      user_id: user.id, dossier_id: dossier.id, outil: st.tool, competence, version: MAX_VERSION, nb: 1,
+      statut: !st.ok ? 'refuse' : TOOLS.find((t) => t.name === st.tool)?.level === 2 ? 'propose' : 'execute',
+    }));
+    if (lignes.length) await admin.from('max_journal').insert(lignes).then(() => undefined, () => undefined);
     return publicReply(r);
   };
   if (!parsed.stream) return reply(200, await finish(await run()));
