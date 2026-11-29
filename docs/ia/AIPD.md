@@ -9,8 +9,16 @@ signée, l'analyse automatique reste limitée aux essais sur pièces fictives (i
 par secteur, articles 9, 10, 33, 34 et 36, règlement sur l'IA, fondement du transfert). Documents liés :
 `REGISTRE_TRAITEMENTS.md`, `SOUS_TRAITANTS.md`, `CONFORMITE_ECARTS.md`.
 
+**Complément du 29/11/2026 (§ 6 bis) — toujours NON SIGNÉ, aucun avis recueilli.** Sept traitements ajoutés par
+la branche de travail (commit `0f7b18a`, migrations `20261201120000` à `20261201170000`) : collaborateurs,
+notifications poussées, synthèses partielles, empreintes de fichiers, recherche sur tous les dossiers, demandes
+de devis, fichiers partagés vers l'application. **Aucun n'est installé en production à cette date.** Le reste du
+document n'a pas été réécrit.
+
 Légende : **VÉRIFIÉ** = constaté dans le code, en base ou par essai réel · **SOURCE** = texte officiel consulté
-le 28/11/2026 · **À CONFIRMER** = information ou décision qui manque · **HYPOTHÈSE** = estimation.
+le 28/11/2026 · **À CONFIRMER** = information ou décision qui manque · **HYPOTHÈSE** = estimation. Dans le
+§ 6 bis : **CODE** = lu dans le dépôt le 29/11/2026, sans essai en production · **SOURCE (29/11)** = texte
+officiel relu le 29/11/2026.
 
 ## 1. Nécessité de l'AIPD
 
@@ -273,6 +281,207 @@ d'entretien et plus généralement toutes les pièces du dossier sont couvertes 
 - Suppression d'un dossier : suppression en cascade des analyses et des documents produits.
 - Effacement chez le fournisseur : selon sa politique de conservation (30 jours par défaut).
 
+## 6 bis. Complément du 29/11/2026 — traitements ajoutés par la branche (non installés en production)
+
+**Pourquoi ce complément.** SOURCE (29/11) — RGPD, article 35 § 11 : le responsable réexamine l'analyse d'impact
+« si nécessaire », au moins quand le risque du traitement change
+([CNIL, RGPD chapitre IV](https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre4)). La branche
+ajoute de nouveaux destinataires (collaborateurs, services de push) et de nouvelles données : l'analyse doit les
+couvrir **avant** leur installation.
+
+**État.** Rien de ce qui suit n'est en production. Tout est décrit d'après le code (CODE) et les tests du dépôt
+(`tests/sql/migrations.pglite.mjs`, `tests/collaborators.test.ts`, `tests/push.test.ts`, `tests/partage.test.ts`),
+rejoués en local le 29/11/2026 sur `0f7b18a` (661 tests et 247 tests SQL réussis, 0 échec) : une preuve sur une
+base d'essai, pas un essai en production ni sur un appareil réel. La migration `20261201170000` (demandes de
+devis) a été lue dans l'arbre de travail principal ; elle n'est pas encore dans le commit `0f7b18a` et n'est pas
+couverte par ces tests : à relire sur la version fusionnée.
+
+**Bases légales.** Toutes sont des **propositions À CONFIRMER par le conseil**. Rappel — SOURCE (29/11), article 6
+§ 1 : consentement (a), exécution d'un contrat ou mesures précontractuelles prises à la demande de la personne
+(b), obligation légale (c), intérêts vitaux (d), mission d'intérêt public (e), intérêts légitimes (f)
+([CNIL, RGPD chapitre II](https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2)).
+
+### 6 bis.1 Collaborateurs (migration `20261201120000`)
+
+- **Finalité.** Permettre au titulaire d'un abonnement de faire travailler d'autres personnes sur **ses** dossiers.
+  Deux rôles : lecteur (consulter) ; éditeur (déposer, renommer et classer une pièce, gérer une échéance,
+  renommer le dossier, corriger une date de la chronologie).
+- **Base légale proposée (À CONFIRMER).** Exécution du contrat avec le titulaire (art. 6 § 1 b) pour la fonction.
+  Pour les données du collaborateur : son adresse est saisie par le titulaire **avant** qu'il ait un compte —
+  intérêts légitimes (f) pour l'invitation en attente, puis contrat (b) une fois son compte créé. Pour un client
+  professionnel, le collaborateur agit sous l'autorité du client — SOURCE (29/11), articles 29 et 32 § 4 : les
+  personnes agissant sous l'autorité du responsable ou du sous-traitant ne traitent les données que sur
+  instruction (CNIL, chapitre IV). Savoir qui est responsable de l'habilitation : À CONFIRMER.
+- **Données (CODE).** Adresse e-mail de l'invité, rôle, état (invité, actif, révoqué), dates d'invitation,
+  d'acceptation et de révocation, auteur de la révocation ; auteur réel de chaque dépôt
+  (`dossier_documents.added_by`) et de chaque ligne du journal (`dossier_events.actor_id`), imposés par la base ;
+  marque « collaborateur » sur une correction de chronologie ; quatre lignes au journal d'audit (invité, accepté,
+  révoqué, parti). Le titulaire voit l'adresse et le nom du collaborateur ; le collaborateur voit le nom
+  (ou la structure) et l'adresse du titulaire.
+- **Destinataires.** **Nouveaux destinataires du contenu des dossiers : les collaborateurs**, choisis par le
+  titulaire. Ils voient les dossiers hors corbeille du titulaire, leurs pièces, échéances, journal, analyses
+  publiées et documents approuvés. Aucun e-mail n'est envoyé (aucun nouveau prestataire). **Fournisseur d'IA :
+  une pièce déposée par un collaborateur est une pièce du titulaire.** Elle est lue sous l'acceptation du
+  titulaire (version `ia-2026-11`), son abonnement, ses plafonds de pages et son budget (CODE :
+  `documents_ai_account_enable` lit l'acceptation du propriétaire du dossier ; en-tête de la migration).
+  Le collaborateur n'accepte rien, ne peut rien désactiver, et l'écran ne lui dit pas que sa pièce sera lue par
+  un modèle.
+- **Durée.** La ligne d'adhésion reste après révocation (historique) tant que le compte du titulaire ou du
+  collaborateur existe ; une invitation jamais acceptée n'expire pas : **durées À DÉCIDER**. L'auteur d'un dépôt
+  ou d'une ligne de journal est effacé (mis à vide) si le compte du collaborateur est supprimé.
+- **Mesures (CODE, tests du dépôt).** Accès recalculé à chaque requête : membre actif, rôle, abonnement du
+  titulaire actif, nombre de membres dans le plafond de l'offre, compte non suspendu ; il tombe immédiatement si
+  l'une de ces conditions cesse. Jamais ouverts au collaborateur : abonnement, facturation, acceptation de
+  l'analyse, assistant et préférences, liste des autres membres, corbeille, suppression, clôture, validation,
+  écriture d'un document produit. Acceptation d'une invitation : adresse confirmée et invitation désignée ;
+  s'inviter soi-même est refusé ; 50 invitations par jour au plus. Une pièce ne change ni de compte ni de
+  dossier. Avertissement à l'écran : « N'acceptez que si vous connaissez cette personne. »
+- **Risque résiduel.** (a) Ce qu'un collaborateur a téléchargé reste chez lui après son retrait (dit à l'écran).
+  (b) Sa pièce part chez le fournisseur d'IA sans qu'il en soit informé : information À ÉCRIRE
+  (`CONFORMITE_ECARTS.md`, E17). (c) Adresse mal saisie : un inconnu qui possède cette adresse verrait
+  l'invitation, puis les dossiers s'il accepte ; aucun e-mail de contrôle. (d) Secret professionnel : ouvrir un
+  dossier à un collaborateur est une décision du client, que ClairDossier ne contrôle pas. (e) Aucune
+  journalisation des consultations n'a été trouvée (seuls les dépôts, modifications et téléchargements groupés
+  le sont). (f) Aucun retrait automatique d'un collaborateur inactif.
+
+### 6 bis.2 Notifications poussées (migration `20261201130000`, fonction `push-send`)
+
+- **Finalité.** Prévenir l'utilisateur, sur son appareil, qu'un bilan, une échéance ou des documents l'attendent
+  dans son espace.
+- **Base légale proposée (À CONFIRMER).** Consentement (art. 6 § 1 a) : activation par un clic dans « Mon compte »
+  puis autorisation du navigateur, retirable au même endroit — ou contrat (b). L'abonnement est aussi une
+  information inscrite sur l'appareil : SOURCE (29/11), la CNIL rappelle que le dépôt ou la lecture
+  d'informations sur le terminal demande un consentement, sauf deux exemptions, dont ce qui est strictement
+  nécessaire à un service expressément demandé par l'utilisateur
+  ([CNIL, « Que dit la loi ? »](https://www.cnil.fr/fr/cookies-et-autres-traceurs/regles/cookies/que-dit-la-loi),
+  page du 29/09/2020). Application de l'exemption ici : À CONFIRMER.
+- **Données (CODE).** Par appareil : adresse d'abonnement fournie par le navigateur (elle désigne le service de
+  push et l'appareil), deux clés publiques, type de navigateur (200 caractères au plus), dates, compteur d'échecs.
+  Dix appareils au plus par compte ; un appareil n'appartient qu'à un compte.
+- **Destinataires.** Le **service de push du navigateur de l'utilisateur** — liste fermée dans le code : Google
+  (Chrome, Edge, Opera), Mozilla (Firefox), Apple (Safari, application installée sur iPhone), Microsoft
+  (Windows). Il reçoit un message **sans contenu de dossier** : le titre « ClairDossier »,
+  l'une de trois phrases fixes (« Un bilan de vos dossiers est disponible. », « Une échéance approche. »,
+  « Vos documents sont prêts. »), un lien interne et un identifiant technique. Le titre et le texte de la
+  notification, qui peuvent nommer un dossier ou une échéance, **ne quittent pas la base** (CODE : `push-send`
+  ne lit que l'identifiant, le type et le lien). Le message est chiffré pour l'appareil — SOURCE (29/11),
+  RFC 8291 (novembre 2017) : le contenu est protégé contre l'inspection et la modification par le service de
+  push, mais celui-ci voit quel serveur écrit à quel abonnement, à quelle heure et quelle taille fait le message
+  ([rfc-editor.org](https://www.rfc-editor.org/rfc/rfc8291.html)). Transfert hors Union possible :
+  `SOUS_TRAITANTS.md`, § 1 bis.
+- **Durée.** En base : jusqu'à la désactivation par l'utilisateur, la **déconnexion** (l'abonnement de l'appareil
+  est retiré avec la session), le signalement d'expiration par le service de push, l'abonnement d'un autre
+  compte sur le même appareil, ou la suppression du compte. **Pas de durée maximale ni de purge des abonnements
+  en échec répété : À DÉCIDER.** Chez le service de push : un message non remis est gardé 24 heures au plus,
+  durée demandée par ClairDossier (CODE : en-tête `TTL: 86400`) ; pratiques propres de chaque service :
+  `SOUS_TRAITANTS.md`.
+- **Mesures (CODE).** Message générique construit d'après le type seul ; adresses d'envoi limitées aux quatre
+  services connus (toute autre est refusée et l'abonnement retiré) ; fonction appelable par la base seulement
+  (jeton comparé en temps constant) ; journal réduit à trois compteurs ; bouton « Désactiver sur tous mes
+  appareils » ; rien n'est demandé au navigateur sans clic ; interrupteur invisible tant que la clé publique
+  n'est pas posée dans le build.
+- **Risque résiduel.** (a) La notification s'affiche sur l'écran verrouillé d'un appareil partagé : elle révèle
+  l'usage de ClairDossier, rien du dossier. (b) Le service de push connaît le rythme des notifications d'un
+  appareil. (c) Déconnexion hors ligne : la ligne peut rester en base jusqu'à la prochaine inscription ou
+  expiration. (d) Aucun contrat ne lie ClairDossier aux services de push : qualification (sous-traitant ou
+  destinataire) et fondement du transfert À CONFIRMER.
+
+### 6 bis.3 Synthèses partielles conservées (migration `20261201140000`, table `ai_synthesis_parts`)
+
+- **Finalité.** Synthétiser un dossier très volumineux par lots de pièces et ne jamais payer deux fois un lot déjà
+  synthétisé.
+- **Base légale proposée (À CONFIRMER).** Celle de l'analyse automatique (§ 3 : contrat ou consentement, à trancher).
+- **Données (CODE).** Par lot : synthèse partielle (même nature que l'analyse : faits, dates, parties, montants
+  tirés des pièces), empreinte de la requête du lot, modèle, nombre de jetons, coût.
+- **Destinataires.** Aucun nouveau. Table réservée au serveur : ni le client, ni un collaborateur, ni
+  l'administration par l'interface n'y accèdent. Le fournisseur d'IA reçoit les lots comme il reçoit déjà la
+  synthèse.
+- **Durée.** Supprimées avec le dossier ou le compte ; les lots devenus inutiles sont effacés à la synthèse
+  suivante (CODE : `ai-worker`). Pas de durée propre.
+- **Mesures.** Aucun droit client sur la table ; chaque lot payé est inscrit au registre de consommation
+  (plafonds et budget inchangés).
+- **Risque résiduel.** Faible : une copie intermédiaire de plus d'un contenu déjà conservé (l'analyse). À dire
+  dans la durée de conservation publiée (« analyses et calculs intermédiaires »).
+
+### 6 bis.4 Empreintes de fichiers (migrations `20261130170000` et `20261201140000`)
+
+- **Finalité.** Reconnaître deux fichiers identiques **dans le même compte** pour ne lire (et ne payer) le
+  contenu qu'une fois ; empêcher deux lectures simultanées du même fichier.
+- **Base légale proposée (À CONFIRMER).** Contrat (b), ou intérêts légitimes (f) pour la maîtrise des coûts.
+- **Données (CODE).** Empreinte SHA-256 du contenu de chaque pièce lue (`ai_extractions.content_sha256`) ; pendant
+  une lecture, une réservation (compte, empreinte, pièce) dans `ai_reading_claims`.
+- **Destinataires.** Aucun. L'empreinte n'est envoyée à aucun prestataire.
+- **Durée.** L'empreinte suit la lecture de la pièce (supprimée avec la pièce, le dossier ou le compte). La
+  réservation est rendue à la fin de la lecture ; oubliée, elle cesse de compter après 10 minutes.
+- **Mesures (CODE).** Clé = (compte, empreinte) : **jamais de rapprochement entre comptes** ; tables et fonctions
+  réservées au serveur ; une réservation ne porte que sur une pièce du compte indiqué.
+- **Risque résiduel.** Faible. Une empreinte permet, à qui a accès à la base, de vérifier qu'un fichier connu
+  figure dans un compte : accès limité à l'administration. État de `20261130170000` en production : À CONFIRMER.
+
+### 6 bis.5 Recherche sur tous les dossiers du titulaire (migration `20261201150000`)
+
+- **Finalité.** Retrouver un mot, un nom, une référence ou un montant dans l'ensemble de ses propres dossiers.
+- **Base légale proposée (À CONFIRMER).** Contrat (b).
+- **Données (CODE).** Titres des dossiers, échéances, résumés et éléments des analyses **publiées** (faits, dates,
+  parties, montants, avec la pièce et la page d'origine), 4 000 lignes au plus par compte.
+- **Destinataires.** Aucun. La recherche est faite dans le navigateur du titulaire, par règles, **sans appel à un
+  modèle** ; rien n'est envoyé au fournisseur d'IA ni décompté de l'offre. Le mot recherché n'est pas enregistré.
+- **Durée.** Aucune conservation nouvelle : lecture de données déjà présentes.
+- **Mesures (CODE).** Exécutée avec les droits de l'appelant et filtrée sur son identifiant : un collaborateur
+  ou un administrateur n'y lit que ses propres dossiers ; corbeille exclue ; analyses non publiées exclues.
+- **Risque résiduel.** Les analyses de tous les dossiers sont réunies dans une page ouverte : un appareil laissé
+  sans surveillance expose plus qu'un seul dossier. Au-delà de 4 000 lignes la recherche est annoncée partielle.
+
+### 6 bis.6 Demandes de devis (migration `20261201170000`, lue hors commit — à relire)
+
+- **Finalité.** Recevoir la demande d'un client connecté pour des prestations complémentaires sur devis, et lui
+  répondre.
+- **Base légale proposée (À CONFIRMER).** Mesures précontractuelles prises à la demande de la personne (art. 6
+  § 1 b).
+- **Données (CODE).** Compte demandeur — **coordonnées déjà connues**, aucune n'est redemandée —, services choisis
+  (identifiants du catalogue, 20 au plus), modalité, **message libre** facultatif (2 000 caractères au plus),
+  statut, dates. Aucun montant, aucun paiement.
+- **Destinataires.** L'administration de ClairDossier, dans sa console. Aucun e-mail, aucun SMS, aucun appel
+  externe.
+- **Durée.** Avec le compte (suppression en cascade) ; **durée propre À DÉCIDER** (proposition : 3 ans après la
+  dernière demande, À CONFIRMER).
+- **Mesures (CODE).** Écriture par fonctions seulement ; 5 demandes par 24 heures ; le client lit ses seules
+  demandes ; statut modifiable par un administrateur à double facteur.
+- **Risque résiduel.** Le message libre peut contenir n'importe quoi, y compris des éléments d'un dossier ou des
+  données sensibles : mention de prudence à afficher sous le champ. Les prestations liées aux réseaux sociaux
+  ne doivent recevoir **aucune donnée de dossier** : règle à écrire au devis (`CONFORMITE_ECARTS.md`, E23).
+
+### 6 bis.7 Fichiers partagés vers l'application (`public/sw.js`, page « Ajouter à un dossier »)
+
+- **Finalité.** Sur Android, application installée : « Partager → ClairDossier » pour déposer un fichier dans un
+  dossier sans passer par l'explorateur.
+- **Base légale proposée (À CONFIRMER).** Contrat (b). Stockage sur l'appareil : même question que § 6 bis.2
+  (exemption du service expressément demandé, À CONFIRMER).
+- **Données (CODE).** Les fichiers partagés eux-mêmes (20 fichiers, 25 Mo chacun, 200 Mo en tout au plus), gardés
+  **dans le navigateur de l'utilisateur** (IndexedDB), nulle part ailleurs tant qu'il n'a pas choisi un dossier.
+- **Destinataires.** Aucun avant le choix du dossier ; ensuite le dépôt suit le traitement habituel des pièces.
+- **Durée.** Lus une fois puis effacés à l'ouverture de la page. Un partage jamais ouvert n'est plus valable
+  après **30 minutes** ; il est effacé au premier réveil de l'application qui suit (démarrage ou navigation).
+  Précision honnête : si l'application n'est plus jamais ouverte, les fichiers restent physiquement dans le
+  navigateur jusqu'à ce réveil ou jusqu'à l'effacement des données du site.
+- **Mesures (CODE).** Jamais dans le cache hors connexion ; un seul partage à la fois ; nombre et taille bornés ;
+  envoi plus gros refusé sans être lu ; accepté seulement dans l'application installée ; effacé après un dépôt
+  réussi **et à la déconnexion**.
+- **Risque résiduel.** Appareil partagé ou perdu pendant la fenêtre : les fichiers sont lisibles par qui ouvre
+  l'application avec la session. Fichier partagé alors que personne n'est connecté : la personne qui se
+  connecte sur cet appareil dans les 30 minutes le verrait — À VÉRIFIER par un essai sur appareil réel avant
+  ouverture.
+
+### 6 bis.8 Effet sur les risques du § 4
+
+| Risque | Mesures (CODE) | Reste à décider ou confirmer |
+|---|---|---|
+| Accès d'un collaborateur au-delà de ce que le titulaire voulait | Deux rôles ; accès coupé dès la révocation, la fin de l'abonnement ou le dépassement du plafond ; fonctions sensibles fermées | Essai réel à deux comptes en production (plan de mise en production) ; durée des invitations |
+| Pièce d'un collaborateur lue par le fournisseur d'IA sans information | Acceptation et budget du titulaire | Information du collaborateur et mention dans les textes (E17, E18) |
+| Notification lue par un tiers (service de push, écran verrouillé) | Message sans contenu de dossier, chiffré pour l'appareil | Qualification des services de push ; fondement du transfert (E21) |
+| Fichier partagé resté sur un appareil | Validité de 30 minutes, effacement à la lecture | Essai sur appareil réel, cas de deux comptes |
+| Lecture par le moteur d'un fichier hors de l'espace du titulaire (chemin de fichier libre) | Chemin de forme stricte exigé par la base et par le moteur (`storage_path_valid`, `storagePathSafe`) | **Défaut présent en production tant que la migration et le moteur ne sont pas installés** ; sans exposition tant que l'interrupteur reste sur « pilote » : `docs/recette/PLAN_MISE_EN_PRODUCTION.md`, § 2 |
+
 ## 7. Décision — à compléter et signer par le responsable de traitement
 
 | Point | Décision |
@@ -288,6 +497,10 @@ d'entretien et plus généralement toutes les pièces du dossier sont couvertes 
 | Avis sur la loi de 1971 (art. 54) et sur le règlement IA (art. 50) obtenu le | ……………… |
 | Ouverture aux clients tenus au secret professionnel | ☐ autorisée ☐ refusée ☐ sous conditions : ……………… |
 | Ouverture de l'analyse automatique aux clients | ☐ autorisée à compter du ……………… ☐ refusée |
+| Complément du 29/11 (§ 6 bis) : collaborateurs — risques acceptés, information du collaborateur écrite le | ☐ oui ☐ non · ……………… |
+| Complément du 29/11 : notifications poussées — qualification des services de push et fondement du transfert retenus | ……………… |
+| Complément du 29/11 : durées retenues (adhésions révoquées, invitations en attente, abonnements d'appareil, demandes de devis) | ……………… |
+| Complément du 29/11 : installation des migrations `20261201120000` à `20261201170000` | ☐ autorisée à compter du ……………… ☐ refusée |
 
 Nom, qualité, date, signature : ………………
 

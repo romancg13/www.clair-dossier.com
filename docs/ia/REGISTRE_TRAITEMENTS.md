@@ -6,6 +6,9 @@ des propositions « À CONFIRMER » par un professionnel du droit. Rien n'est si
 Légende : **CODE** = constaté dans le dépôt · **PUBLIÉ** = durée ou mention reprise des textes en ligne
 (`src/data/legal.ts`) · **À CONFIRMER** = non vérifié ou à décider.
 
+**Complément du 29/11/2026** : sections A bis et B bis (traitements ajoutés par la branche, commit `0f7b18a`,
+**non installés en production**), points ouverts 7 à 12. Les lignes existantes n'ont pas été réécrites.
+
 ## 0. Cadre
 
 - **Texte.** RGPD, article 30 : le responsable tient un registre (finalités, catégories de personnes et de
@@ -46,6 +49,25 @@ Légende : **CODE** = constaté dans le dépôt · **PUBLIÉ** = durée ou menti
 | A11 | Mesure d'audience du site public et compteur de clics de campagne | Intérêt légitime ; exemption de consentement à CONFIRMER au regard des critères de la CNIL | Visiteurs | Statistiques agrégées, sans cookie | Plausible (UE) | PUBLIÉ sur la page Sécurité : cible 25 mois, à confirmer | Espaces privés exclus |
 | A12 | Diffusion du site public | Intérêt légitime | Visiteurs | Adresse IP, journaux techniques | GitHub · transfert É.-U. | Selon GitHub : non indiquée | Limite d'usage commercial : `SOUS_TRAITANTS.md` § 4 |
 
+## A bis. Traitements ajoutés le 29/11/2026 — non installés en production
+
+Source : migrations `20261201120000` à `20261201170000`, fonction `push-send`, `public/sw.js`, fonction
+`delete-account`. Détail, mesures et risques : `AIPD.md`, § 6 bis. Rappel du contenu du registre — RGPD,
+article 30 § 1 : finalités, catégories de personnes et de données, destinataires, transferts, délais
+d'effacement, mesures de sécurité ([CNIL, RGPD chapitre IV](https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre4),
+relu le 29/11/2026).
+
+| N° | Traitement et finalité | Base légale proposée (À CONFIRMER) | Personnes | Données | Destinataires · transferts | Durée | Mesures · remarques |
+|---|---|---|---|---|---|---|---|
+| A13 | **Collaborateurs** : le titulaire invite des personnes à travailler sur ses dossiers (lecteur ou éditeur) ; journal de l'auteur réel | Contrat avec le titulaire (art. 6 § 1 b) ; pour l'adresse de l'invité avant son inscription : intérêts légitimes (f) | Titulaires ; collaborateurs invités ; tiers cités dans les pièces | Adresse e-mail de l'invité, rôle, état, dates, auteur d'une révocation ; auteur de chaque dépôt et de chaque ligne du journal ; contenu des dossiers rendu visible au collaborateur | **Les collaborateurs** (nouveaux destinataires du contenu des dossiers) ; Supabase. Aucun e-mail. Anthropic inchangé : la pièce d'un collaborateur est lue sous l'acceptation et le budget du **titulaire** · transfert É.-U. (Anthropic) | Adhésion révoquée et invitation en attente : pas de purge, **À DÉCIDER** ; auteur effacé si son compte est supprimé | Accès revérifié à chaque requête ; perte d'accès immédiate ; abonnement, facturation, assistant, corbeille, suppression fermés. Information du collaborateur : écart E17 |
+| A14 | **Notifications poussées** : prévenir sur l'appareil qu'un bilan, une échéance ou des documents attendent | Consentement (a) ou contrat (b) ; inscription sur le terminal : exemption à confirmer | Clients, collaborateurs qui l'activent | Adresse d'abonnement de l'appareil, deux clés publiques, type de navigateur, dates, compteur d'échecs. Message : titre fixe, phrase générique, lien interne — **aucun contenu de dossier** | Service de push du navigateur : Google, Mozilla, Apple ou Microsoft · **transfert hors UE possible** (`SOUS_TRAITANTS.md` § 1 bis) ; Supabase | Jusqu'à désactivation, **déconnexion**, expiration signalée, autre compte sur l'appareil ou suppression du compte ; pas de durée maximale : **À DÉCIDER**. Message non remis : 24 h au plus chez le service de push (durée demandée) | Message chiffré pour l'appareil ; liste fermée de services ; 10 appareils par compte ; absent des textes publiés (écart E21) |
+| A15 | **Synthèses partielles** des dossiers très volumineux (`ai_synthesis_parts`) | Celle de l'analyse (A4) | Idem A3 | Synthèse par lot de pièces, empreinte du lot, modèle, jetons, coût | Supabase ; Anthropic (déjà destinataire de la synthèse) · transfert É.-U. | Avec le dossier ; lots inutiles effacés à la synthèse suivante | Table réservée au serveur ; chaque lot inscrit au registre de consommation |
+| A16 | **Empreintes de fichiers** : ne pas lire deux fois le même fichier dans un compte ; réservation pendant une lecture | Contrat (b) ou intérêts légitimes (f) | Clients | Empreinte SHA-256 du contenu d'une pièce ; réservation (compte, empreinte, pièce) | Supabase seulement ; rien n'est envoyé à un prestataire | Empreinte : avec la pièce. Réservation : fin de la lecture, 10 minutes au plus si oubliée | **Jamais de rapprochement entre comptes** ; tables réservées au serveur |
+| A17 | **Recherche sur tous les dossiers** du titulaire | Contrat (b) | Clients ; tiers cités dans les analyses | Titres, échéances, résumés et éléments des analyses publiées (4 000 lignes au plus) | Aucun : recherche faite dans le navigateur, **sans appel à un modèle** | Aucune conservation nouvelle ; le mot cherché n'est pas enregistré | Droits de l'appelant ; corbeille et analyses non publiées exclues |
+| A18 | **Demandes de devis** pour des prestations complémentaires | Mesures précontractuelles à la demande de la personne (b) | Clients connectés | Compte demandeur (coordonnées **déjà connues**), services choisis, modalité, **message libre** (2 000 caractères), statut, dates | Administration de ClairDossier (console) ; Supabase. Aucun e-mail ni SMS | Avec le compte ; durée propre **À DÉCIDER** | 5 demandes par 24 h ; écriture par fonctions ; migration lue hors commit, à relire |
+| A19 | **Fichiers partagés vers l'application** (Android, application installée) | Contrat (b) ; stockage sur le terminal : exemption à confirmer | Utilisateurs de l'application installée | Les fichiers partagés (20 fichiers, 200 Mo au plus) | Aucun : gardés **dans le navigateur de l'utilisateur** jusqu'au choix du dossier | Effacés à la lecture, après un dépôt réussi et à la déconnexion ; non valables après 30 minutes, effacés au réveil suivant de l'application | Jamais dans le cache hors connexion ; un seul partage à la fois |
+| A20 | **Suppression du compte par son titulaire** (« Mon compte ») : exercice du droit à l'effacement | Obligation légale (c) : réponse à une demande d'effacement — À CONFIRMER | Clients, collaborateurs | Identifiant du compte ; tout ce que le compte contient est effacé | Supabase | Immédiat : fichiers d'abord, compte ensuite ; les tables liées suivent par cascade. Restent : pièces comptables chez Stripe (A2), sauvegardes de l'hébergeur (durée À CONFIRMER) | Mot de confirmation ; identité tirée du jeton seulement ; **l'abonnement Stripe n'est pas résilié** par la suppression (dit à l'écran) : écart E20 |
+
 ## B. Traitements effectués pour le compte des clients professionnels (article 30 § 2)
 
 Catégories de clients : artisans, commerçants, TPE et PME, professions libérales, avocats, experts-comptables,
@@ -62,10 +84,23 @@ traitement du contenu de ses dossiers (À CONFIRMER, voir § 0).
 Mesures : celles du § 0. Assistance au client en cas de violation de données et pour ses propres analyses
 d'impact : prévue au projet de contrat, délai de 48 heures à valider.
 
+### B bis. Ajouts du 29/11/2026 — non installés en production
+
+| N° | Traitement | Personnes | Données | Sous-traitants ultérieurs · transferts | Durée | Remarques |
+|---|---|---|---|---|---|---|
+| B5 | Accès des collaborateurs du client à ses dossiers | Le client, ses collaborateurs ; personnes citées dans les pièces | Idem B1 ; adresse et rôle des collaborateurs ; auteur des dépôts | Supabase (Francfort) ; Anthropic pour les pièces déposées, sous l'acceptation du client · transfert É.-U. | Idem A13 | Le client choisit et habilite ses collaborateurs : à écrire au contrat de sous-traitance (`DPA_PROJET.md`) |
+| B6 | Notifications poussées aux utilisateurs du client | Le client et ses collaborateurs | Idem A14, sans contenu de dossier | Service de push du navigateur · transfert hors UE possible | Idem A14 | — |
+| B7 | Synthèses partielles, empreintes, recherche | Idem B1 | Idem A15 à A17 | Idem B2 | Idem A15 à A17 | — |
+
 ## C. Non en service — à inscrire avant toute activation
 
 Connexion Gmail et Outlook ; adresse de dépôt par e-mail ; essai pour prospects ; notifications de
 l'application mobile ; SMS d'alerte. Source : relevés internes (`docs/recette/ETAT_FONCTIONNALITES.md`).
+
+Précision du 29/11/2026 : les notifications poussées de l'application installable (navigateur) sont décrites en
+A14 ; celles de l'application mobile native (`device_push_tokens`) restent ici. Les traitements A13 à A20 ne
+sont pas en service non plus : ils attendent la validation de la démonstration et les décisions D9 à D15
+(`CONFORMITE_ECARTS.md`).
 
 ## D. Points ouverts
 
@@ -76,5 +111,12 @@ l'application mobile ; SMS d'alerte. Source : relevés internes (`docs/recette/E
    contact, prospection.
 5. Purges automatiques : vérifier que chaque durée publiée est réellement appliquée.
 6. Fondement de chaque transfert vers les États-Unis.
+7. Collaborateurs : qualité (personnes agissant sous l'autorité du client, ou destinataires) ; information du
+   collaborateur ; durée des adhésions révoquées et des invitations en attente (A13, B5).
+8. Services de push des navigateurs : sous-traitants, destinataires ou tiers ; fondement du transfert (A14).
+9. Durée de conservation des abonnements d'appareil et des demandes de devis (A14, A18).
+10. Suppression du compte : sort de l'abonnement en cours ; durée des sauvegardes de l'hébergeur (A20).
+11. Stockage sur le terminal (abonnement push, fichiers partagés) : exemption de consentement à confirmer.
+12. `20261130170000` (empreintes) : état en production à confirmer (A16).
 
 *Ce document n'est pas un avis juridique.*
