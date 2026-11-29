@@ -95,7 +95,7 @@ export function Attention({ elements, aDesNotes, onLu, onOuvrir }: { elements: E
     );
   }
   return (
-    <section aria-labelledby="attention-titre" className="mt-8 rounded-2xl border hairline-gold bg-gold-500/10 p-5">
+    <section id="attention" aria-labelledby="attention-titre" className="mt-8 rounded-2xl border hairline-gold bg-gold-500/10 p-5">
       <h2 id="attention-titre" className="font-display text-xl font-semibold text-navy-900">
         Ce qui nécessite mon attention
       </h2>

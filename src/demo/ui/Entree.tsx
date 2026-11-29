@@ -24,7 +24,7 @@ interface Parcours {
 
 const PARCOURS: Parcours[] = [
   { cle: 'premier', titre: 'Créer mon premier dossier', detail: 'Nouveau client. Trois documents fictifs sont déjà prêts : il reste un clic.', profil: 'nouveau', vers: NEW_DOSSIER_PATH, exemples: true },
-  { cle: 'urgence', titre: 'Retrouver une urgence', detail: 'Artisan. Une échéance est en retard : elle est en tête de Mon compte.', profil: 'artisan', vers: '/compte' },
+  { cle: 'urgence', titre: 'Retrouver une urgence', detail: 'Artisan. Une échéance est en retard : elle est signalée dès l’arrivée.', profil: 'artisan', vers: '/compte' },
   { cle: 'equipe', titre: 'Travailler à plusieurs', detail: 'PME. Un collaborateur actif, une invitation en attente.', profil: 'pme', vers: '/compte#collaborateurs' },
   { cle: 'option', titre: 'Demander une option', detail: 'PME. Le catalogue, puis une demande de devis.', profil: 'pme', vers: '/compte#personnaliser' },
 ];

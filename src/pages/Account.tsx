@@ -421,6 +421,17 @@ export function Account() {
             </p>
           )}
 
+          {/* Urgence visible d'emblée : une seule ligne quand une échéance est dépassée (détail dans le bloc d'attention). */}
+          {!isAdmin && enRetard.size > 0 && (
+            <a href="#attention" className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-800">
+              <span aria-hidden="true">●</span>
+              {attention.echeances.filter((e) => e.due_date < today).length === 1
+                ? '1 échéance en retard'
+                : `${attention.echeances.filter((e) => e.due_date < today).length} échéances en retard`}
+              <span className="ml-auto underline underline-offset-4">Voir</span>
+            </a>
+          )}
+
           {/* 1. Créer un dossier */}
           <CreerDossier />
 

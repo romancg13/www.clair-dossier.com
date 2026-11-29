@@ -49,7 +49,7 @@ export function PersonalizeSpace({ force = false }: { force?: boolean }) {
 function Catalogue({ demo }: { demo: boolean }) {
   const { user } = useAuth();
   const userId = demo ? undefined : user?.id;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => typeof window !== "undefined" && window.location.hash === "#personnaliser");
   const [selection, setSelection] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [modalite, setModalite] = useState<string | null>(null);
