@@ -99,14 +99,14 @@ export function AiAccountConsent({ userId }: { userId: string }) {
             type="button"
             onClick={postpone}
             disabled={pending}
-            className="min-h-11 rounded-full border hairline px-5 py-2.5 text-sm font-semibold text-navy-900 transition-colors hover:bg-cream-50 disabled:opacity-60"
+            className="rounded-full border hairline px-5 py-2.5 text-sm font-semibold text-navy-900 transition-colors hover:bg-cream-50 disabled:opacity-60"
           >
             Plus tard
           </button>
           <button
             type="submit"
             disabled={!checked || pending}
-            className="min-h-11 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
+            className="rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
           >
             {pending ? 'Activation…' : 'Accepter et activer'}
           </button>
@@ -137,7 +137,7 @@ export function AiAccountPanel({ userId }: { userId: string }) {
             type="button"
             onClick={() => void disable()}
             disabled={pending}
-            className="mt-4 min-h-11 rounded-full border hairline px-4 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-cream-50 disabled:opacity-60"
+            className="mt-4 rounded-full border hairline px-4 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-cream-50 disabled:opacity-60"
           >
             {pending ? 'Désactivation…' : "Désactiver l'analyse automatique"}
           </button>
@@ -163,7 +163,7 @@ export function AiAccountPanel({ userId }: { userId: string }) {
             type="button"
             onClick={() => void accept()}
             disabled={!checked || pending}
-            className="mt-4 min-h-11 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
+            className="mt-4 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
           >
             {pending ? 'Activation…' : "Activer l'analyse automatique"}
           </button>

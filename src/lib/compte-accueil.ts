@@ -148,19 +148,3 @@ export function lireDernierDossier(store: KeyValueStore | null = magasin()): str
     return null;
   }
 }
-
-/* ── Navigation du client connecté ──────────────────────────────────────── */
-
-export type Entree = 'accueil' | 'dossiers' | 'assistant' | 'compte';
-
-/** Ancres de « Mon compte » qui ouvrent les paramètres (second niveau). Toute autre ancre (« #main »…) est ignorée. */
-export const ANCRES_PARAMETRES = ['parametres', 'profil', 'abonnement', 'collaborateurs', 'installer'];
-
-/** Entrée de navigation à marquer comme active pour cette adresse. */
-export function entreeActive(pathname: string, hash: string): Entree | null {
-  if (/^\/(compte\/dossier|dossier)(\/|$)/.test(pathname)) return 'dossiers';
-  if (pathname !== '/compte') return null;
-  if (hash === '#dossiers' || hash === '#archives') return 'dossiers';
-  if (hash === '#assistant') return 'assistant';
-  return ANCRES_PARAMETRES.includes(hash.slice(1)) ? 'compte' : 'accueil';
-}

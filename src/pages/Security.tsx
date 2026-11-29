@@ -30,10 +30,6 @@ import {
  *      « Information indisponible » — jamais de badge ni de garantie ;
  *   3. « Engagements et documentation » (#engagements) : ce que l'éditeur
  *      s'engage à faire, relu par une personne, avec les documents qui font foi.
- * Simplification du 2026-11-29 : la rangée de raccourcis de l'en-tête est
- * retirée (le résumé mène déjà aux mêmes points) et les indicateurs
- * techniques (#indicateurs) passent au second niveau, repliés dans
- * « Engagements et documentation ». Un seul bouton principal : le DPA.
  * Ancres conservées : #conformite et #dpa (liens du pied de page), ainsi que
  * #sous-traitants, #conservation, #secret-professionnel, #continuite, #journal.
  */
@@ -234,7 +230,7 @@ const CARDS: Card[] = [
             },
             {
               name: "Effacement",
-              how: "Suppression du compte et des données par vous-même, depuis « Mon compte » (bouton « Supprimer mon compte »), ou sur demande par e-mail.",
+              how: "Suppression du compte et des données sur demande par e-mail (la suppression en libre-service n'est pas encore activée).",
             },
             { name: "Limitation et opposition", how: "Sur demande par e-mail." },
             { name: "Retrait du consentement", how: "À tout moment, sur demande par e-mail." },
@@ -310,6 +306,14 @@ const SUMMARY = [
   { href: "#journal", label: "À confirmer", text: "ce qui n'est pas encore vérifié est marqué comme tel." },
 ];
 
+const JUMP_LINKS = [
+  { href: "#conformite", label: "L'essentiel" },
+  { href: "#indicateurs", label: "Indicateurs observables" },
+  { href: "#engagements", label: "Engagements" },
+  { href: "#sous-traitants", label: "Sous-traitants" },
+  { href: "#dpa", label: "DPA" },
+];
+
 export function Security() {
   // Mesure sans cookie (Lot 2.1) : une consultation du centre de confiance.
   useEffect(() => {
@@ -360,6 +364,20 @@ export function Security() {
               ))}
             </ul>
           </div>
+          <nav aria-label="Sur cette page" className="mt-7">
+            <ul className="flex flex-wrap gap-2">
+              {JUMP_LINKS.map((l) => (
+                <li key={l.href}>
+                  <a
+                    href={l.href}
+                    className="inline-flex min-h-[44px] items-center rounded-full border hairline bg-white px-4 text-sm text-navy-900 transition-colors hover:border-gold-500"
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
       </section>
 
@@ -390,6 +408,32 @@ export function Security() {
                 </div>
               </article>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Indicateurs techniques observables */}
+      <section
+        id="indicateurs"
+        aria-labelledby="indicateurs-titre"
+        className="scroll-mt-24 border-y hairline bg-cream-100/40"
+      >
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12">
+          <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
+            Constaté automatiquement
+          </p>
+          <h2
+            id="indicateurs-titre"
+            className="mt-3 font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl"
+          >
+            Indicateurs techniques observables
+          </h2>
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-500">
+            Seulement ce qui se vérifie sans intervention humaine, avec la date
+            du constat.
+          </p>
+          <div className="mt-8">
+            <SecurityIndicators />
           </div>
         </div>
       </section>
@@ -444,14 +488,6 @@ export function Security() {
           </div>
 
           <div className="mt-8 space-y-3">
-            <Disclosure id="indicateurs" summary="Indicateurs techniques observables">
-              <p>
-                Seulement ce qui se vérifie sans intervention humaine, avec la date
-                du constat.
-              </p>
-              <SecurityIndicators />
-            </Disclosure>
-
             <Disclosure id="continuite" summary="Sauvegarde, restauration et incident">
               <Bullets
                 items={[
@@ -549,7 +585,7 @@ export function Security() {
           </p>
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="mt-5 inline-flex min-h-[44px] max-w-full items-center break-all text-sm font-medium text-cream-50 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 transition-colors hover:text-gold-400"
+            className="mt-7 inline-flex min-h-[44px] max-w-full items-center gap-2 break-all rounded-full bg-gold-500 px-6 py-3 text-sm font-semibold text-navy-900 transition-all duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             {CONTACT_EMAIL}
           </a>

@@ -54,7 +54,7 @@ export function Login() {
           <form onSubmit={onSubmit} className="mt-8 rounded-2xl border hairline bg-white p-7 shadow-card" noValidate>
             <div className="space-y-5">
               <label className="block">
-                <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">E-mail</span>
+                <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Email</span>
                 <input name="email" type="email" required autoComplete="email" className={inputCls} />
               </label>
               <label className="block">

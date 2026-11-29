@@ -1,6 +1,7 @@
 // Démonstration isolée (docs/recette/DEMO.md) — garde-fous de compilation.
-// Ce que ces tests garantissent : sans le drapeau VITE_DEMO_BACKEND=1, le build de production est
-// inchangé (ni src/demo, ni PGlite, ni classe CSS) ; avec lui, rien de la production n'entre dans le build.
+// Décision du fondateur (29/11) : la démonstration embarquée n'est plus montée dans le site ni construite par
+// défaut. Ses fichiers (src/demo, scripts/demo) restent dans le dépôt ; ces tests garantissent que le site n'y
+// touche plus (aucun point d'entrée, aucune route, aucun script de build) et que ses propres garde-fous tiennent.
 import { strict as assert } from 'node:assert';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,24 +24,17 @@ function* fichiers(dir: string): Generator<string> {
 const sources = [...fichiers(join(root, 'src'))].filter((f) => /\.(ts|tsx)$/.test(f));
 const horsDemo = sources.filter((f) => !f.includes(`${join('src', 'demo')}`));
 
-test('les trois points d’entrée du site ne chargent la démonstration que derrière le drapeau, par import dynamique', () => {
-  const attendu: Record<string, RegExp> = {
-    'src/lib/supabase.ts': /import\.meta\.env\.VITE_DEMO_BACKEND === '1' \? \(input, init\) => import\('\.\.\/demo\/fetch'\)/,
-    'src/main.tsx': /if \(import\.meta\.env\.VITE_DEMO_BACKEND === '1'\) void import\('\.\/demo\/mount'\)/,
-    'src/App.tsx': /import\.meta\.env\.VITE_DEMO_BACKEND === '1'\s*\? lazy\(\(\) => import\('\.\/demo\/ui\/Entree'\)/,
-  };
-  for (const [fichier, motif] of Object.entries(attendu)) {
+test('aucun point d’entrée du site ne monte la démonstration embarquée (ni serveur, ni bandeau, ni route)', () => {
+  for (const fichier of ['src/lib/supabase.ts', 'src/main.tsx', 'src/App.tsx']) {
     const src = lire(fichier);
-    assert.match(src, motif, fichier);
-    assert.equal(src.match(/demo\//g)?.length, src.match(/import\('\.{1,2}\/demo\//g)?.length, `${fichier} : aucune autre référence à src/demo`);
-    assert.doesNotMatch(src, /^import .*['"]\.{1,2}\/(lib\/)?\.?\.?\/?demo\//m, `${fichier} : aucun import statique de src/demo`);
+    assert.doesNotMatch(src, /VITE_DEMO_BACKEND/, `${fichier} : drapeau de la démonstration embarquée`);
+    assert.doesNotMatch(src, /['"]\.{1,2}\/demo\//, `${fichier} : référence à src/demo`);
   }
+  assert.doesNotMatch(lire('src/App.tsx'), /path="demonstration"/, 'plus de route /demonstration');
 });
 
-test('aucun autre fichier du site n’importe src/demo, et PGlite n’est jamais importé par l’empaqueteur', () => {
-  const entrees = ['supabase.ts', 'main.tsx', 'App.tsx'];
+test('aucun fichier du site n’importe src/demo, et PGlite n’est jamais importé par l’empaqueteur', () => {
   for (const f of horsDemo) {
-    if (entrees.some((e) => f.endsWith(join('src', 'lib', e)) || f.endsWith(join('src', e)))) continue;
     // Seule exception : src/demo/fixture.ts, données de l'ancienne page /demo (antérieures à la démonstration isolée).
     assert.doesNotMatch(readFileSync(f, 'utf8'), /(from |import\()['"][./]+\/demo\/(?!fixture['"])/, `${f} référence src/demo`);
   }
@@ -56,7 +50,7 @@ test('aucun autre fichier du site n’importe src/demo, et PGlite n’est jamais
   const pkg = JSON.parse(lire('package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string>; scripts: Record<string, string> };
   assert.ok(pkg.devDependencies['@electric-sql/pglite'], 'PGlite en devDependency');
   assert.equal(pkg.dependencies['@electric-sql/pglite'], undefined);
-  assert.equal(pkg.scripts['build:demo'], 'node --import tsx scripts/demo/build.mjs');
+  assert.equal(pkg.scripts['build:demo'], undefined, 'la démonstration embarquée n’est plus construite par les scripts du projet');
 });
 
 test('feuille de style : les classes de src/demo ne sont générées que dans le build de démonstration', () => {
@@ -88,11 +82,10 @@ test('environnement du build : aucune variable Supabase de production, adresse r
   assert.ok(!JSON.stringify(env).includes(PROJET_PRODUCTION) && !JSON.stringify(env).includes('cle-de-production'));
 });
 
-test('build Vercel : CLAIRDOSSIER_DEMO_COMPLETE=1 lance le build de démonstration, avant toute autre branche', () => {
+test('build Vercel : plus de branche de démonstration embarquée ; le script de démonstration garde ses garde-fous', () => {
   const src = lire('scripts/vercel-build.mjs');
-  const demo = src.indexOf("process.env.CLAIRDOSSIER_DEMO_COMPLETE === '1'");
-  assert.ok(demo > 0 && demo < src.indexOf('process.env.BLOB_READ_WRITE_TOKEN)'));
-  assert.match(src, /CLAIRDOSSIER_DEMO_COMPLETE === '1'\) \{[^}]*sh\('npm run build:demo'\)/s);
+  assert.doesNotMatch(src, /CLAIRDOSSIER_DEMO_COMPLETE|build:demo|scripts\/demo/);
+  assert.match(src, /process\.env\.BLOB_READ_WRITE_TOKEN/, 'recette hébergée inchangée');
   const build = lire('scripts/demo/build.mjs');
   assert.match(build, /preview-neutralise\.mjs', '--pwa=demo'/, 'sortie neutralisée par le script existant');
   assert.match(build, /verifier\.mjs/, 'image vérifiée pendant le build');

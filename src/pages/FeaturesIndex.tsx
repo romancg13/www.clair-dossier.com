@@ -1,31 +1,20 @@
-import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Seo, breadcrumbSchema } from "../lib/seo";
 import { useAuth } from "../lib/auth";
 import { newDossierHref } from "../lib/cta";
 import { Reveal } from "../components/primitives/Reveal";
-import { features } from "../data/features";
+import { features, featuresByGroup } from "../data/features";
 import { ENTERPRISE_NOTE, planned } from "../data/product-status";
 import { ArrowRightIcon } from "../components/icons";
 import { SortingFlow } from "../components/features/SortingFlow";
 import { TroisResultats } from "../components/clarte/HomeClarte";
 import { FeaturesBento } from "../components/landing/FeaturesBento";
-import { TroisTemps } from "../components/landing/TroisTemps";
 import { ChapterTimeline } from "../components/landing/ChapterTimeline";
 import { ChapterTransmission } from "../components/landing/ChapterTransmission";
+import { BeforeAfter } from "../components/landing/BeforeAfter";
 import { AudienceSwitcher } from "../components/landing/AudienceSwitcher";
-import { AVANT, AVEC } from "../components/sections/AvantApres";
-import { Disclosure, revealHashTarget } from "../components/security/Disclosure";
 
-/**
- * /fonctionnalites — pages publiques plus simples (2026-11-29) :
- *   1. en-tête : une phrase, un bouton principal, un lien secondaire ;
- *   2. les neuf fiches, par besoin (FeaturesBento) ;
- *   3. comment ça marche (TroisTemps), le suivi et la transmission ;
- *   4. second niveau, replié mais présent dans le HTML : avant / avec,
- *      pour qui, ce qui n'est pas encore disponible ;
- *   5. même bouton principal qu'en tête.
- */
+const groups = featuresByGroup();
 
 const serviceSchemas = features.map((f) => ({
   "@context": "https://schema.org",
@@ -38,15 +27,6 @@ const serviceSchemas = features.map((f) => ({
 
 export function FeaturesIndex() {
   const { session } = useAuth();
-
-  // Ancre vers un bloc replié (#pour-qui, #disponibilite) : on l'ouvre.
-  useEffect(() => {
-    const onHash = () => revealHashTarget(window.location.hash);
-    onHash();
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-
   return (
     <>
       <Seo
@@ -73,29 +53,33 @@ export function FeaturesIndex() {
               Tout pour organiser et suivre vos dossiers
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 sm:text-lg">
-              Déposez vos pièces, suivez chaque dossier, transmettez-le
-              vous-même. Seul ce qui existe aujourd'hui est présenté ici.
+              Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son
+              état, puis transmettez-le vous-même. Seul ce qui est disponible
+              aujourd'hui est présenté ici.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <Link
-                to={newDossierHref(Boolean(session))}
-                className="sheen group inline-flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold transition-all duration-300 hover:-translate-y-0.5"
-              >
-                Créer un dossier
-                <ArrowRightIcon
-                  width={14}
-                  height={14}
-                  strokeWidth={2}
-                  className="transition-transform group-hover:translate-x-0.5"
-                />
-              </Link>
-              <Link
-                to="/rendez-vous"
-                className="inline-flex min-h-11 items-center text-sm font-medium text-navy-900 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 transition-colors hover:text-gold-700"
-              >
-                Demander une démonstration
-              </Link>
-            </div>
+            <nav aria-label="Les quatre besoins couverts" className="mt-8">
+              <ol className="grid gap-2 sm:grid-cols-2">
+                {groups.map((g, i) => (
+                  <li key={g.id}>
+                    <a
+                      href={`#groupe-${g.id}`}
+                      className="group flex items-center gap-3 rounded-xl border hairline bg-white px-4 py-3 text-sm font-medium text-navy-900 transition-colors hover:border-gold-500"
+                    >
+                      <span className="font-mono text-[0.7rem] text-gold-700">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <span className="flex-1">{g.title}</span>
+                      <ArrowRightIcon
+                        width={13}
+                        height={13}
+                        strokeWidth={2}
+                        className="rotate-90 text-slate-400 transition-colors group-hover:text-gold-700"
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
           </div>
           <SortingFlow className="w-full max-w-xl lg:justify-self-end" />
         </div>
@@ -104,81 +88,76 @@ export function FeaturesIndex() {
       {/* Quatre besoins — bento (titre court, bénéfice, limite, fiche) */}
       <FeaturesBento />
 
-      {/* Comment ça marche, puis le suivi et la transmission en mouvement */}
+      {/* Le suivi et la transmission, en mouvement (chapitres de l'accueil) */}
       <div className="cd-cinema cd-grain text-cream-50">
         <div aria-hidden="true" className="h-24 bg-gradient-to-b from-cream-50 to-transparent" />
-        <TroisTemps />
         <ChapterTimeline />
         <ChapterTransmission />
         <div aria-hidden="true" className="h-24 bg-gradient-to-t from-cream-50 to-transparent" />
       </div>
 
-      {import.meta.env.VITE_HOME_CLARTE === "1" && <TroisResultats />}
+      <BeforeAfter />
+      <AudienceSwitcher />
 
-      {/* Second niveau : replié à l'écran, présent dans le HTML pré-rendu */}
-      <section aria-labelledby="plus-loin-titre" className="border-t hairline bg-cream-100/40">
-        <div className="mx-auto max-w-4xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12">
+      {/* Disponible / offre sur devis / projets — même source que /etat-du-produit */}
+      {import.meta.env.VITE_HOME_CLARTE === "1" && <TroisResultats />}
+      <section
+        aria-labelledby="disponibilite-titre"
+        className="border-t hairline bg-cream-100/40"
+      >
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12">
           <h2
-            id="plus-loin-titre"
-            className="font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl"
+            id="disponibilite-titre"
+            className="max-w-3xl font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl"
           >
-            Pour aller plus loin
+            Ce qui est disponible, et ce qui ne l'est pas encore.
           </h2>
-          <div className="mt-6 space-y-3">
-            <Disclosure summary="Avant et avec ClairDossier">
-              <ul className="space-y-4">
-                {AVANT.map((before, i) => (
-                  <li key={before}>
-                    <p>
-                      <span className="font-medium text-navy-900">Avant : </span>
-                      {before}
-                    </p>
-                    <p className="mt-1">
-                      <span className="font-medium text-gold-700">Avec : </span>
-                      {AVEC[i]}
-                    </p>
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
+            <div className="rounded-2xl border hairline bg-white p-6">
+              <p className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-gold-700">
+                Disponible
+              </p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-500">
+                Les {features.length} fonctionnalités présentées ci-dessus, dans
+                votre espace client. Les formules d'abonnement sont détaillées
+                sur la page tarifs.
+              </p>
+              <Link
+                to="/tarifs"
+                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 hover:text-gold-700"
+              >
+                Voir les tarifs
+                <ArrowRightIcon width={14} height={14} strokeWidth={2} />
+              </Link>
+            </div>
+            <div className="rounded-2xl border hairline bg-white p-6">
+              <p className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-gold-700">
+                Offre Entreprise, sur devis
+              </p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-500">
+                {ENTERPRISE_NOTE}
+              </p>
+            </div>
+            <div className="rounded-2xl border hairline bg-white p-6">
+              <p className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-gold-700">
+                Projets, non disponibles aujourd'hui
+              </p>
+              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-500">
+                {planned.map((p) => (
+                  <li key={p.label}>
+                    <span className="font-medium text-navy-900">{p.label}</span>
                   </li>
                 ))}
               </ul>
-            </Disclosure>
-            <Disclosure id="pour-qui" summary="Pour qui ?">
-              <AudienceSwitcher embedded />
-            </Disclosure>
-            <Disclosure id="disponibilite" summary="Ce qui n'est pas encore disponible">
-              <p>
-                Disponible aujourd'hui : les {features.length} fonctionnalités de
-                cette page, dans votre espace client.
-              </p>
-              <div>
-                <p className="font-medium text-navy-900">Projets, non disponibles aujourd'hui</p>
-                <ul className="mt-2 space-y-1">
-                  {planned.map((p) => (
-                    <li key={p.label}>{p.label}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="font-medium text-navy-900">Offre Entreprise, sur devis</p>
-                <p className="mt-2">{ENTERPRISE_NOTE}</p>
-              </div>
-            </Disclosure>
+            </div>
           </div>
-          <p className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <Link
-              to="/etat-du-produit"
-              className="inline-flex min-h-11 items-center gap-1.5 font-medium text-navy-900 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 hover:text-gold-700"
-            >
-              État du produit détaillé
-              <ArrowRightIcon width={14} height={14} strokeWidth={2} />
-            </Link>
-            <Link
-              to="/tarifs"
-              className="inline-flex min-h-11 items-center gap-1.5 font-medium text-navy-900 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 hover:text-gold-700"
-            >
-              Voir les tarifs
-              <ArrowRightIcon width={14} height={14} strokeWidth={2} />
-            </Link>
-          </p>
+          <Link
+            to="/etat-du-produit"
+            className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 border-b hairline-gold hover:text-gold-700"
+          >
+            État du produit détaillé : disponible, partiel, prévu
+            <ArrowRightIcon width={14} height={14} strokeWidth={2} />
+          </Link>
         </div>
       </section>
 
@@ -189,21 +168,25 @@ export function FeaturesIndex() {
       >
         <div className="mx-auto max-w-5xl px-5 py-20 text-center sm:px-8 lg:px-12">
           <h2 className="font-display text-4xl font-semibold leading-tight text-cream-50 sm:text-5xl">
-            Essayez avec un vrai dossier.
+            Plutôt voir en pratique ?
           </h2>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+          <p className="mx-auto mt-4 max-w-xl text-cream-50/75">
+            Trente minutes de démo. Pas de slide marketing — on ouvre
+            directement un dossier type avec vous.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to={newDossierHref(Boolean(session))}
+              to="/rendez-vous"
               className="sheen inline-flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold hover:-translate-y-0.5"
             >
-              Créer un dossier
+              Demander une démo
               <ArrowRightIcon width={14} height={14} strokeWidth={2} />
             </Link>
             <Link
-              to="/rendez-vous"
-              className="inline-flex min-h-11 items-center text-sm font-medium text-cream-50 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 hover:text-gold-400"
+              to={newDossierHref(Boolean(session))}
+              className="inline-flex items-center gap-2 rounded-full border border-cream-50/20 px-6 py-3.5 text-sm font-medium text-cream-50 hover:border-cream-50/50"
             >
-              Demander une démonstration
+              Créer un dossier maintenant
             </Link>
           </div>
         </div>

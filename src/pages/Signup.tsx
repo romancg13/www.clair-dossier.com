@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Seo } from "../lib/seo";
 import { useAuth, type CompanyType } from "../lib/auth";
@@ -23,18 +23,6 @@ const COMPANY_TYPES: { value: CompanyType; label: string }[] = [
 ];
 
 const RESEND_COOLDOWN = 60;
-
-/** Champ du formulaire à remettre sous le curseur, dans l'ordre de lecture, pour chaque erreur. */
-const FIELD_NAMES: Array<[keyof SignupErrors, string]> = [
-  ["companyType", "companyType"],
-  ["firstName", "firstName"],
-  ["lastName", "lastName"],
-  ["organizationName", "companyName"],
-  ["email", "email"],
-  ["password", "password"],
-  ["phone", "phone"],
-  ["acceptedTerms", "cgv"],
-];
 
 export function Signup() {
   const { signUp, verifyEmailOtp, resendSignupCode, configured } = useAuth();
@@ -79,17 +67,7 @@ export function Signup() {
     };
     const errors = validateSignup(input);
     setFieldErrors(errors);
-    const firstInvalid = FIELD_NAMES.find(([key]) => errors[key]);
-    if (firstInvalid) {
-      const field = e.currentTarget.elements.namedItem(firstInvalid[1]);
-      if (field instanceof HTMLElement) {
-        // Le téléphone est dans un bloc replié : on l'ouvre avant d'y placer le curseur.
-        const fold = field.closest("details");
-        if (fold) fold.open = true;
-        field.focus();
-      }
-      return;
-    }
+    if (Object.keys(errors).length) return;
     setLoading(true);
     const res = await signUp(input.email, input.password, {
       firstName: input.firstName,
@@ -163,7 +141,7 @@ export function Signup() {
           <p className="mt-3 text-sm leading-relaxed text-slate-500">
             {verifyEmail
               ? `Nous avons envoyé un code à 6 chiffres à ${verifyEmail}. Saisissez-le pour activer votre compte (vous pouvez aussi cliquer sur le lien reçu).`
-              : "Gratuit. Un code reçu par e-mail, et vous créez votre premier dossier."}
+              : "Gratuit. Vous pourrez créer vos dossiers immédiatement — un abonnement n'est nécessaire que pour aller plus loin."}
           </p>
 
           {verifyEmail ? (
@@ -231,7 +209,7 @@ export function Signup() {
               noValidate
             >
               <div className="space-y-5">
-                <Field label="Vous êtes" htmlFor="companyType" error={fieldErrors.companyType}>
+                <Field label="Vous êtes *" htmlFor="companyType" error={fieldErrors.companyType}>
                   <select
                     id="companyType"
                     name="companyType"
@@ -253,29 +231,31 @@ export function Signup() {
                   </select>
                 </Field>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Prénom" htmlFor="firstName" error={fieldErrors.firstName}>
+                  <Field label="Prénom *" htmlFor="firstName" error={fieldErrors.firstName}>
                     <input id="firstName" name="firstName" type="text" required autoComplete="given-name" maxLength={80} className={inputCls} />
                   </Field>
-                  <Field label="Nom" htmlFor="lastName" error={fieldErrors.lastName}>
+                  <Field label="Nom *" htmlFor="lastName" error={fieldErrors.lastName}>
                     <input id="lastName" name="lastName" type="text" required autoComplete="family-name" maxLength={80} className={inputCls} />
                   </Field>
                 </div>
-                {orgRequired && (
-                  <Field label="Nom de la structure" htmlFor="companyName" error={fieldErrors.organizationName}>
-                    <input
-                      id="companyName"
-                      name="companyName"
-                      type="text"
-                      required
-                      autoComplete="organization"
-                      className={inputCls}
-                    />
-                  </Field>
-                )}
-                <Field label="E-mail" htmlFor="email" error={fieldErrors.email}>
+                <Field
+                  label={orgRequired ? "Nom de la structure *" : "Nom de la structure (facultatif)"}
+                  htmlFor="companyName"
+                  error={fieldErrors.organizationName}
+                >
+                  <input
+                    id="companyName"
+                    name="companyName"
+                    type="text"
+                    required={orgRequired}
+                    autoComplete="organization"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="E-mail *" htmlFor="email" error={fieldErrors.email}>
                   <input id="email" name="email" type="email" required autoComplete="email" className={inputCls} />
                 </Field>
-                <Field label="Mot de passe (8 caractères minimum)" htmlFor="password" error={fieldErrors.password}>
+                <Field label="Mot de passe *" htmlFor="password" error={fieldErrors.password}>
                   <input
                     id="password"
                     name="password"
@@ -286,41 +266,27 @@ export function Signup() {
                     className={inputCls}
                   />
                 </Field>
-                <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-navy-900 underline decoration-gold-500 underline-offset-4 [&::-webkit-details-marker]:hidden">
-                    Ajouter un téléphone (facultatif)
-                  </summary>
-                  <div className="pt-2">
-                    <Field label="Téléphone" htmlFor="phone" error={fieldErrors.phone}>
-                      <input
-                        id="phone"
-                        name="phone"
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel"
-                        placeholder="+33 6 12 34 56 78"
-                        className={inputCls}
-                      />
-                    </Field>
-                  </div>
-                </details>
+                <Field label="Téléphone — facultatif" htmlFor="phone" error={fieldErrors.phone}>
+                  <input
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+33 6 12 34 56 78"
+                    className={inputCls}
+                  />
+                </Field>
 
                 <div>
-                  <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-relaxed text-navy-900">
-                    <input
-                      type="checkbox"
-                      name="cgv"
-                      required
-                      aria-invalid={fieldErrors.acceptedTerms ? true : undefined}
-                      aria-describedby={fieldErrors.acceptedTerms ? "cgv-erreur" : undefined}
-                      className="mt-0.5 h-5 w-5 shrink-0 accent-gold-500"
-                    />
+                  <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-navy-900">
+                    <input type="checkbox" name="cgv" required className="mt-1 h-4 w-4 shrink-0 accent-gold-500" />
                     <span>
                       J'accepte les{" "}
                       <Link to="/cgv" target="_blank" className="font-medium underline decoration-gold-500 underline-offset-4">
                         CGV
-                      </Link>
-                      . Voir aussi la{" "}
+                      </Link>{" "}
+                      * — voir aussi la{" "}
                       <Link
                         to="/politique-confidentialite"
                         target="_blank"
@@ -332,7 +298,7 @@ export function Signup() {
                     </span>
                   </label>
                   {fieldErrors.acceptedTerms && (
-                    <p id="cgv-erreur" className="mt-1.5 text-xs text-red-700">{fieldErrors.acceptedTerms}</p>
+                    <p className="mt-1.5 text-xs text-red-700">{fieldErrors.acceptedTerms}</p>
                   )}
                 </div>
               </div>
@@ -356,6 +322,7 @@ export function Signup() {
                 {loading ? "Création…" : "Créer mon compte"}
                 {!loading && <ArrowRightIcon width={14} height={14} strokeWidth={2} />}
               </button>
+              <p className="mt-3 text-center text-xs text-slate-500">* Champs obligatoires</p>
             </form>
           )}
 
@@ -386,19 +353,15 @@ function Field({
   label: string;
   htmlFor: string;
   error?: string;
-  children: ReactElement<{ "aria-invalid"?: boolean; "aria-describedby"?: string }>;
+  children: React.ReactNode;
 }) {
   return (
     <div>
       <label htmlFor={htmlFor} className="block font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
         {label}
       </label>
-      {error ? cloneElement(children, { "aria-invalid": true, "aria-describedby": `${htmlFor}-erreur` }) : children}
-      {error && (
-        <p id={`${htmlFor}-erreur`} className="mt-1.5 text-xs text-red-700">
-          {error}
-        </p>
-      )}
+      {children}
+      {error && <p className="mt-1.5 text-xs text-red-700">{error}</p>}
     </div>
   );
 }

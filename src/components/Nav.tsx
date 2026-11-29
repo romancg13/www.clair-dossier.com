@@ -159,7 +159,7 @@ export function Nav() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-x-0 z-50 bottom-[var(--bas-occupe,0px)] lg:hidden"
+            className="fixed inset-x-0 z-50 bottom-0 lg:hidden"
             style={{ top: panelTop }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
