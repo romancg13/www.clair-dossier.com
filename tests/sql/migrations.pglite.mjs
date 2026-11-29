@@ -4048,6 +4048,9 @@ console.log('Droits par offre');
     await asSuperuser();
     await db.exec(MIG);
     assert.equal((await q('select 1 from public.dossier_quota_acquis where dossier_id = $1', [b2])).length, 0);
+  });
+}
+
 console.log('\nLecture réservée et synthèse par lots (20261201140000)');
 {
   const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201140000_ia_lecture_reservee.sql'), 'utf8');
@@ -4166,6 +4169,9 @@ console.log('\nLecture réservée et synthèse par lots (20261201140000)');
     await asService();
     await q(`insert into public.ai_synthesis_parts (dossier_id, user_id, batch_sha256, data, model, cost_cents) values ($1, $2, 'lot-1', '{}', 'claude-opus-5-5', 1)`, [d1, R1]);
     assert.deepEqual(await synthese(R1), [3, 224.5]);
+  });
+}
+
 console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, recherche sur tous les dossiers (20261201150000)');
 {
   const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201150000_automatisations_heure.sql'), 'utf8');
@@ -4386,6 +4392,9 @@ console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, rech
     assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
     await asUser(H1);
     assert.ok((await q('select 1 from public.my_dossiers_search_corpus()')).length > 0);
+  });
+}
+
 console.log('\nNotifications poussées (20261201130000)');
 {
   const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201130000_notifications_poussees.sql'), 'utf8');
@@ -4503,6 +4512,9 @@ console.log('\nNotifications poussées (20261201130000)');
     assert.equal((await q(`select to_regclass('public.push_subscriptions') as t`))[0].t, 'push_subscriptions');
     assert.equal((await q(`select count(*)::int as n from pg_trigger where tgname = 'client_notifications_push'`))[0].n, 1);
     assert.ok((await notifier(PA, 'documents', 'push:reinstalle'))[0]?.id);
+  });
+}
+
 console.log('\nCollaborateurs : comptes à plusieurs utilisateurs (20261201120000)');
 {
   const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201120000_collaborateurs.sql'), 'utf8');
