@@ -49,7 +49,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, mergePartialSyntheses, parseRetryAfterMs, planSynthesis, providerAccountIssue, providerAlertEmail, providerErrorCode, PROVIDER_HOLD_MESSAGE, safeFileName, synthesisFits, synthesisThreshold, type Evidence, type ProviderAccountIssue } from '../_shared/ai-pipeline.ts';
+import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, mergePartialSyntheses, parseRetryAfterMs, planSynthesis, providerAccountIssue, providerAlertEmail, providerErrorCode, PROVIDER_HOLD_MESSAGE, safeFileName, storagePathSafe, synthesisFits, synthesisThreshold, unusableOutcome, type Evidence, type ProviderAccountIssue } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -280,6 +280,48 @@ async function failNow(job: Job, error: string): Promise<void> {
   await db.from('ai_jobs').update({ status: 'failed', finished_at: now, lease_until: null, last_error: error.slice(0, 2000), updated_at: now }).eq('id', job.id).eq('status', 'running');
 }
 
+type Paid = { model: string; stop_reason: string | null; stop_details?: { category?: string | null } | null; usage: { input_tokens: number; output_tokens: number } };
+
+/**
+ * Appel au modèle avec sortie à schéma strict. La réponse est demandée BRUTE (create) puis lue ici :
+ * `messages.parse` lève une erreur sur une sortie coupée ou non conforme, et l'usage — déjà facturé —
+ * était alors perdu (ni registre, ni budget). `out` nul = réponse inexploitable (voir unusable).
+ */
+async function structured<T>(params: { model: string; system: string; content: Content }, schema: z.ZodType<T>): Promise<{ res: Paid; out: T | null }> {
+  const format = zodOutputFormat(schema);
+  const res = await anthropic.messages.create({
+    model: params.model, max_tokens: 16000, output_config: { effort: 'medium', format },
+    system: params.system, messages: [{ role: 'user', content: params.content }],
+  });
+  let out: T | null = null;
+  if (res.stop_reason !== 'refusal' && res.stop_reason !== 'max_tokens') {
+    const text = res.content.find((block) => block.type === 'text');
+    try {
+      out = text && text.type === 'text' ? (format.parse(text.text) as T) : null;
+    } catch {
+      out = null; // sortie non conforme au schéma
+    }
+  }
+  return { res: res as Paid, out };
+}
+
+/**
+ * Inscrit au registre de consommation un appel PAYÉ qui ne laisse aucune ligne de résultat (refus, sortie
+ * coupée ou non conforme, enregistrement refusé) : budget et plafonds le comptent quand même
+ * (ai_usage_charge, migration 20261201140000). Aucune page décomptée de l'offre du client.
+ */
+async function charge(job: Job, kind: 'lecture' | 'synthese', res: Paid): Promise<void> {
+  const r = await db.rpc('ai_usage_charge', { p_user: job.user_id, p_dossier: job.dossier_id, p_kind: kind, p_cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens), p_model: res.model });
+  if (r.error) console.error('ai-worker : dépense non inscrite au registre'); // jamais de détail de dossier dans les journaux
+}
+
+/** Réponse payée mais inexploitable : dépense inscrite, puis échec définitif (refus, sortie coupée) ou nouvel essai. */
+async function unusable(job: Job, kind: 'lecture' | 'synthese', res: Paid): Promise<void> {
+  await charge(job, kind, res);
+  const next = unusableOutcome(res.stop_reason, res.stop_details?.category);
+  return next.retry ? finish(job, false, next.error) : failNow(job, next.error);
+}
+
 /** Dossier traitable : existant, non supprimé, IA activée, non clôturé. */
 async function processable(dossierId: string): Promise<{ id: string; user_id: string; title: string | null; typology: string | null } | null> {
   const { data: d } = await db.from('dossiers').select('id,user_id,title,typology,deleted_at').eq('id', dossierId).maybeSingle();
@@ -329,9 +371,10 @@ async function runExtract(job: Job): Promise<void> {
     await finish(job, true);
   };
   if ((doc.size_bytes ?? 0) > MAX_FILE_BYTES) return unsupported('Fichier trop volumineux (> 30 Mo)');
-  // Défense en profondeur : le worker lit hors RLS Storage, il ne suit donc
-  // jamais un chemin situé hors de l'espace du titulaire de la ligne.
-  if (!doc.file_path.startsWith(`${doc.user_id}/`)) return unsupported('Chemin de fichier hors de l’espace du titulaire');
+  // Défense en profondeur : le worker lit hors RLS Storage avec la clé de service. Il ne suit donc
+  // jamais un chemin situé hors de l'espace du titulaire de la ligne, ni un chemin qui pourrait
+  // sortir du stockage une fois placé dans l'URL (« ../ », « ? », « % »…).
+  if (!storagePathSafe(doc.file_path, doc.user_id)) return unsupported('Chemin de fichier hors de l’espace du titulaire');
   const dl = await db.storage.from(BUCKET).download(doc.file_path);
   if (dl.error || !dl.data) return finish(job, false, `téléchargement : ${dl.error?.message ?? 'vide'}`);
   // size_bytes est déclarée par le client : la limite s'applique à la taille RÉELLE du fichier
@@ -364,7 +407,8 @@ async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8
   const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
     .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
     .neq('document_id', doc.id).order('created_at', { ascending: false }).limit(1).maybeSingle();
-  const fingerprint = twin.error ? {} : { content_sha256: sha };
+  // reused_from remis à vide : une pièce d'abord reprise d'une jumelle puis réellement relue est une lecture payée.
+  const fingerprint = twin.error ? {} : { content_sha256: sha, reused_from: null };
   if (twin.data) {
     const source = twin.data as { document_id: string; data: unknown; pages: number | null; model: string | null };
     const reuse = await db.from('ai_extractions').upsert({
@@ -388,25 +432,25 @@ async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8
   if (quota.error) return finish(job, false, 'BUDGET: quota de l’offre illisible (migration 20261118 manquante ?) — pause par prudence');
   if (quota.data === false) return finish(job, false, 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés');
   if (await stoppedByTrial(job, prepared.pages ?? 1)) return;
-  const res = await anthropic.messages.parse({
+  const { res, out } = await structured<Extraction>({
     model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, mime), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
-    max_tokens: 16000,
-    output_config: { effort: 'medium', format: zodOutputFormat(ExtractionSchema) },
     system: `Tu es le moteur d'extraction documentaire de ClairDossier (organisation de dossiers administratifs et juridiques, français). ${UNTRUSTED} Les dates sont au format ISO (AAAA-MM-JJ ; AAAA-MM ou AAAA si imprécises, précision indiquée). « document_date » = date d'émission de la pièce ; « event_date » = date d'un fait relaté ; « deadline » = date limite ou échéance. Les pages sont numérotées à partir de 1 ; null si inconnue.`,
-    messages: [{ role: 'user', content: prepared.content }],
-  });
-  if (res.stop_reason === 'refusal') return finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`);
-  const out = res.parsed_output as Extraction | null;
-  if (!out) return finish(job, false, 'sortie du modèle non conforme au schéma');
+    content: prepared.content,
+  }, ExtractionSchema);
+  if (!out) return unusable(job, 'lecture', res);
   const evidences: Evidence[] = collectEvidence(out).map((e) => ({ ...e, document_id: doc.id }));
   const check = checkEvidence(evidences, new Set([doc.id]), new Map([[doc.id, prepared.pages]]));
-  await db.from('ai_extractions').upsert({
+  const saved = await db.from('ai_extractions').upsert({
     dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: res.model,
     schema_version: SCHEMA_VERSION, pages: prepared.pages, data: { ...out, verification: { evidence_problems: check.problems } },
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens,
     cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens), error: null, created_at: new Date().toISOString(),
     ...fingerprint,
   }, { onConflict: 'document_id' });
+  if (saved.error) {
+    await charge(job, 'lecture', res); // appel payé, lecture non enregistrée : la dépense compte quand même
+    return finish(job, false, `enregistrement lecture : ${saved.error.message}`);
+  }
   await finish(job, true);
 }
 
@@ -431,7 +475,7 @@ function compact(x: ExtractionRow, name: string) {
 }
 
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
-  const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
+  const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at').order('id');
   return (data ?? []) as PieceRef[];
 }
 
@@ -443,13 +487,7 @@ const FINAL_SYSTEM = `Tu es le moteur de consolidation de ClairDossier. Ce dossi
 
 /** Appel de synthèse : même modèle, même schéma de sortie et mêmes limites pour un dossier entier, un lot ou la réunion des lots. */
 function synthesize(system: string, content: string) {
-  return anthropic.messages.parse({
-    model: MODEL_CONSOLIDATE,
-    max_tokens: 16000,
-    output_config: { effort: 'medium', format: zodOutputFormat(AnalysisSchema) },
-    system,
-    messages: [{ role: 'user', content }],
-  });
+  return structured<LlmAnalysis>({ model: MODEL_CONSOLIDATE, system, content }, AnalysisSchema);
 }
 
 type SynthesisStep = { request: { system: string; content: string }; lots: string[] };
@@ -478,15 +516,18 @@ async function largeSynthesisStep(job: Job, dossier: { id: string; user_id: stri
   const done = new Map(((stored.data ?? []) as { batch_sha256: string; data: Record<string, unknown> }[]).map((r) => [r.batch_sha256, r.data]));
   const next = requests.find((r) => !done.has(r.sha));
   if (next) {
-    const res = await synthesize(PARTIAL_SYSTEM, next.content);
-    if (res.stop_reason === 'refusal') { await finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`); return null; }
-    if (!res.parsed_output) { await finish(job, false, 'sortie du modèle non conforme au schéma'); return null; }
+    const { res, out } = await synthesize(PARTIAL_SYSTEM, next.content);
+    if (!out) { await unusable(job, 'synthese', res); return null; }
     // L'unicité (dossier, lot) borne la dépense : un même lot ne peut pas être enregistré — donc rejoué — deux fois.
     const ins = await db.from('ai_synthesis_parts').insert({
-      dossier_id: dossier.id, user_id: dossier.user_id, batch_sha256: next.sha, data: res.parsed_output, model: res.model,
+      dossier_id: dossier.id, user_id: dossier.user_id, batch_sha256: next.sha, data: out, model: res.model,
       input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens),
     });
-    if (ins.error) { await finish(job, false, `enregistrement synthèse partielle : ${ins.error.message}`); return null; }
+    if (ins.error) {
+      await charge(job, 'synthese', res); // lot payé mais non enregistré : la dépense compte quand même
+      await finish(job, false, `enregistrement synthèse partielle : ${ins.error.message}`);
+      return null;
+    }
     await requeue(job, 0); // lot acquis : la suite au prochain passage
     return null;
   }
@@ -532,10 +573,8 @@ async function runConsolidate(job: Job): Promise<void> {
     if (!step) return; // un lot vient d'être synthétisé (travail remis en file) ou le travail est clos
     ({ request, lots } = step);
   }
-  const res = await synthesize(request.system, request.content);
-  if (res.stop_reason === 'refusal') return finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`);
-  const out = res.parsed_output as LlmAnalysis | null;
-  if (!out) return finish(job, false, 'sortie du modèle non conforme au schéma');
+  const { res, out } = await synthesize(request.system, request.content);
+  if (!out) return unusable(job, 'synthese', res);
 
   // Vérification déterministe des références : toute preuve hors dossier est retirée et comptée.
   const known = new Set(usable.map((p) => p.id));
@@ -557,7 +596,10 @@ async function runConsolidate(job: Job): Promise<void> {
     dossier_id: dossier.id, user_id: dossier.user_id, revision, model: res.model, schema_version: SCHEMA_VERSION, coverage: coverageRow, data: analysis,
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens),
   });
-  if (ins.error) return finish(job, false, `enregistrement analyse : ${ins.error.message}`);
+  if (ins.error) {
+    await charge(job, 'synthese', res); // synthèse payée mais non enregistrée : la dépense compte quand même
+    return finish(job, false, `enregistrement analyse : ${ins.error.message}`);
+  }
   // Synthèses partielles d'un ancien découpage : retirées. Celles des lots actuels sont gardées — à la
   // prochaine analyse, un lot inchangé ne sera pas payé de nouveau.
   if (lots.length) await db.from('ai_synthesis_parts').delete().eq('dossier_id', dossier.id).not('batch_sha256', 'in', `(${lots.join(',')})`);

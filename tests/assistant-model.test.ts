@@ -45,6 +45,32 @@ test('assistant : budget refusé dès le premier appel → règles, aucun appel 
   assert.equal(appels, 0);
 });
 
+test('assistant : modèle payé mais muet (4 tours d’outils, aucun texte) → règles, MAIS la question reste décomptée (billed)', async () => {
+  let appels = 0;
+  const journal: string[] = [];
+  const client: ModelClient = {
+    messages: {
+      create: async () => {
+        appels++;
+        return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: `t${appels}`, name: 'etat', input: {} }], usage: { input_tokens: 10, output_tokens: 5 } };
+      },
+    },
+  };
+  const deps = { client, models: { simple: 'm', courant: 'm', avance: 'm' }, finops: { ...finops, record: async (e: { status: string }) => void journal.push(e.status) }, now: () => new Date() };
+  const r = await answer(deps, 'u1', 'Appelle tes outils et n’écris rien.', ctx);
+  assert.equal(appels, 4, 'quatre appels facturés');
+  assert.deepEqual(journal, ['ok', 'ok', 'ok', 'ok']);
+  assert.deepEqual([r.mode, r.notice, r.billed], ['regles', REPLI.indisponible, true]);
+  // L'indicateur reste côté serveur.
+  assert.equal('billed' in publicReply(r), false);
+  // Repli SANS appel abouti (budget refusé, fournisseur en panne au premier tour) : rien de facturé, action rendue.
+  const sansBudget = await answer({ ...deps, finops: { ...finops, reserve: async () => false } }, 'u1', 'Où en est mon dossier ?', ctx);
+  assert.deepEqual([sansBudget.mode, sansBudget.billed], ['regles', undefined]);
+  const enPanne: ModelClient = { messages: { create: async () => { throw new Error('503'); } } };
+  const panne = await answer({ ...deps, client: enPanne }, 'u1', 'Où en est mon dossier ?', ctx);
+  assert.deepEqual([panne.mode, panne.billed], ['regles', undefined]);
+});
+
 /* ── Réponse diffusée ─────────────────────────────────────────────────── */
 
 type FakeTurn = { stop_reason: string; content: unknown[]; deltas?: string[]; fail?: boolean };

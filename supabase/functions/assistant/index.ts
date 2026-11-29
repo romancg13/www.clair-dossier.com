@@ -150,7 +150,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // Aucune réponse du modèle (repli sur les règles : fournisseur indisponible ou compte à régulariser, budget
     // atteint, demande écartée) : l'action décomptée à l'étape 8 est rendue — une ligne « question » de ce compte
     // et de ce dossier, la plus récente (les lignes sont équivalentes pour le compteur). Échec sans effet sur la réponse.
-    if (r.mode === 'regles') {
+    // Jamais si un appel au modèle a abouti (r.billed : modèle resté muet après ses outils) : sinon une demande
+    // du type « appelle tes outils et n'écris rien » consommerait le modèle sans décompter le quota d'actions.
+    if (r.mode === 'regles' && !r.billed) {
       const { data: counted } = await admin.from('ai_action_events').select('id').eq('user_id', user.id).eq('dossier_id', dossier.id).eq('kind', 'question').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (counted?.id) await admin.from('ai_action_events').delete().eq('id', counted.id);
     }

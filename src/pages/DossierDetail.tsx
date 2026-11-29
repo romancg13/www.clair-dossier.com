@@ -32,6 +32,7 @@ import {
   trackingStep,
   answerLabel as labelFor,
   isDateKey,
+  parseSubmissionError,
 } from "../../packages/core/src/index";
 import {
   ACCEPT_ATTR,
@@ -433,6 +434,9 @@ export function DossierDetail() {
   const askIa = INTELLIGENCE && user && dossier?.user_id === user.id ? setIaDraft : undefined;
   const canWrite = !isMember || canWriteShared(shared);
   const journalUser = isMember && dossier ? dossier.user_id : (user?.id ?? "");
+  // Corbeille et remplacement du fichier d'une pièce : titulaire (ou équipe) seulement. La base les
+  // refuse à un collaborateur (CORBEILLE_RESERVEE, CHEMIN_FIGE) : ces actions ne lui sont pas proposées.
+  const canManage = canWrite && !isMember;
 
   useEffect(() => {
     if (!id) {
@@ -1005,6 +1009,31 @@ export function DossierDetail() {
     }
   }
 
+  /**
+   * Validation d'un brouillon (dossier créé dans l'application mobile) : il est alors décompté de
+   * l'offre — ou refusé si le plafond est atteint, dit en clair — et la lecture automatique de ses
+   * pièces peut commencer (migration 20261201160000). Titulaire seulement.
+   */
+  async function handleValidate() {
+    if (!dossier) return;
+    setLifecycleBusy(true);
+    setActionError(null);
+    const { data, error } = await supabase
+      .from("dossiers")
+      .update({ status: "transmis" })
+      .eq("id", dossier.id)
+      .select("id");
+    setLifecycleBusy(false);
+    if (error || !data?.length) {
+      setActionError(
+        parseSubmissionError(error)?.message ?? "Votre dossier n'a pas pu être validé. Vérifiez votre connexion puis réessayez.",
+      );
+      return;
+    }
+    setDossier({ ...dossier, status: "transmis" });
+    void reloadEvents(dossier.id, setEvents);
+  }
+
   // Admin : livrer le travail au client (inchangé).
   /** Clôture / réouverture : un événement du journal (jamais une écriture sur le dossier). */
   async function toggleClosed() {
@@ -1344,6 +1373,23 @@ export function DossierDetail() {
                 </p>
               )}
 
+              {dossier.status === "brouillon" && dossier.user_id === user?.id && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline-gold bg-cream-50/60 px-4 py-3">
+                  <p className="text-sm text-slate-700">
+                    Ce dossier est un brouillon. Validez-le pour lancer la lecture automatique de vos pièces : il est
+                    alors compté dans les dossiers de votre offre.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={lifecycleBusy}
+                    onClick={() => void handleValidate()}
+                    className="rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
+                  >
+                    Valider ce dossier
+                  </button>
+                </div>
+              )}
+
               {/* Boîte d'attention (règles fixes, sans IA) : n'apparaît que si une analyse existe. */}
               {AI_ENGINE && (
                 <div className="mt-6 empty:hidden">
@@ -1571,7 +1617,7 @@ export function DossierDetail() {
                       >
                         Télécharger la sélection
                       </button>
-                      {docExtras && canWrite && (
+                      {docExtras && canManage && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -1632,7 +1678,7 @@ export function DossierDetail() {
                                 doc={doc}
                                 link={links[doc.id]}
                                 onRefreshLink={() => refreshLink(doc)}
-                                onReimport={canWrite ? (f) => void handleReimport(doc, f) : undefined}
+                                onReimport={canManage ? (f) => void handleReimport(doc, f) : undefined}
                                 selected={selectedIds.has(doc.id)}
                                 onToggleSelect={() =>
                                   setSelectedIds((s) => {
@@ -1646,7 +1692,7 @@ export function DossierDetail() {
                                 onRecategorize={
                                   docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined
                                 }
-                                onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
+                                onTrash={docExtras && canManage ? () => handleTrash(doc) : undefined}
                                 onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                                 busy={busyId === doc.id}
                                 onAsk={askIa}
@@ -1670,7 +1716,7 @@ export function DossierDetail() {
                             doc={doc}
                             link={links[doc.id]}
                             onRefreshLink={() => refreshLink(doc)}
-                            onReimport={canWrite ? (f) => void handleReimport(doc, f) : undefined}
+                            onReimport={canManage ? (f) => void handleReimport(doc, f) : undefined}
                             selected={selectedIds.has(doc.id)}
                             onToggleSelect={() =>
                               setSelectedIds((s) => {
@@ -1682,7 +1728,7 @@ export function DossierDetail() {
                             }
                             onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
                             onRecategorize={docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined}
-                            onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
+                            onTrash={docExtras && canManage ? () => handleTrash(doc) : undefined}
                             onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                             busy={busyId === doc.id}
                             onAsk={askIa}

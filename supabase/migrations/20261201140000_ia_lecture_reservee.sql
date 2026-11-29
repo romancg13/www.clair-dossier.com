@@ -94,7 +94,8 @@ grant select, insert, delete on public.ai_synthesis_parts to service_role;
 -- Chaque synthèse partielle payée est inscrite au registre, comme une synthèse ordinaire : la
 -- supprimer ensuite ne rend aucun budget. Fonction propre à cette table (ai_usage_record, que
 -- d'autres migrations et retours arrière redéfinissent ou retirent, n'est pas touchée). Registre
--- absent : l'insertion échoue, donc aucune dépense ne passe sans être comptée.
+-- absent : l'insertion échoue. Un appel payé dont la ligne n'est PAS enregistrée (refus du modèle,
+-- sortie coupée ou non conforme, insertion refusée) est inscrit par ai_usage_charge (§ 3).
 create or replace function public.ai_synthesis_part_record()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
@@ -110,3 +111,21 @@ drop trigger if exists ai_usage_synthesis_part on public.ai_synthesis_parts;
 create trigger ai_usage_synthesis_part
   after insert on public.ai_synthesis_parts
   for each row execute function public.ai_synthesis_part_record();
+
+-- ── 3. Appel payé sans résultat enregistré ──────────────────────────────────
+-- Lecture ou synthèse facturée par le fournisseur mais inexploitable (refus, sortie coupée à la
+-- longueur maximale, sortie non conforme, enregistrement refusé) : aucune ligne ai_extractions,
+-- ai_analyses ni ai_synthesis_parts n'est écrite, donc aucun déclencheur ne l'inscrivait au
+-- registre — budget et plafonds ne voyaient pas la dépense, et le même appel était repayé à chaque
+-- nouvel essai. Le worker l'inscrit ici dès le retour de l'appel. Aucune page décomptée (rien n'a
+-- été lu pour le client) ; le coût, lui, compte. Réservée au serveur.
+create or replace function public.ai_usage_charge(p_user uuid, p_dossier uuid, p_kind text, p_cost_cents numeric, p_model text)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then raise exception 'FORBIDDEN'; end if;
+  insert into public.ai_usage_ledger (user_id, dossier_id, kind, pages, cost_cents, model)
+  values (p_user, p_dossier, p_kind, 0, greatest(coalesce(p_cost_cents, 0), 0), p_model);
+end;
+$$;
+revoke execute on function public.ai_usage_charge(uuid, uuid, text, numeric, text) from public, anon, authenticated;
+grant execute on function public.ai_usage_charge(uuid, uuid, text, numeric, text) to service_role;

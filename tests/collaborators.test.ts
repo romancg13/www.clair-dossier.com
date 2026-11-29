@@ -130,4 +130,11 @@ test('branchement : Mon compte monte le bloc et marque les dossiers partagés ; 
   const detail = readFileSync(new URL('../src/pages/DossierDetail.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(detail, /logDossierEvent\(\s*dossier\.id,\s*user\.id/, 'journal : jamais au nom du membre (refusé par la base)');
   assert.match(detail, /const canWrite = !isMember \|\| canWriteShared\(shared\)/);
+  // Corbeille (simple et groupée) et réimportation : refusées par la base à un collaborateur, donc jamais proposées.
+  assert.match(detail, /const canManage = canWrite && !isMember;/);
+  assert.doesNotMatch(detail, /onTrash=\{docExtras && canWrite/);
+  assert.doesNotMatch(detail, /onReimport=\{canWrite/);
+  assert.equal(detail.split('onTrash={docExtras && canManage ?').length, 3);
+  assert.equal(detail.split('onReimport={canManage ?').length, 3);
+  assert.match(detail, /\{docExtras && canManage && \(\s*<button[^>]*>?[\s\S]{0,200}pièce\(s\) à la corbeille/);
 });

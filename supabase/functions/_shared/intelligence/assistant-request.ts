@@ -4,6 +4,13 @@ import { DEFAULT_MODELS, type ModelMap } from './assistant-model.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const MAX_ASSISTANT_MESSAGE = 2000;
+/**
+ * Caractères qui ne se voient pas (format \p{Cf} : direction du texte, jointures, « étiquettes » U+E0000–E007F ;
+ * sélecteurs de variante ; espaces de remplissage) : retirés de la demande. Le titulaire relit ce qu'il envoie —
+ * un texte invisible glissé dans un nom de pièce ne doit pas atteindre le modèle dans SON message.
+ * Retours à la ligne et tabulations conservés. Même liste que src/lib/commandes-rapides.ts.
+ */
+export const INVISIBLE = /[\u007f-\u009f\u2028-\u202e\p{Cf}\ufe00-\ufe0f\u034f\u115f\u1160\u3164\uffa0\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 /** Limite de débit par compte (messages par heure), au-delà : 429. */
 export const ASSISTANT_MESSAGES_PER_HOUR = 40;
 
@@ -21,7 +28,7 @@ export function parseAssistantRequest(body: unknown): AssistantRequest | null {
   const b = body as { dossier_id?: unknown; message?: unknown; available?: unknown; stream?: unknown };
   if (typeof b.dossier_id !== 'string' || !UUID.test(b.dossier_id)) return null;
   if (typeof b.message !== 'string') return null;
-  const message = b.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, MAX_ASSISTANT_MESSAGE);
+  const message = b.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(INVISIBLE, '').trim().slice(0, MAX_ASSISTANT_MESSAGE);
   if (!message) return null;
   const keys = new Set<string>(DELIVERABLE_CATALOG.map((d) => d.key));
   const available = Array.isArray(b.available) ? [...new Set(b.available.filter((k): k is DeliverableKey => typeof k === 'string' && keys.has(k)))] : [];

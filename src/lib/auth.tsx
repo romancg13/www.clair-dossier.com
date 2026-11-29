@@ -10,6 +10,7 @@ import { isSupabaseConfigured } from './supabase-env';
 import { setDraftOwner } from './drafts';
 import { resetAdminCache } from './admin-cache';
 import { retirerPushALaDeconnexion } from './push';
+import { oublierPartage } from './partage';
 
 // Perf (audit 2026-09) : le SDK Supabase (~209 Ko) était tiré dans le chunk
 // d'entrée via cet import statique, donc téléchargé et parsé sur toutes les
@@ -179,6 +180,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Si le chunk ne charge pas, on déconnecte au moins l'état local (le SDK
     // aura de toute façon échoué à charger la session dans le même contexte).
     const supabase = await getSupabase().catch(() => null);
+    // Appareil partagé : les fichiers reçus par « Partager → ClairDossier » ne passent jamais au compte suivant.
+    oublierPartage();
     if (supabase) {
       // Appareil partagé : l'abonnement aux notifications de cet appareil part AVANT la session
       // (après, la base refuserait la suppression). Jamais bloquant : erreurs avalées, 2 s au plus.

@@ -39,7 +39,7 @@ import { supabase } from "../lib/supabase";
 import { uploadVerified } from "../lib/document-links";
 import { libelleAvancement } from "../lib/depot-reprenable";
 import { pendantDepot } from "../lib/pwa";
-import { confierAuNouveauDossier, fichiersConfies } from "../lib/partage";
+import { fichiersConfies, oublierPartage } from "../lib/partage";
 
 type DraftAnswers = Record<string, string>;
 
@@ -63,7 +63,7 @@ export function DossierFlow() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Arrivée depuis « Ajouter à un dossier » (partage Android) : les fichiers reçus sont déjà joints.
   const location = useLocation();
-  const partages = (): File[] => ((location.state as { partage?: boolean } | null)?.partage ? fichiersConfies() : []);
+  const partages = (): File[] => ((location.state as { partage?: boolean } | null)?.partage ? fichiersConfies(user?.id) : []);
   const [files, setFiles] = useState<File[]>(partages);
   const [avancement, setAvancement] = useState<Record<string, number>>({});
   const [legalReview, setLegalReview] = useState(false);
@@ -237,7 +237,7 @@ export function DossierFlow() {
 
       const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId));
       removeDraft(draft.id);
-      confierAuNouveauDossier([]);
+      oublierPartage();
       setSaved({
         dossierId,
         alreadySaved,

@@ -11,6 +11,36 @@ end $$;
 
 drop function if exists public.my_dossiers_search_corpus();
 drop function if exists public.update_client_automation(uuid, smallint, smallint);
+
+-- Une seule automatisation par créneau : index retiré, création de 20261126120000 rétablie (la même
+-- automatisation quotidienne, mensuelle ou « pièce reçue » peut de nouveau être créée plusieurs fois).
+-- Les doublons fusionnés à l'installation RESTENT annulés : le client les recrée s'il le souhaite.
+drop index if exists public.client_automations_un_par_creneau;
+create or replace function public.create_client_automation(p_action text, p_frequence text, p_jour smallint default null, p_heure smallint default 8)
+returns public.client_automations language plpgsql security definer set search_path = public as $$
+declare
+  v_user uuid := auth.uid();
+  v_row public.client_automations;
+  v_title text;
+begin
+  if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
+  if not public.client_subscription_active(v_user) then raise exception 'SUBSCRIPTION_REQUIRED'; end if;
+  if p_action not in ('bilan_dossiers', 'prevenir_echeances') then raise exception 'ACTION_INCONNUE'; end if;
+  if p_frequence not in ('hebdo', 'quotidien', 'mensuel', 'piece') then raise exception 'FREQUENCE_INCONNUE'; end if;
+  if p_frequence = 'hebdo' and p_jour is null then raise exception 'JOUR_REQUIS'; end if;
+  if p_frequence <> 'hebdo' then p_jour := null; end if;
+  if (select count(*) from public.client_automations where user_id = v_user and status = 'active') >= 10 then raise exception 'TROP_D_AUTOMATISATIONS'; end if;
+  v_title := case p_action when 'bilan_dossiers' then 'Bilan de vos dossiers' else 'Alerte avant vos échéances' end;
+  insert into public.client_automations (user_id, action, frequence, jour, heure, title, next_run_at)
+  values (v_user, p_action, p_frequence, p_jour, coalesce(p_heure, 8), v_title, public.client_automation_next(p_frequence, p_jour, coalesce(p_heure, 8), now()))
+  on conflict (user_id, action, frequence, jour, heure) do update
+    set status = 'active', motif = null,
+        next_run_at = coalesce(public.client_automations.next_run_at, excluded.next_run_at)
+  returning * into v_row;
+  return v_row;
+end $$;
+revoke all on function public.create_client_automation(text, text, smallint, smallint) from public, anon;
+grant execute on function public.create_client_automation(text, text, smallint, smallint) to authenticated;
 drop trigger if exists client_automation_on_deadline on public.dossier_deadlines;
 drop function if exists public.client_automation_on_deadline();
 

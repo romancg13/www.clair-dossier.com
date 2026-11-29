@@ -8,12 +8,19 @@ const NOM_MAX = 80;
 const TITRE_MAX = 120;
 export const RAPPEL_JOURS_AVANT = 7;
 
-// Caractères de contrôle (C0, C1), marques invisibles et de direction du texte, séparateurs de ligne Unicode.
-const INVISIBLES = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g;
+// Caractères de contrôle (C0, C1), séparateurs de ligne Unicode, et tout ce qui ne se voit pas : caractères de
+// format (\p{Cf} : marques de direction, jointures, « étiquettes » U+E0000–E007F qui codent un texte invisible),
+// sélecteurs de variante, espaces de remplissage (hangul, U+034F). Un nom de fichier vient parfois d'un tiers
+// (pièce reçue par e-mail) : rien d'invisible ne doit passer dans la demande pré-remplie.
+// Même liste que parseAssistantRequest (contrôlé par tests/commandes-rapides.test.ts).
+export const INVISIBLES = /[\u0000-\u001f\u007f-\u009f\u2028-\u202f\p{Cf}\ufe00-\ufe0f\u034f\u115f\u1160\u3164\uffa0\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 
-/** Texte sur une seule ligne, sans caractère de contrôle ni guillemets français (le nom est cité entre « »). */
+/**
+ * Texte sur une seule ligne, sans caractère invisible ni guillemets : le nom est cité entre « », et un
+ * guillemet (français, droit ou courbe) dans le nom fermerait visuellement la citation — il devient une apostrophe.
+ */
 export function nettoyer(texte: string): string {
-  return String(texte ?? "").replace(INVISIBLES, " ").replace(/[«»]/g, " ").replace(/\s+/g, " ").trim();
+  return String(texte ?? "").replace(INVISIBLES, " ").replace(/[«»‹›]/g, " ").replace(/["“”„‟]/g, "'").replace(/\s+/g, " ").trim();
 }
 
 /** Nom nettoyé, coupé à `max` caractères ; l'extension d'un fichier est conservée (« très long nom….pdf »). */

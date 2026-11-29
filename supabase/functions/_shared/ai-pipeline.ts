@@ -163,6 +163,8 @@ export const PROVIDER_HOLD_DELAY_MS = 30 * 60_000;
 export const PROVIDER_HOLD_MAX_MS = 48 * 3_600_000;
 /** Seul texte montré au client pendant et après cette attente : rien de technique, aucun détail de compte. */
 export const PROVIDER_HOLD_MESSAGE = 'L’analyse automatique est momentanément indisponible. Vos pièces sont conservées ; l’analyse reprendra automatiquement.';
+/** Après 48 h d'attente : échec définitif. Aucune promesse de reprise automatique (le travail est relancé depuis la console). */
+export const PROVIDER_FAILED_MESSAGE = 'L’analyse automatique n’a pas pu aboutir. Vos pièces sont conservées ; notre équipe la relancera.';
 
 /** Cause de compte : solde ou facturation, clé refusée, accès refusé, modèle introuvable ou retiré. */
 export type ProviderAccountIssue = 'credits' | 'cle' | 'acces' | 'modele';
@@ -249,7 +251,7 @@ export type FailurePlan =
 export function failurePlan(status: number | undefined, attempts: number, retryAfterMs: number | null = null, detail: ProviderErrorDetail = {}): FailurePlan {
   if (providerAccountIssue(status, detail)) {
     return (detail.waitedMs ?? 0) >= PROVIDER_HOLD_MAX_MS
-      ? { action: 'fail', clientMessage: PROVIDER_HOLD_MESSAGE }
+      ? { action: 'fail', clientMessage: PROVIDER_FAILED_MESSAGE }
       : { action: 'hold', delayMs: PROVIDER_HOLD_DELAY_MS };
   }
   if (status === 400 || status === 413 || status === 422) return { action: 'fail' };
@@ -259,6 +261,18 @@ export function failurePlan(status: number | undefined, attempts: number, retryA
     return { action: 'retry', delayMs: Math.min(PROVIDER_RETRY_MAX_MS, Math.max(progressive, retryAfterMs ?? 0)) };
   }
   return { action: 'default' };
+}
+
+/**
+ * Suite d'un appel PAYÉ dont la réponse est inexploitable (la dépense est inscrite au registre dans tous
+ * les cas, par l'appelant). Refus du modèle ou sortie coupée à la longueur maximale : la même requête
+ * donnerait le même résultat → échec définitif, aucun nouvel essai payant. Autre sortie non conforme :
+ * règle générale de la file (nouvel essai).
+ */
+export function unusableOutcome(stopReason: string | null | undefined, refusalCategory?: string | null): { retry: boolean; error: string } {
+  if (stopReason === 'refusal') return { retry: false, error: `refus du modèle : ${refusalCategory ?? 'inconnu'}` };
+  if (stopReason === 'max_tokens') return { retry: false, error: 'réponse du modèle trop longue : sortie coupée avant la fin' };
+  return { retry: true, error: 'sortie du modèle non conforme au schéma' };
 }
 
 /** En-tête `retry-after` exprimé en secondes → millisecondes ; null s'il est absent ou illisible. */
@@ -438,6 +452,19 @@ export function coverage(statuses: Array<'ok' | 'unsupported' | 'error' | null>)
 export function deadlineKey(title: string, date: string): string {
   const slug = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   return `${date}:${slug}`;
+}
+
+/**
+ * Chemin de stockage qu'on peut télécharger avec la clé de service : sous l'espace du titulaire, et de
+ * forme sûre (même règle que storage_path_valid, migration 20261201120000) — segments « lettres, chiffres,
+ * . _ - » séparés par « / », jamais « . » ni « .. ». Le client du stockage place le chemin tel quel dans
+ * l'URL : « ../ », « %2e%2e », « ? », « # » ou « \ » feraient sortir la requête du stockage.
+ */
+export function storagePathSafe(path: unknown, ownerId: string): path is string {
+  return typeof path === 'string'
+    && /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)+$/.test(path)
+    && !/(^|\/)\.\.?(\/|$)/.test(path)
+    && path.startsWith(`${ownerId}/`);
 }
 
 /** Nom de fichier sûr pour le stockage (même règle que le site). */

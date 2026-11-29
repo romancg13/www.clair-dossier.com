@@ -17,12 +17,14 @@ import {
   planSynthesis,
   PROVIDER_MAX_ATTEMPTS,
   safeFileName,
+  storagePathSafe,
   synthesisFits,
   synthesisThreshold,
   SYNTHESIS_MAX_BATCHES,
   SYNTHESIS_MAX_INPUT_TOKENS,
   SYNTHESIS_PROMPT_TOKENS,
   toCsv,
+  unusableOutcome,
 } from '../supabase/functions/_shared/ai-pipeline.ts';
 
 test("détection du type de pièce : MIME réel d'abord, extension ensuite", () => {
@@ -241,4 +243,47 @@ test('ai-worker : réservation avant la recherche de lecture identique et avant 
   assert.match(src, /if \(plan\.mode === 'too_large'\) return failNow\(job, /);
   // Un lot payé est enregistré avant que le travail ne soit remis en file.
   assert.ok(at(".from('ai_synthesis_parts').insert(") < at('await requeue(job, 0); // lot acquis'));
+});
+
+test('chemin de stockage : jamais de téléchargement (clé de service) hors de l’espace du titulaire ou hors du stockage', () => {
+  const U = '11111111-2222-3333-4444-555555555555';
+  const D = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  for (const ok of [`${U}/${D}/1764412345678-Contrat_de_bail.v2-final.pdf`, `${U}/${D}/mail-1764412345678-piece.pdf`, `${U}/ancien.pdf`]) {
+    assert.equal(storagePathSafe(ok, U), true, ok);
+  }
+  const hostiles = [
+    `${U}/${D}/../../../../../../rest/v1/profiles?select=*`, `${U}/../../../../../auth/v1/admin/users?per_page=1000`,
+    `${U}/${D}/../../autre-compte/${D}/piece.pdf`, `${U}/${D}/%2e%2e/%2e%2e/x.pdf`, `${U}/${D}/x.pdf?download=1`, `${U}/${D}/x.pdf#y`,
+    `${U}/${D}\\..\\x.pdf`, `${U}//x.pdf`, `${U}/${D}/..`, `${U}/./x.pdf`, `${U}/${D}/a b.pdf`, `${U}/${D}/.\t./x.pdf`, `${U}/${D}/x.pdf\n`,
+    `${U}/`, U, '', `autre/${D}/x.pdf`, `ai-review/${U}/${D}/x.pdf`, `/${U}/x.pdf`,
+  ];
+  for (const path of hostiles) assert.equal(storagePathSafe(path, U), false, JSON.stringify(path));
+  for (const path of [null, undefined, 42, {}]) assert.equal(storagePathSafe(path, U), false);
+  // Le worker ne télécharge jamais un chemin non contrôlé.
+  const src = readFileSync(new URL('../supabase/functions/ai-worker/index.ts', import.meta.url), 'utf8');
+  const garde = src.indexOf('if (!storagePathSafe(doc.file_path, doc.user_id)) return unsupported(');
+  assert.ok(garde >= 0 && garde < src.indexOf('db.storage.from(BUCKET).download(doc.file_path)'));
+});
+
+test('appel payé inexploitable : dépense inscrite, refus et sortie coupée jamais rejoués', () => {
+  assert.deepEqual(unusableOutcome('refusal', 'cyber'), { retry: false, error: 'refus du modèle : cyber' });
+  assert.deepEqual(unusableOutcome('refusal'), { retry: false, error: 'refus du modèle : inconnu' });
+  assert.equal(unusableOutcome('max_tokens').retry, false);
+  assert.deepEqual(unusableOutcome('end_turn'), { retry: true, error: 'sortie du modèle non conforme au schéma' });
+  const src = readFileSync(new URL('../supabase/functions/ai-worker/index.ts', import.meta.url), 'utf8');
+  // messages.parse lève sur une sortie coupée : l'usage facturé serait perdu. Seul l'appel brut est permis.
+  assert.doesNotMatch(src, /anthropic\.messages\.parse\(/);
+  assert.equal(src.split('anthropic.messages.create(').length, 2, 'un seul point d’appel au modèle');
+  // La dépense est inscrite AVANT de décider de la suite, et dans chaque cas où aucune ligne de résultat n'est écrite.
+  assert.match(src, /async function unusable\([^)]*\): Promise<void> \{\s*await charge\(job, kind, res\);/);
+  assert.match(src, /if \(!out\) return unusable\(job, 'lecture', res\);/);
+  assert.match(src, /if \(!out\) \{ await unusable\(job, 'synthese', res\); return null; \}/);
+  assert.match(src, /if \(!out\) return unusable\(job, 'synthese', res\);/);
+  assert.equal(src.split("await charge(job, 'synthese', res);").length, 3, 'lot et synthèse payés mais non enregistrés');
+  assert.match(src, /if \(saved\.error\) \{\s*await charge\(job, 'lecture', res\);/);
+  assert.match(src, /db\.rpc\('ai_usage_charge'/);
+  // Lecture payée d'une pièce d'abord reprise : la marque de reprise est effacée (sinon le registre l'ignore).
+  assert.match(src, /\{ content_sha256: sha, reused_from: null \}/);
+  // Ordre des pièces stable (l'empreinte d'un lot en dépend).
+  assert.match(src, /\.order\('created_at'\)\.order\('id'\)/);
 });

@@ -320,6 +320,8 @@ export const TOOLS: Tool[] = [
     run: (ctx, arg) => {
       const next = ctx.analysis?.deadlines.filter((d) => d.date && d.date >= ctx.today).sort((x, y) => x.date!.localeCompare(y.date!))[0];
       const when = parseDate(arg, ctx.today);
+      // Date déjà passée : la confirmation serait refusée — on redemande la date tout de suite.
+      if (when && when < ctx.today) return { text: '', ask: `Le ${frDate(when)} est déjà passé. Pour quelle date voulez-vous ce rappel ?` };
       if (!when && !next) return { text: '', ask: 'Pour quelle date voulez-vous ce rappel ?' };
       const date = when ?? next!.date!;
       const title = when ? rappelTitle(arg) : next!.title;
@@ -332,6 +334,8 @@ export const TOOLS: Tool[] = [
     label: 'Préparation d’une automatisation',
     allowed: (r) => r.owner && r.assistant && r.automations,
     run: (_ctx, arg) => {
+      // Heure écrite mais impossible (« à 25 h ») : on la redemande au lieu d'appliquer 8 h en silence.
+      if (heureHorsBornes(arg)) return { text: '', ask: 'À quelle heure, entre 0 h et 23 h ? Par exemple : « tous les jours à 18 h ».' };
       const w = toWorkflow(arg);
       if (!w) return { text: '', ask: 'Que dois-je faire, et à quel rythme ? Par exemple : « Tous les lundis, prépare le bilan de mes dossiers. »' };
       return {
@@ -427,48 +431,73 @@ function forbidden(t: string): boolean {
   });
 }
 
+const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+// Mêmes mois, avec ou sans accent, pour un texte non normalisé.
+const MOIS_ACCENTS = 'janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre';
+
 /** Objet d'un rappel : la demande sans la formule d'appel ni la date (« le 15/12/2026 de vérifier X » → « Vérifier X »). */
+// Seule la PREMIÈRE date est retirée — celle que parseDate retient ; « 2 factures » n'est pas une date (mois nommés seulement).
 export function rappelTitle(arg: string): string {
   const t = arg
     .trim()
     .replace(/^.*?rappel\w*\s*(-moi)?\s*/i, '')
-    .replace(/\b(le |au |pour le )?(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?|\d{1,2}(?:er)? [a-zéû]+(?: \d{4})?)\b/i, '')
+    .replace(new RegExp(`\\b(le |au |pour le )?(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/.-]\\d{1,2}(?:[\\/.-]\\d{2,4})?|\\d{1,2}(?:er)? (?:${MOIS_ACCENTS})(?: \\d{4})?)(?![\\wéû])`, 'i'), '')
     .replace(/^[\s:,—-]*(de |d['’])?/i, '')
     .trim()
     .slice(0, 120);
   return t ? t[0].toUpperCase() + t.slice(1) : 'Rappel';
 }
 
-const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
-
-/** Date d'une demande : « 15/12/2026 », « 15/12 », « 2026-12-15 » ou « 15 décembre [2026] ». Null si absente ou impossible. */
+/**
+ * Date d'une demande : « 15/12/2026 », « 15/12 », « 2026-12-15 » ou « 15 décembre [2026] ». Null si absente ou impossible.
+ * Plusieurs dates : la PREMIÈRE écrite est retenue, quel que soit son format (« Crée un rappel le 05/01/2027 :
+ * préparer l'audience du 12 janvier 2027 » → 05/01/2027). Sans année : la prochaine occurrence (jamais une date passée).
+ */
 export function parseDate(text: string, today: string): string | null {
   const t = norm(text);
   const iso = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   const num = t.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/);
   const mot = t.match(new RegExp(`\\b(\\d{1,2})(?:er)? (${MOIS.join('|')})(?: (\\d{4}))?\\b`));
-  const [y, m, d] = iso
-    ? [iso[1], iso[2], iso[3]]
-    : mot
-      ? [mot[3] ?? today.slice(0, 4), String(MOIS.indexOf(mot[2]) + 1), mot[1]]
-      : num
-        ? [num[3] ? (num[3].length === 2 ? `20${num[3]}` : num[3]) : today.slice(0, 4), num[2], num[1]]
-        : [null, null, null];
-  if (!y || !m || !d) return null;
-  const out = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-  const date = new Date(`${out}T00:00:00Z`);
+  // Ordre du tableau = priorité à position égale (la date ISO contient une suite « 12-15 » lisible comme date numérique).
+  const candidats: { at: number; y: string | undefined; m: string; d: string }[] = [
+    ...(iso ? [{ at: iso.index!, y: iso[1], m: iso[2], d: iso[3] }] : []),
+    ...(mot ? [{ at: mot.index!, y: mot[3], m: String(MOIS.indexOf(mot[2]) + 1), d: mot[1] }] : []),
+    ...(num ? [{ at: num.index!, y: num[3] ? (num[3].length === 2 ? `20${num[3]}` : num[3]) : undefined, m: num[2], d: num[1] }] : []),
+  ];
+  const premier = candidats.sort((a, b) => a.at - b.at)[0];
+  if (!premier) return null;
   // Date réelle uniquement : « 31/02 » est refusé au lieu de glisser au mois suivant.
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === out ? out : null;
+  const reelle = (y: string): string | null => {
+    const out = `${y}-${premier.m.padStart(2, '0')}-${premier.d.padStart(2, '0')}`;
+    const date = new Date(`${out}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === out ? out : null;
+  };
+  if (premier.y) return reelle(premier.y);
+  const cetteAnnee = reelle(today.slice(0, 4));
+  return cetteAnnee && cetteAnnee < today ? reelle(String(Number(today.slice(0, 4)) + 1)) : cetteAnnee;
 }
+
+// Heure écrite dans une phrase. Lue sur le texte AVEC ses accents : « dès 9 h » est une heure, « des 15 heures de
+// formation » n'en est pas une (les deux se confondaient une fois les accents retirés).
+const HEURE = /(?:^|[^\p{L}\d])(?:à|a|vers|dès)\s+(\d{1,2})\s*(?:heures?|h|:)(?:\s*\d{2})?(?![\p{L}\d])/u;
+const heureEcrite = (text: string): number | null => {
+  const m = text.toLowerCase().normalize('NFC').match(HEURE);
+  return m ? Number(m[1]) : null;
+};
 
 /** Heure demandée dans une phrase (« à 18 h », « à 7h30 », « vers 9 heures », « à midi ») : 0 à 23, ou null. Les minutes ne sont pas retenues. */
 export function parseHeure(text: string): number | null {
   const t = norm(text);
   if (/\ba midi\b/.test(t)) return 12;
   if (/\ba minuit\b/.test(t)) return 0;
-  const m = t.match(/\b(?:a|vers|des)\s+(\d{1,2})\s*(?:heures?|h|:)(?:\s*\d{2})?\b/);
-  const h = m ? Number(m[1]) : NaN;
-  return h >= 0 && h <= 23 ? h : null;
+  const h = heureEcrite(text);
+  return h !== null && h >= 0 && h <= 23 ? h : null;
+}
+
+/** Une heure est écrite mais n'existe pas (« à 25 h ») : à redemander plutôt qu'à remplacer en silence. */
+export function heureHorsBornes(text: string): boolean {
+  const h = heureEcrite(text);
+  return h !== null && h > 23;
 }
 
 /** Langage naturel → workflow structuré (déclencheur, conditions, actions, limites). Null si incompréhensible. */

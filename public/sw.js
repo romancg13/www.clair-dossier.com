@@ -16,6 +16,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('clairdossier-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
+  // Partage resté en attente depuis plus de 30 minutes : effacé (section « PARTAGE » en fin de fichier).
+  e.waitUntil(partagePurger());
 });
 
 self.addEventListener('message', (e) => {
@@ -81,13 +83,21 @@ self.addEventListener('fetch', (e) => {
 // Les fichiers sont gardés dans IndexedDB juste le temps de la navigation : la page
 // « Ajouter à un dossier » (src/lib/partage.ts) les lit puis les efface aussitôt.
 // Jamais dans le cache hors connexion ; un seul partage à la fois (le nouveau remplace l'ancien).
+// Un partage jamais ouvert (connexion abandonnée…) est effacé au bout de 30 minutes : à
+// l'activation (écouteur « activate » en tête de fichier) et à chaque navigation. Nombre et taille bornés : n'importe quelle page peut
+// envoyer ce POST, le stockage de l'origine ne doit pas pouvoir être rempli ainsi.
 const PARTAGE_CHEMIN = '/dossier/ajouter';
 const PARTAGE_CHAMP = 'fichiers';
 const PARTAGE_BASE = 'clairdossier-partage';
 const PARTAGE_MAGASIN = 'en-attente';
 const PARTAGE_CLE = 'dernier';
+const PARTAGE_VALIDITE_MS = 30 * 60 * 1000;
+const PARTAGE_MAX_FICHIERS = 20;
+const PARTAGE_MAX_OCTETS_FICHIER = 25 * 1024 * 1024;
+const PARTAGE_MAX_OCTETS = 200 * 1024 * 1024;
 
-function partageEcrire(valeur) {
+// Ouvre le magasin, exécute l'action dans UNE transaction en écriture, puis referme.
+function partageMagasin(action) {
   return new Promise((resolve, reject) => {
     const ouverture = indexedDB.open(PARTAGE_BASE, 1);
     ouverture.onupgradeneeded = () => ouverture.result.createObjectStore(PARTAGE_MAGASIN);
@@ -95,9 +105,6 @@ function partageEcrire(valeur) {
     ouverture.onsuccess = () => {
       const base = ouverture.result;
       const t = base.transaction(PARTAGE_MAGASIN, 'readwrite');
-      const magasin = t.objectStore(PARTAGE_MAGASIN);
-      magasin.clear();
-      magasin.add(valeur, PARTAGE_CLE);
       t.oncomplete = () => {
         base.close();
         resolve();
@@ -106,25 +113,73 @@ function partageEcrire(valeur) {
         base.close();
         reject(t.error);
       };
+      action(t.objectStore(PARTAGE_MAGASIN));
     };
   });
 }
 
+function partageEcrire(valeur) {
+  return partageMagasin((magasin) => {
+    magasin.clear();
+    magasin.add(valeur, PARTAGE_CLE);
+  });
+}
+
+// Efface un partage périmé, futur ou mal formé. Jamais bloquant : une erreur est sans conséquence.
+function partagePurger() {
+  return partageMagasin((magasin) => {
+    const lecture = magasin.get(PARTAGE_CLE);
+    lecture.onsuccess = () => {
+      const v = lecture.result;
+      if (v === undefined) return;
+      const age = v && typeof v.le === 'number' ? Date.now() - v.le : Infinity;
+      if (age > PARTAGE_VALIDITE_MS || age < -60000) magasin.delete(PARTAGE_CLE);
+    };
+  }).catch(() => undefined);
+}
+
+// Fichiers gardés (non vides, 25 Mo au plus chacun, 20 fichiers et 200 Mo au plus) et nombre d'écartés.
+function partageRetenir(recus) {
+  const fichiers = [];
+  let octets = 0;
+  let ecartes = 0;
+  for (const f of recus) {
+    if (!(f instanceof File) || f.size <= 0) continue;
+    if (fichiers.length >= PARTAGE_MAX_FICHIERS || f.size > PARTAGE_MAX_OCTETS_FICHIER || octets + f.size > PARTAGE_MAX_OCTETS) {
+      ecartes++;
+      continue;
+    }
+    octets += f.size;
+    fichiers.push(f);
+  }
+  return { fichiers, ecartes };
+}
+
 async function partageRecevoir(requete) {
   let recu = 0;
+  let ecartes = 0;
   try {
-    const formulaire = await requete.formData();
-    const fichiers = formulaire.getAll(PARTAGE_CHAMP).filter((f) => f instanceof File && f.size > 0);
-    await partageEcrire({ le: Date.now(), fichiers });
-    recu = fichiers.length;
+    // Envoi annoncé plus gros que la borne : refusé sans être lu.
+    if (Number(requete.headers.get('content-length')) > PARTAGE_MAX_OCTETS + 1024 * 1024) {
+      ecartes = 1;
+    } else {
+      const formulaire = await requete.formData();
+      const retenus = partageRetenir(formulaire.getAll(PARTAGE_CHAMP));
+      ecartes = retenus.ecartes;
+      await partageEcrire({ le: Date.now(), fichiers: retenus.fichiers });
+      recu = retenus.fichiers.length;
+    }
   } catch (_) {
     // Lecture ou écriture impossible : la page l'expliquera (aucun fichier reçu).
   }
-  return Response.redirect(new URL(`${PARTAGE_CHEMIN}?partage=${recu}`, self.location.origin).href, 303);
+  const suite = ecartes ? `&ecartes=${ecartes}` : '';
+  return Response.redirect(new URL(`${PARTAGE_CHEMIN}?partage=${recu}${suite}`, self.location.origin).href, 303);
 }
 
 self.addEventListener('fetch', (e) => {
   const r = e.request;
+  // Réveil par une navigation : un partage resté en attente plus de 30 minutes est effacé.
+  if (r.method === 'GET' && r.mode === 'navigate') e.waitUntil(partagePurger());
   if (r.method !== 'POST') return;
   const u = new URL(r.url);
   if (u.origin !== self.location.origin || u.pathname.replace(/\/+$/, '') !== PARTAGE_CHEMIN) return;

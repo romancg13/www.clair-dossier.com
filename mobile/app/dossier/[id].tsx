@@ -22,6 +22,7 @@ import {
   groupByCategory,
   isDateKey,
   matchesQuery,
+  parseSubmissionError,
   statusLabel,
   typologyLabel,
   userMessage,
@@ -163,6 +164,20 @@ export default function DossierDetail() {
     );
   };
 
+  // Validation d'un brouillon : le dossier est alors décompté de l'offre (ou refusé si le plafond est
+  // atteint) et l'analyse automatique de ses pièces peut commencer. Le refus est dit en clair.
+  const validate = () =>
+    updateStatus.mutate(
+      { id: dossierId, status: 'transmis' },
+      {
+        onError: (e) =>
+          Alert.alert(
+            'Validation impossible',
+            parseSubmissionError(e)?.message ?? "Votre dossier n'a pas pu être validé. Vérifiez votre connexion puis réessayez.",
+          ),
+      },
+    );
+
   const transmit = async (method: 'whatsapp' | 'email') => {
     if (!dossier.data) return;
     const message = buildSynthesis(dossier.data, activeDocs.length, user?.email);
@@ -177,9 +192,7 @@ export default function DossierDetail() {
     }
     await logDossierEvent(dossierId, userId, 'dossier_transmis', method === 'whatsapp' ? 'WhatsApp' : 'E-mail');
     // Le statut ne passe à « Transmis » qu'après une action réelle de l'utilisateur.
-    if (dossier.data.status === 'brouillon') {
-      updateStatus.mutate({ id: dossierId, status: 'transmis' });
-    }
+    if (dossier.data.status === 'brouillon') validate();
   };
 
   if (dossier.isPending) {
@@ -264,7 +277,21 @@ export default function DossierDetail() {
             </View>
           </Card>
 
-          <Button label="Transmettre ce dossier" icon="share" onPress={() => setTransmitSheet(true)} />
+          {data.status === 'brouillon' && (
+            <>
+              <Button label="Valider ce dossier" loading={updateStatus.isPending} onPress={validate} />
+              <Text variant="caption" tone="muted" center>
+                Ce dossier est un brouillon. Validez-le pour lancer la lecture automatique de vos pièces : il est alors
+                compté dans les dossiers de votre offre.
+              </Text>
+            </>
+          )}
+          <Button
+            label="Transmettre ce dossier"
+            icon="share"
+            variant={data.status === 'brouillon' ? 'secondary' : 'primary'}
+            onPress={() => setTransmitSheet(true)}
+          />
           <Text variant="caption" tone="muted" center>
             Rien n'est envoyé automatiquement : vous relisez la synthèse avant tout envoi.
           </Text>

@@ -158,10 +158,20 @@ Non concernés, comme pour le coupe-circuit existant : les dossiers d'essai et l
 faites par un administrateur. Le site web n'est pas touché : il valide le dossier dès sa création.
 
 Retour arrière : `supabase/rollback/20261201160000_plafonds_offres.down.sql` (aucune donnée
-client touchée ; prouvé par le test « retour arrière puis réinstallation »).
+client touchée ; les pièces déposées dans un brouillon pendant que la garde était active sont
+mises en file à ce moment-là ; prouvé par le test « retour arrière puis réinstallation »).
 
 Contournements vérifiés et déjà fermés avant ce chantier : suppression puis recréation, corbeille
 puis restauration, archivage, double validation, falsification de la date de validation.
+
+Contournement **non fermé**, laissé à la décision du propriétaire : valider des dossiers avant de
+s'abonner (ou entre deux abonnements), puis les faire analyser une fois abonné — voir § 6, point 15.
+
+**Valider un brouillon.** La consigne écrite dans l'historique (« validez ce dossier pour lancer la
+lecture de vos pièces ») correspond à une action réelle : bouton « Valider ce dossier » sur la page
+du dossier (site, titulaire seulement) et dans l'application mobile (onglet Résumé). Un refus pour
+plafond atteint est affiché en clair (`parseSubmissionError`). L'application mobile n'ayant pas pu
+être compilée ici, ce bouton est à vérifier sur un appareil avant d'installer la migration.
 
 ## 6. Écarts restants entre ce que l'offre affiche et ce que le serveur impose
 
@@ -172,7 +182,7 @@ fichier gelé.
 |---|---|---|---|---|
 | 1 | « 5 dossiers », « 10 dossiers », « 20 dossiers », « 50 dossiers », sans durée | 5 / 10 / 20 / 50 dossiers **validés par période de facturation** (par mois) | le serveur est plus généreux qu'une lecture « 5 en tout » | préciser « par mois » sur la page des tarifs et dans les CGV, ou changer la règle |
 | 2 | Tableau comparatif : échéances, récapitulatif, suivi par étapes, dépôt de pièces, espace multi-dossiers, pièces téléchargeables, plusieurs dossiers en parallèle — « oui », « limité » ou « non » selon l'offre | **aucune de ces lignes n'est différenciée par offre** : tout compte, même sans abonnement, dépose, télécharge et suit ses dossiers de la même façon | le serveur donne plus que l'affichage aux petites offres | aligner l'affichage sur le produit, ou développer les limites |
-| 3 | « 1 utilisateur » | un abonnement est rattaché à un seul compte ; aucun partage de dossier entre comptes n'existe | conforme. `QUOTAS_IA.md` mentionne encore 2 / 5 / 15 utilisateurs : document à mettre à jour | — |
+| 3 | « 1 utilisateur » | un abonnement est rattaché à un seul compte (le titulaire). Depuis `20261201120000`, le titulaire peut inviter des collaborateurs (éditeur ou lecteur) sur SES dossiers : 0 / 1 / 4 / 4 / 14 / illimité selon l'offre (`plan_entitlements.member_seats`). Données, plafonds de dossiers, pages, actions et budget restent ceux du titulaire ; un collaborateur ne valide aucun dossier | l'affichage « 1 utilisateur » n'est plus exact pour les offres à partir d'Entrepreneur. `QUOTAS_IA.md` mentionne encore 2 / 5 / 15 utilisateurs : document à mettre à jour | afficher le nombre de collaborateurs par offre, ou ne pas installer `20261201120000` |
 | 4 | Niveaux de support (e-mail, prioritaire, dédié) | rien (hors logiciel) | sans objet côté serveur | — |
 | 5 | Pages et actions par mois | imposés, mais **non affichés** sur la page des tarifs | le client ne voit le plafond qu'une fois abonné (panneau d'analyse du dossier) | publier la grille (`QUOTAS_IA.md`, proposition toujours « à valider ») |
 | 6 | Essentiel : assistant | 0 action : toute question est refusée | à dire clairement dans l'offre | idem 5 |
@@ -184,6 +194,7 @@ fichier gelé.
 | 12 | — | un dossier validé peut être renommé et vidé pour servir à une autre affaire sans nouveau décompte | limite du décompte par dossier | acceptable tant que les pages restent plafonnées |
 | 13 | — | assistant sur un brouillon : il répond sans analyse (titre, liste des pièces, échéances) et la question est décomptée comme une action | sans effet sur les plafonds | — |
 | 14 | — | stockage : aucun quota (25 Mo par fichier côté site, 30 Mo côté moteur) | à décider séparément | — |
+| 15 | « 5 dossiers » (etc.) | un dossier validé **avant** l'abonnement (compte gratuit, ou entre deux abonnements) n'est jamais décompté de la période en cours, mais devient analysable dès l'abonnement : rejoué, 8 dossiers validés gratuitement + 5 validés dans la période = 13 dossiers analysés sur la première période d'une offre à 5 ; seul le 14ᵉ est refusé. Les pages du mois (50 pour Essentiel) et le budget bornent la dépense | le serveur donne plus que « 5 dossiers » ; le point 8 (« sans analyse ») cesse d'être vrai dès l'abonnement | **à trancher par le propriétaire** : (a) décompter ces dossiers à l'activation de l'analyse — demande de garder l'historique des périodes payées, absent aujourd'hui (la table `subscriptions` ne connaît que la période en cours) ; ou (b) assumer l'écart. Tant que rien n'est décidé : règle inchangée, décrite par le test « écart connu : dossiers validés AVANT l'abonnement » |
 
 ## 7. Rejouer les preuves
 

@@ -4021,6 +4021,30 @@ console.log('Droits par offre');
     await rejects(q(`insert into public.ai_jobs (dossier_id, user_id, kind) values ($1, $2, 'consolidate')`, [b, u]), /row-level security|permission denied/);
   });
 
+  // ÉCART CONNU, NON TRANCHÉ (DROITS_PAR_OFFRE.md § 6, point 15) : ce test décrit la règle en vigueur
+  // (« décompté une fois pour toutes, à la validation ») pour qu'un changement de décision se voie ici.
+  await test('écart connu : dossiers validés AVANT l\'abonnement — analysables ensuite sans être décomptés de la période (décision du propriétaire attendue)', async () => {
+    const u = await compte('avant-abonnement');
+    await valider(u, 8); // compte gratuit : validation sans plafond (CGV art. 2)
+    await subscribe(u, 'essentiel', { start: new Date(Date.now() - 1000).toISOString(), end: jours(30) });
+    assert.equal((await droits(u)).used, 0, 'les validations antérieures à la période ne sont pas décomptées');
+    await asUser(u);
+    const anciens = (await q('select id from public.dossiers where user_id = $1 order by created_at', [u])).map((r) => r.id);
+    for (const [i, d] of anciens.entries()) {
+      await activer(u, d);
+      await piece(u, d, `piece-${i}.pdf`);
+    }
+    let lus = 0;
+    for (const d of anciens) lus += (await travaux(d)).includes('extract') ? 1 : 0;
+    assert.equal(lus, 8, 'les 8 dossiers validés avant l\'abonnement sont lus');
+    // Le plafond de la période reste entier : 5 validations de plus, la suivante est refusée.
+    for (let i = 0; i < 5; i++) await insertDossier(u, { title: `Dans la période ${i + 1}` });
+    assert.equal((await droits(u)).used, 5);
+    await rejects(insertDossier(u, { title: 'Quatorzième' }), /DOSSIER_QUOTA_EXCEEDED/);
+    // Ce qui borne réellement la dépense dans ce cas : les pages du mois de l'offre (50 pour Essentiel).
+    assert.equal((await quotaIa(u)).pages_limit, 50);
+  });
+
   await test('retour arrière puis réinstallation : comportement antérieur rétabli, puis plafond de nouveau tenu, brouillons en cours conservés', async () => {
     const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201160000_plafonds_offres.sql'), 'utf8');
     const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201160000_plafonds_offres.down.sql'), 'utf8');
@@ -4028,11 +4052,18 @@ console.log('Droits par offre');
     await subscribe(u, 'essentiel');
     const b = await insertDossier(u, { status: 'brouillon', title: 'Brouillon' });
     await activer(u, b);
+    // Pièce déposée pendant que la garde est active : aucun travail. Le retour arrière la met en file
+    // (sinon elle ne serait jamais lue) ; une pièce d'un brouillon validé entre-temps n'est pas touchée.
+    await piece(u, b, 'pendant-la-garde.pdf');
+    assert.deepEqual(await travaux(b), []);
     await asSuperuser();
     await db.exec(RETOUR);
     assert.equal((await q(`select to_regclass('public.dossier_quota_acquis') as t`))[0].t, null);
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract'], 'retour arrière : la pièce en attente part en lecture');
+    await db.exec(RETOUR);
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract'], 'rejouable : aucun travail en double');
     await piece(u, b, 'sans-garde.pdf');
-    assert.deepEqual(await travaux(b), ['consolidate', 'extract'], 'sans la migration : brouillon lu, jamais décompté');
+    assert.deepEqual(await travaux(b), ['consolidate', 'extract', 'extract'], 'sans la migration : brouillon lu, jamais décompté');
     await terminer(b);
 
     await db.exec(MIG);
@@ -4153,13 +4184,32 @@ console.log('\nLecture réservée et synthèse par lots (20261201140000)');
     assert.deepEqual(await synthese(R2), [0, 0], 'autre compte : rien');
   });
 
+  await test('appel payé sans résultat (refus, sortie coupée, enregistrement refusé) : inscrit au registre, vu par les plafonds, réservé au serveur', async () => {
+    await asService();
+    await q(`select public.ai_usage_charge($1, $2, 'synthese', 41.25, 'claude-opus-5-5')`, [R2, d2]);
+    await q(`select public.ai_usage_charge($1, $2, 'lecture', 2.5, 'claude-opus-5-5')`, [R2, d2]);
+    await q(`select public.ai_usage_charge($1, $2, 'lecture', -9, null)`, [R2, d2]);
+    assert.deepEqual(await synthese(R2), [1, 41.25]);
+    await asService();
+    assert.equal(Number((await q('select public.ai_month_cost_cents($1) as n', [R2]))[0].n), 43.75, 'le plafond du compte voit la dépense');
+    await asSuperuser();
+    // Aucune page décomptée de l'offre : rien n'a été lu pour le client.
+    assert.equal((await q(`select coalesce(sum(pages), 0)::int as n from public.ai_usage_ledger where user_id = $1`, [R2]))[0].n, 0);
+    await asService();
+    await rejects(q(`select public.ai_usage_charge($1, $2, 'autre', 1, null)`, [R2, d2]), /check constraint|violates/);
+    await asUser(R2);
+    await rejects(q(`select public.ai_usage_charge($1, $2, 'synthese', 1, null)`, [R2, d2]), /permission denied/);
+    await asAnon();
+    await rejects(q(`select public.ai_usage_charge($1, $2, 'synthese', 1, null)`, [R2, d2]), /permission denied/);
+  });
+
   await test('lecture réservée et synthèse par lots : retour arrière propre et rejouable, puis réinstallation', async () => {
     await asSuperuser();
     await db.exec(RETOUR);
     await db.exec(RETOUR);
     assert.equal(await present('public.ai_reading_claims'), false);
     assert.equal(await present('public.ai_synthesis_parts'), false);
-    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('ai_reading_claim', 'ai_synthesis_part_record')`))[0].n, 0);
+    assert.equal((await q(`select count(*)::int as n from pg_proc where proname in ('ai_reading_claim', 'ai_synthesis_part_record', 'ai_usage_charge')`))[0].n, 0);
     assert.deepEqual(await synthese(R1), [2, 223.5], 'le registre garde les appels déjà payés');
     await db.exec(MIG);
     await db.exec(MIG);
@@ -4364,6 +4414,97 @@ console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, rech
     assert.ok((await q('select * from public.my_dossiers_search_corpus()')).some((r) => r.dossier_id === d1b));
   });
 
+  await test('relecture adverse — recherche : au-delà de 4000 lignes, titres et échéances restent en tête ; ordre stable, lisible page par page', async () => {
+    const G = await newUser('heure.gros.corpus@test.fr');
+    await subscribe(G, 'business-pme-pro');
+    const g1 = await insertDossier(G, { title: 'Gros dossier analysé' });
+    const g2 = await insertDossier(G, { title: 'Contrat Durand' });
+    await asUser(G);
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Audience ZZTOP', current_date + 12)`, [g1, G]);
+    await asSuperuser();
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status, published_at)
+             select $1, $2, 1, jsonb_build_object('summary_short', 'Résumé du gros dossier',
+                    'facts', (select jsonb_agg(jsonb_build_object('text', 'Fait numéro ' || i)) from generate_series(1, 4100) i)), 'published', now()`, [g1, G]);
+    await asUser(G);
+    const corpus = await q('select * from public.my_dossiers_search_corpus()');
+    assert.equal(corpus.length, 4000, 'borne atteinte');
+    assert.deepEqual(corpus.map((r) => r.ordre), Array.from({ length: 4000 }, (_, i) => i + 1), 'ordre continu');
+    // Ce qui était perdu : l'échéance et le titre du second dossier (ils venaient après les 4100 faits).
+    const tete = corpus.slice(0, 4).map((r) => r.texte);
+    assert.ok(tete.includes('Dossier « Contrat Durand »') && tete.includes('Dossier « Gros dossier analysé »'), 'titres en tête');
+    assert.ok(tete.some((t) => /Audience ZZTOP$/.test(t)), 'échéance en tête');
+    assert.equal(tete[3], 'Résumé du gros dossier');
+    // Lecture page par page (l'API ne rend que 1000 lignes par appel) : mêmes lignes, même ordre, rien en double.
+    const pages = [];
+    for (let debut = 0; debut < 4000; debut += 1000) {
+      pages.push(...(await q('select * from public.my_dossiers_search_corpus() order by ordre limit 1000 offset $1', [debut])));
+    }
+    assert.deepEqual(pages.map((r) => `${r.ordre}|${r.texte}`), corpus.map((r) => `${r.ordre}|${r.texte}`));
+    assert.equal((await q('select count(*)::int as n from public.my_dossiers_search_corpus()'))[0].n, 4000);
+  });
+
+  await test('relecture adverse — une seule automatisation par créneau : une pièce reçue = un seul bilan ; doublons existants fusionnés', async () => {
+    const U = await newUser('heure.doublons@test.fr');
+    await subscribe(U, 'business-pme-pro');
+    const du = await insertDossier(U, { title: 'Dossier doublons' });
+    const creer = async (action, frequence, jour, heure) => {
+      await asUser(U);
+      return (await q(`select * from public.create_client_automation($1, $2, $3::smallint, $4::smallint)`, [action, frequence, jour, heure]))[0];
+    };
+    const lignes = async () => { await asSuperuser(); return q(`select id, frequence, heure, status from public.client_automations where user_id = $1 order by created_at, id`, [U]); };
+    const p1 = await creer('bilan_dossiers', 'piece', null, 8);
+    const p2 = await creer('bilan_dossiers', 'piece', null, 8);
+    const p3 = await creer('bilan_dossiers', 'piece', null, 17); // « pièce reçue » : l'heure ne distingue rien
+    assert.deepEqual([p2.id, p3.id], [p1.id, p1.id]);
+    const q1 = await creer('bilan_dossiers', 'quotidien', null, 8);
+    assert.equal((await creer('bilan_dossiers', 'quotidien', null, 8)).id, q1.id);
+    assert.notEqual((await creer('bilan_dossiers', 'quotidien', null, 18)).id, q1.id, 'autre heure : autre automatisation');
+    assert.notEqual((await creer('prevenir_echeances', 'quotidien', null, 8)).id, q1.id, 'autre action : autre automatisation');
+    assert.equal((await lignes()).length, 4);
+    // Annulée puis recréée : la même ligne est réactivée.
+    await asUser(U);
+    await q(`select public.set_client_automation_status($1, 'annuler')`, [q1.id]);
+    const q1bis = await creer('bilan_dossiers', 'quotidien', null, 8);
+    assert.deepEqual([q1bis.id, q1bis.status], [q1.id, 'active']);
+    // Une pièce déposée : UN bilan.
+    await addPiece(U, du, 'recue.pdf');
+    await passage('piece');
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.client_notifications where user_id = $1 and kind = 'bilan'`, [U]))[0].n, 1);
+    // L'index refuse un doublon écrit hors de la fonction.
+    await rejects(q(`insert into public.client_automations (user_id, action, frequence, heure, title) values ($1, 'bilan_dossiers', 'piece', 9, 'x')`, [U]), /client_automations_un_par_creneau|duplicate key/);
+    // Doublons déjà en base (créés avant cette migration) : fusionnés à l'installation, le plus ancien en service reste.
+    await db.exec('drop index public.client_automations_un_par_creneau');
+    await q(`insert into public.client_automations (user_id, action, frequence, heure, title, status, created_at)
+             values ($1, 'bilan_dossiers', 'piece', 11, 'x', 'active', now() + interval '1 hour'), ($1, 'bilan_dossiers', 'piece', 12, 'x', 'suspendue', now() - interval '1 day')`, [U]);
+    await db.exec(MIG);
+    const apres = (await lignes()).filter((l) => l.frequence === 'piece');
+    assert.deepEqual(apres.filter((l) => l.status !== 'annulee').map((l) => l.id), [p1.id], 'la ligne en service la plus ancienne est gardée');
+    assert.equal(apres.filter((l) => l.status === 'annulee').length, 2);
+  });
+
+  await test('relecture adverse — corbeille : un dossier à la corbeille n’est ni signalé (échéance) ni compté (bilan)', async () => {
+    const C = await newUser('heure.corbeille@test.fr');
+    await subscribe(C, 'business-pme-pro');
+    const garde = await insertDossier(C, { title: 'Dossier gardé' });
+    const jete = await insertDossier(C, { title: 'Dossier supprimé' });
+    await addPiece(C, jete, 'piece-du-dossier-supprime.pdf');
+    await asUser(C);
+    await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Echeance du dossier supprime', current_date + 3), ($3, $2, 'Echeance du dossier garde', current_date + 3)`, [jete, C, garde]);
+    const [alerte] = await q(`select * from public.create_client_automation('prevenir_echeances', 'quotidien', null, 8::smallint)`);
+    const [bilan] = await q(`select * from public.create_client_automation('bilan_dossiers', 'quotidien', null, 8::smallint)`);
+    await q('update public.dossiers set deleted_at = now() where id = $1', [jete]); // corbeille du titulaire
+    await asSuperuser();
+    assert.equal((await q('select deleted_at is not null as jete from public.dossiers where id = $1', [jete]))[0].jete, true);
+    await q(`update public.client_automations set next_run_at = now() - interval '1 minute' where id in ($1, $2)`, [alerte.id, bilan.id]);
+    await passage(null);
+    await asSuperuser();
+    const notes = await q(`select kind, body, link from public.client_notifications where user_id = $1 order by kind`, [C]);
+    assert.deepEqual(notes.filter((n) => n.kind === 'echeance').map((n) => n.link), [`/compte/dossier/${garde}`]);
+    assert.equal(notes.some((n) => /supprime/.test(n.body)), false);
+    assert.match(notes.find((n) => n.kind === 'bilan').body, /^1 dossier\(s\) en cours, 0 pièce\(s\) reçue\(s\)/);
+  });
+
   await test('automatisations (heure, minute, recherche) : retour arrière propre, données conservées, puis réinstallation rejouable', async () => {
     const existe = async () => {
       await asSuperuser();
@@ -4377,6 +4518,9 @@ console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, rech
     assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
     await db.exec(RETOUR);
     assert.deepEqual(await existe(), { maj: false, minute: false, recherche: false, echeance: false, horaire: true });
+    // Créneau unique : index retiré, création d'origine rétablie (« on conflict »).
+    const creneau = async () => (await q(`select to_regclass('public.client_automations_un_par_creneau') is not null as index, pg_get_functiondef('public.create_client_automation(text, text, smallint, smallint)'::regprocedure) like '%on conflict%' as origine`))[0];
+    assert.deepEqual(await creneau(), { index: false, origine: true });
     // L'heure choisie reste enregistrée et l'exécution horaire fonctionne comme avant.
     assert.deepEqual([(await auto(hebdo.id)).jour, (await auto(hebdo.id)).heure], [3, 7]);
     await q(`update public.client_automations set next_run_at = now() - interval '1 minute' where id = $1`, [hebdo.id]);
@@ -4390,6 +4534,7 @@ console.log('\nAutomatisations : heure choisie, pièce reçue à la minute, rech
     await db.exec(MIG);
     await db.exec(MIG);
     assert.deepEqual(await existe(), { maj: true, minute: true, recherche: true, echeance: true, horaire: true });
+    assert.deepEqual(await creneau(), { index: true, origine: false });
     await asUser(H1);
     assert.ok((await q('select 1 from public.my_dossiers_search_corpus()')).length > 0);
   });
@@ -5021,6 +5166,68 @@ console.log('\nCollaborateurs : comptes à plusieurs utilisateurs (2026120112000
     assert.equal((await q(`select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'public.ai_event_overrides'::regclass and conname = 'ai_event_overrides_author_role_check'`))[0].def.includes('collaborateur'), true);
   });
 
+  await test('collaborateurs (relecture adverse) : chemin de fichier de forme sûre exigé, pour le membre comme pour le titulaire', async () => {
+    const piece = (path) => q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.txt', 'piece') returning id`, [dT, T, path]);
+    const hostiles = (base) => [
+      `${base}/../../../../../../rest/v1/profiles?select=*`, `${base}/../../${X}/${dX}/secret.pdf`, `${base}/..`, `${base}/./x.pdf`,
+      `${base}/%2e%2e/%2e%2e/x.pdf`, `${base}/x.pdf?download=1`, `${base}/x.pdf#y`, `${base}/a\\b.pdf`, `${base}//x.pdf`, `${base}/a b.pdf`,
+      `${base}/.\t./x.pdf`, `${base}/x.pdf\n`, `${base}/`,
+    ];
+    await asUser(E);
+    for (const path of hostiles(`${T}/${dT}`)) await rejects(piece(path), /CHEMIN_INVALIDE/);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${T}/${dT}/../${dT}/x.pdf`, E]), /row-level security/);
+    // Pas de sous-dossier sous le dossier du titulaire (fichier comme ligne).
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${T}/${dT}/sous/dossier/x.pdf`, E]), /row-level security/);
+    await rejects(piece(`${T}/${dT}/sous/dossier/x.pdf`), /CHEMIN_HORS_ESPACE/);
+    await asUser(T);
+    for (const path of [...hostiles(`${T}/${dT}`), `${T}/../../../../../rest/v1/subscriptions?select=*`, T, `/${T}/x.pdf`]) await rejects(piece(path), /CHEMIN_INVALIDE/);
+    await rejects(q('update public.dossier_documents set file_path = $2 where id = $1', [pT, `${T}/../../../../../rest/v1/subscriptions?select=*`]), /CHEMIN_INVALIDE/);
+    await rejects(q('update public.dossier_documents set file_path = $2 where id = $1', [pT, `${T}/${dT}/../../${X}/${dX}/secret.pdf`]), /CHEMIN_INVALIDE/);
+    // Aucun travail de lecture n'a été créé pour un chemin refusé ; un chemin produit par le site passe.
+    const [ok] = await piece(`${T}/${dT}/1764412345678-Contrat_de_bail.v2-final.pdf`);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.dossier_documents where file_path ~ '(^|/)[.][.]?(/|$)|[?#%\\\\]'`))[0].n, 0);
+    await q('delete from public.dossier_documents where id = $1', [ok.id]);
+  });
+
+  await test('collaborateurs (relecture adverse) : un membre ne référence ni ne remplace un fichier déjà rattaché à une ligne ; identifiants en minuscules ; dates imposées', async () => {
+    const clone = () => q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'copie.pdf', 'piece')`, [dT, T, `${T}/${dT}/contrat.pdf`]);
+    const depot = (name) => q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2) returning id`, [name, E]);
+    await asUser(E);
+    await rejects(clone(), /CHEMIN_DEJA_UTILISE/);
+    // Pièce du titulaire à la corbeille : son fichier ne redevient pas lisible par une ligne « copie ».
+    await asUser(T);
+    await q('update public.dossier_documents set deleted_at = now() where id = $1', [pT]);
+    await asUser(E);
+    assert.equal((await q('select id from public.dossier_documents where id = $1', [pT])).length, 0);
+    await rejects(clone(), /CHEMIN_DEJA_UTILISE/);
+    await asUser(T);
+    await q('update public.dossier_documents set deleted_at = null, deleted_by = null where id = $1', [pT]);
+    // Ligne du titulaire dont l'objet manque (« à réimporter »), livrable approuvé : le membre n'y dépose pas son fichier.
+    await asSuperuser();
+    const [manquant] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'manquant.pdf', 'piece') returning id`, [dT, T, `${T}/${dT}/manquant.pdf`]);
+    await asUser(E);
+    await rejects(depot(`${T}/${dT}/manquant.pdf`), /row-level security/);
+    await rejects(depot(`${T}/${dT}/deliverable-1-synthese.pdf`), /row-level security/);
+    assert.equal((await q('select public.account_access_path($1, false) as ok', [`${T}/${dT}/manquant.pdf`]))[0].ok, true, 'la lecture garde sa règle');
+    // Identifiant du titulaire en majuscules : fichier hors de tout espace visible → refusé.
+    await rejects(depot(`${T.toUpperCase()}/${dT}/cache.bin`), /row-level security/);
+    await rejects(depot(`${T}/${dT.toUpperCase()}/cache.bin`), /row-level security/);
+    // Le dépôt normal (objet, puis ligne, chemin neuf) reste accepté ; date, auteur de corbeille et taille imposés.
+    const [objet] = await depot(`${T}/${dT}/1764412345679-neuf.pdf`);
+    const [neuf] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, deleted_by, created_at, size_bytes) values ($1, $2, $3, 'neuf.pdf', 'piece', $4, '2001-01-01', -5) returning id, deleted_by, size_bytes, created_at > now() - interval '1 minute' as recent`, [dT, T, `${T}/${dT}/1764412345679-neuf.pdf`, X]);
+    assert.deepEqual([neuf.deleted_by, neuf.size_bytes, neuf.recent], [null, null, true]);
+    const [ligne] = await q(`insert into public.dossier_events (dossier_id, user_id, type, label, created_at, actor_id) values ($1, $2, 'document_ajoute', 'antidaté', '2001-01-01', $2) returning id, actor_id, created_at > now() - interval '1 minute' as recent`, [dT, T]);
+    assert.deepEqual([ligne.actor_id, ligne.recent], [E, true]);
+    await asUser(T);
+    assert.equal((await q(`insert into public.dossier_events (dossier_id, user_id, type, label, created_at) values ($1, $2, 'document_renomme', 'antidaté', '2001-01-01') returning created_at > now() - interval '1 minute' as recent`, [dT, T]))[0].recent, true);
+    // Le serveur, lui, date librement (reprises, imports).
+    await asSuperuser();
+    assert.equal((await q(`insert into public.dossier_events (dossier_id, user_id, type, label, created_at) values ($1, $2, 'livrables_generes', 'Serveur daté', '2001-01-01') returning created_at < now() - interval '1 year' as ancien`, [dT, T]))[0].ancien, true);
+    await q('delete from public.dossier_documents where id in ($1, $2)', [manquant.id, neuf.id]);
+    await q('delete from storage.objects where id = $1', [objet.id]);
+  });
+
   await test('collaborateurs : un tiers ne voit rien et n’écrit rien ; le titulaire ne voit pas les données de ses membres', async () => {
     assert.deepEqual(await vue(X), { dossiers: 1, pieces: 1, echeances: 0, journal: 0, analyses: 0, lectures: 0, travaux: 0, corrections: 0, fichiers: 1 }, 'le tiers ne voit que les siennes');
     assert.deepEqual([await access(X, T), await access(X, T, true)], [false, false]);
@@ -5361,6 +5568,9 @@ console.log('\nCollaborateurs : comptes à plusieurs utilisateurs (2026120112000
     await rejects(q('update public.dossier_deadlines set dossier_id = $2 where id = $1', [dlT.id, dX]), /row-level security/);
     await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'apres-retour.pdf', 'piece')`, [dT, T, `${T}/${dT}/apres-retour.pdf`]);
     await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dT, T, `${X}/x.pdf`]), /CHEMIN_HORS_ESPACE/);
+    // Seule différence gardée avec 20261130160000 : un chemin qui sort du stockage reste refusé.
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.txt', 'piece')`, [dT, T, `${T}/../../rest/v1/profiles?select=*`]), /CHEMIN_INVALIDE/);
+    assert.equal((await q(`select to_regprocedure('public.storage_path_valid(text)') as f`))[0].f, null);
     await q(`update public.dossiers set title = 'Après retour arrière' where id = $1`, [dT]);
     await asSuperuser();
     await db.exec(RETOUR);

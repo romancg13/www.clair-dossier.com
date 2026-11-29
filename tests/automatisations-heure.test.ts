@@ -122,3 +122,45 @@ test('modèle : l’outil n’est décrit que si l’hôte a chargé les dossier
   assert.equal(toolSpecs().length, TOOLS.length - 1);
   assert.ok(toolSpecs(ctx()).some((t) => t.name === 'chercher_dans_mes_dossiers'));
 });
+
+/* ── Lecture du corpus page par page (relecture adverse : coupure silencieuse à 1000 puis 4000 lignes) ── */
+import { CORPUS_MAX, CORPUS_PAGE, RECHERCHE_PARTIELLE, lireCorpus } from '../src/lib/recherche-dossiers.ts';
+import { readFileSync } from 'node:fs';
+
+/** Faux serveur : `total` lignes, au plus `maxRows` par appel (comme max_rows de l'API). */
+function serveur(total: number, maxRows = 1000, sansCompte = false) {
+  const appels: [number, number][] = [];
+  const ligne = (i: number): PortfolioEntry => ({ dossier_id: A, dossier_title: 'Dossier', texte: i === total - 1 ? 'Audience ZZTOP' : `Fait numéro ${i}`, piece: null, page: null });
+  const lirePage = async (debut: number, fin: number) => {
+    appels.push([debut, fin]);
+    const n = Math.max(0, Math.min(fin + 1, total, debut + maxRows) - debut);
+    return { data: Array.from({ length: n }, (_, k) => ligne(debut + k)), count: sansCompte ? null : total, error: null };
+  };
+  return { lirePage, appels };
+}
+
+test('corpus : petit compte lu en un appel ; au-delà de 1000 lignes, toutes les pages sont lues (rien n’est coupé en silence)', async () => {
+  const petit = serveur(50);
+  assert.deepEqual([(await lireCorpus(petit.lirePage))?.lignes.length, (await lireCorpus(petit.lirePage))?.partiel, petit.appels.length], [50, false, 2]);
+  const moyen = serveur(2500);
+  const lu = (await lireCorpus(moyen.lirePage))!;
+  assert.deepEqual([lu.lignes.length, lu.partiel], [2500, false]);
+  assert.deepEqual(moyen.appels, [[0, CORPUS_PAGE - 1], [1000, 1999], [2000, 2999]]);
+  // La dernière ligne (au-delà de la 1000e) est retrouvée par la recherche : c'était le cas perdu.
+  assert.equal(searchPortfolio(lu.lignes, 'ZZTOP')?.length, 1);
+  // Serveur réglé plus bas (max_rows = 300) ou sans décompte : lecture complète quand même.
+  assert.equal((await lireCorpus(serveur(2500, 300).lirePage))?.lignes.length, 2500);
+  assert.deepEqual([(await lireCorpus(serveur(700, 1000, true).lirePage))?.lignes.length, (await lireCorpus(serveur(700, 1000, true).lirePage))?.partiel], [700, false]);
+});
+
+test('corpus : borne de 4000 lignes atteinte → recherche annoncée partielle ; page en erreur → indisponible', async () => {
+  const gros = (await lireCorpus(serveur(CORPUS_MAX).lirePage))!;
+  assert.deepEqual([gros.lignes.length, gros.partiel], [CORPUS_MAX, true]);
+  assert.equal((await lireCorpus(async () => ({ data: null, count: null, error: new Error('réseau') }))), null);
+  const coupe = (await lireCorpus(async (debut) => (debut === 0 ? { data: (await serveur(1000).lirePage(0, 999)).data, count: 3000, error: null } : { data: [], count: 3000, error: null })))!;
+  assert.deepEqual([coupe.lignes.length, coupe.partiel], [1000, true], 'suite manquante : partiel, jamais « rien trouvé »');
+  const ecran = readFileSync(new URL('../src/components/intelligence/RechercheDossiers.tsx', import.meta.url), 'utf8');
+  assert.match(ecran, /\.rpc\("my_dossiers_search_corpus", \{\}, \{ count: "exact" \}\)\.order\("ordre"\)\.range\(debut, fin\)/);
+  assert.match(ecran, /corpus\.partiel \? RECHERCHE_PARTIELLE :/);
+  assert.match(RECHERCHE_PARTIELLE, /Recherche partielle/);
+});

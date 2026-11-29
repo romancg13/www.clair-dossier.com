@@ -103,6 +103,8 @@ test('ai-worker : taille RÉELLE contrôlée avant toute lecture ; alerte de bud
 });
 
 test('delete-account : les fichiers en attente de relecture (ai-review/<uid>/) sont effacés avec le compte', () => {
-  const src = source('delete-account');
-  precedes(src, 'await listAll(admin, `ai-review/${user.id}`)', 'admin.auth.admin.deleteUser(user.id)', 'fichiers listés avant la suppression du compte');
+  // L'effacement des fichiers vit dans _shared/account-erase.ts (rejoué dans tests/suppression-compte-serveur.test.ts).
+  const src = readFileSync(new URL('../supabase/functions/_shared/account-erase.ts', import.meta.url), 'utf8');
+  precedes(src, 'await listAll(bucket, `ai-review/${userId}`)', 'await steps.deleteUser()', 'fichiers listés avant la suppression du compte');
+  assert.match(source('delete-account'), /const outcome = await eraseAccount\(\{/);
 });

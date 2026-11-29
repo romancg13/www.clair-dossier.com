@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { executeTool, type Context, type PortfolioEntry, type PortfolioHit } from "../../../supabase/functions/_shared/intelligence/core.ts";
+import { RECHERCHE_PARTIELLE, lireCorpus } from "../../lib/recherche-dossiers";
 
 const carte = "rounded-2xl border hairline bg-white p-6 shadow-card";
 const bouton = "inline-flex min-h-11 items-center justify-center rounded-full border border-navy-900/15 bg-white px-4 py-2 text-sm font-medium text-navy-900 transition-colors hover:border-gold-500";
@@ -14,15 +15,19 @@ const bouton = "inline-flex min-h-11 items-center justify-center rounded-full bo
 export function RechercheDossiers() {
   const [texte, setTexte] = useState("");
   const [busy, setBusy] = useState(false);
-  const [resultat, setResultat] = useState<{ message: string; hits: PortfolioHit[] } | null>(null);
+  const [resultat, setResultat] = useState<{ message: string; hits: PortfolioHit[]; partiel?: boolean } | null>(null);
 
   const chercher = async (e: FormEvent) => {
     e.preventDefault();
     const demande = texte.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 200);
     if (!demande || busy) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc("my_dossiers_search_corpus");
-    if (error) {
+    // Page par page, dans l'ordre stable de la fonction (l'API ne rend que 1000 lignes par appel).
+    const corpus = await lireCorpus(async (debut, fin) => {
+      const { data, count, error } = await supabase.rpc("my_dossiers_search_corpus", {}, { count: "exact" }).order("ordre").range(debut, fin);
+      return { data: data as PortfolioEntry[] | null, count, error };
+    });
+    if (!corpus) {
       setResultat({ message: "La recherche est indisponible pour le moment. Réessayez dans un instant.", hits: [] });
     } else {
       // Le titulaire ne reçoit que ses propres dossiers : les droits sont ceux de l'assistant de ses dossiers.
@@ -33,11 +38,13 @@ export function RechercheDossiers() {
         pieces: [],
         attention: null,
         available: [],
-        portfolio: (data ?? []) as PortfolioEntry[],
+        portfolio: corpus.lignes,
         rights: { owner: true, assistant: true, automations: false },
       };
       const r = executeTool(ctx, "chercher_dans_mes_dossiers", demande)?.result;
-      setResultat({ message: r?.hits?.length ? "" : r?.ask || r?.text || "La recherche n’est pas disponible avec vos droits actuels.", hits: r?.hits ?? [] });
+      // Corpus lu en partie et rien trouvé : on le dit, plutôt que « Je ne trouve rien ».
+      const vide = corpus.partiel ? RECHERCHE_PARTIELLE : r?.ask || r?.text || "La recherche n’est pas disponible avec vos droits actuels.";
+      setResultat({ message: r?.hits?.length ? "" : vide, hits: r?.hits ?? [], partiel: corpus.partiel });
     }
     setBusy(false);
   };
@@ -63,6 +70,7 @@ export function RechercheDossiers() {
             ))}
           </ul>
         )}
+        {resultat?.partiel && resultat.hits.length > 0 && <p className="mt-3 text-xs text-slate-500">{RECHERCHE_PARTIELLE}</p>}
       </div>
     </section>
   );

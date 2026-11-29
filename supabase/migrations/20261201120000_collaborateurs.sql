@@ -8,7 +8,10 @@
 --   * Trois ajouts valent pour tous les comptes (titulaire compris, administration exceptée) :
 --     une pièce et une échéance ne changent plus de compte ni de dossier ; le journal enregistre
 --     l'auteur réel (dossier_events.actor_id) ; une correction de chronologie faite par un
---     collaborateur est marquée « collaborateur » (ai_overrides_stamp, contrainte élargie).
+--     collaborateur est marquée « collaborateur » (ai_overrides_stamp, contrainte élargie) ;
+--     le chemin du fichier d'une pièce n'est accepté que sous une forme sûre (storage_path_valid :
+--     lettres, chiffres, « . _ - », segments séparés par « / », jamais « . » ni « .. ») — le moteur
+--     lit ce chemin avec la clé de service ; date de dépôt et date du journal imposées par la base.
 --   * L'accès d'un membre tombe immédiatement si : il est révoqué, il part, le titulaire n'a plus
 --     d'abonnement actif, le nombre de membres actifs dépasse le plafond de l'offre, ou son
 --     propre compte est suspendu.
@@ -164,18 +167,37 @@ $$;
 revoke execute on function public.account_access_dossier(uuid, uuid, boolean) from public, anon;
 grant execute on function public.account_access_dossier(uuid, uuid, boolean) to authenticated;
 
+-- Chemin de fichier sûr : seulement des segments « lettres, chiffres, . _ - » séparés par « / »
+-- (ce que produit sanitizeFileName), au moins deux, jamais « . » ni « .. ». Tout le reste est refusé :
+-- « ? », « # », « % », « \ », espace, caractère de contrôle, segment vide. Le moteur télécharge ce
+-- chemin avec la clé de service : un chemin libre sortait du stockage (« ../../rest/v1/… »).
+create or replace function public.storage_path_valid(p_path text)
+returns boolean language sql immutable set search_path = public, pg_temp as $$
+  select coalesce(p_path ~ '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' and p_path !~ '(^|/)[.][.]?(/|$)', false)
+$$;
+revoke execute on function public.storage_path_valid(text) from public, anon;
+grant execute on function public.storage_path_valid(text) to authenticated;
+
 -- Même question pour un fichier du stockage : « <titulaire>/<dossier>/<fichier> ». Le dossier du
 -- chemin est contrôlé comme ci-dessus ; le fichier d'une pièce à la corbeille ou d'un livrable non
 -- publié n'est jamais ouvert au membre. Un segment qui n'est pas un identifiant ne lève jamais
--- d'erreur (refus).
+-- d'erreur (refus). Identifiants en minuscules seulement : c'est la forme que comparent les règles
+-- du titulaire (auth.uid()::text) — en majuscules, le fichier serait rangé hors de tout espace visible.
+-- ÉCRITURE (dépôt d'un fichier, ou pièce qui pointe vers ce chemin) : refusée dès qu'UNE ligne,
+-- quel que soit son état, référence déjà ce chemin. Sans cela un éditeur faisait relire par le
+-- moteur le fichier d'une pièce existante ou mise à la corbeille (ligne « copie »), ou déposait
+-- son fichier à la place de celui d'une pièce ou d'un livrable dont l'objet manque.
 create index if not exists dossier_documents_file_path_idx on public.dossier_documents (file_path);
 create or replace function public.account_access_path(p_name text, p_write boolean default false)
 returns boolean language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  c_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+  c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   v_name text := coalesce(p_name, '');
 begin
-  if split_part(v_name, '/', 1) !~ c_uuid or split_part(v_name, '/', 2) !~ c_uuid or split_part(v_name, '/', 3) = '' then
+  -- Trois segments exactement : pas de sous-dossier (la suppression d'un compte parcourt cette arborescence).
+  if not public.storage_path_valid(v_name)
+     or split_part(v_name, '/', 1) !~ c_uuid or split_part(v_name, '/', 2) !~ c_uuid
+     or split_part(v_name, '/', 3) = '' or split_part(v_name, '/', 4) <> '' then
     return false;
   end if;
   if not public.account_access_dossier(split_part(v_name, '/', 1)::uuid, split_part(v_name, '/', 2)::uuid, p_write) then
@@ -184,7 +206,8 @@ begin
   return not exists (
     select 1 from public.dossier_documents x
      where x.file_path = v_name
-       and (x.deleted_at is not null or (x.review_status is not null and x.review_status <> 'approved')));
+       and (coalesce(p_write, true)
+            or x.deleted_at is not null or (x.review_status is not null and x.review_status <> 'approved')));
 end;
 $$;
 revoke execute on function public.account_access_path(text, boolean) from public, anon;
@@ -441,9 +464,13 @@ create policy "docs_update_member" on public.dossier_documents
 --     (user_id figé) ni de dossier (changement refusé). Sans cela, la règle du titulaire (USING)
 --     et celle du membre (WITH CHECK) se combinaient : un éditeur faisait passer SA ligne dans le
 --     compte du titulaire, kind et review_status conservés ;
---   * collaborateur : il dépose sous « <titulaire>/<dossier visé>/ », puis ne peut que renommer et
---     classer une pièce. Chemin du fichier, corbeille et toute autre colonne lui sont fermés ;
---     livrables et lignes du moteur : aucune mise à jour.
+--   * collaborateur : il dépose sous « <titulaire>/<dossier visé>/ », vers un chemin qu'aucune
+--     ligne ne référence encore (CHEMIN_DEJA_UTILISE), puis ne peut que renommer et classer une
+--     pièce. Chemin du fichier, corbeille et toute autre colonne lui sont fermés ; livrables et
+--     lignes du moteur : aucune mise à jour ;
+--   * tout appelant hors administration : chemin de forme sûre exigé à l'insertion et à tout
+--     changement de chemin (CHEMIN_INVALIDE) ; à l'insertion, date de dépôt = maintenant, auteur
+--     de mise à la corbeille vide, taille négative ignorée.
 -- Le refus de changement de dossier garde le libellé d'un refus de règle d'accès (code 42501) :
 -- c'est ainsi que cette tentative était déjà refusée entre deux comptes.
 create or replace function public.dossier_documents_client_guard()
@@ -461,9 +488,22 @@ begin
     new.ai_revision := null;
     new.review_status := null;
     new.added_by := auth.uid();
+    new.created_at := now();
+    new.deleted_by := null;
+    if new.size_bytes < 0 then new.size_bytes := null; end if;
+    if not public.storage_path_valid(new.file_path) then
+      raise exception 'CHEMIN_INVALIDE' using errcode = '42501';
+    end if;
     if new.user_id is distinct from auth.uid() and public.account_access(new.user_id, true) then
-      if not coalesce(starts_with(new.file_path, new.user_id::text || '/' || new.dossier_id::text || '/'), false) then
+      -- « <titulaire>/<dossier visé>/<fichier> », sans sous-dossier.
+      if not coalesce(new.file_path ~ ('^' || new.user_id::text || '/' || new.dossier_id::text || '/[^/]+$'), false) then
         raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+      end if;
+      -- « security definer » : une ligne à la corbeille, invisible du membre, compte aussi.
+      -- Dossier inaccessible (corbeille, autre compte) : la règle d'accès refuse ensuite, comme avant.
+      if public.account_access_dossier(new.user_id, new.dossier_id, true)
+         and not public.account_access_path(new.file_path, true) then
+        raise exception 'CHEMIN_DEJA_UTILISE' using errcode = '42501';
       end if;
     elsif not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
       raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
@@ -497,9 +537,13 @@ begin
     new.category := v_category;
     return new;
   end if;
-  if new.file_path is distinct from old.file_path
-     and not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
-    raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+  if new.file_path is distinct from old.file_path then
+    if not public.storage_path_valid(new.file_path) then
+      raise exception 'CHEMIN_INVALIDE' using errcode = '42501';
+    end if;
+    if not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
+      raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
@@ -545,7 +589,8 @@ create trigger dossier_deadlines_owner_guard
   for each row execute function public.dossier_deadlines_owner_guard();
 
 -- Journal : qui a réellement écrit la ligne (titulaire, collaborateur, équipe ; nul = serveur).
--- Imposé par la base : la valeur envoyée est ignorée.
+-- Imposé par la base : la valeur envoyée est ignorée. La date aussi, pour tout compte connecté hors
+-- administration : ni le titulaire ni un collaborateur n'antidate une ligne du journal.
 alter table public.dossier_events
   add column if not exists actor_id uuid references auth.users (id) on delete set null;
 comment on column public.dossier_events.actor_id is
@@ -554,6 +599,9 @@ create or replace function public.dossier_events_stamp_actor()
 returns trigger language plpgsql set search_path = public, pg_temp as $$
 begin
   new.actor_id := auth.uid();
+  if auth.uid() is not null and not coalesce(public.is_admin(), false) then
+    new.created_at := now();
+  end if;
   return new;
 end;
 $$;

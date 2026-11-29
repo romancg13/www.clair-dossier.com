@@ -124,7 +124,11 @@ export interface AssistantDeps {
   now: () => Date;
   maxOutputTokens?: number;
 }
-export type AssistantReply = Reply & { mode: 'modele' | 'regles'; model?: string; notice?: string };
+/**
+ * `billed` : au moins un appel au modèle a abouti (donc été facturé) alors que la réponse rendue vient des
+ * règles — l'action de l'offre décomptée pour cette question n'est alors PAS rendue. Interne au serveur.
+ */
+export type AssistantReply = Reply & { mode: 'modele' | 'regles'; model?: string; notice?: string; billed?: boolean };
 /**
  * Progression d'une réponse diffusée. « start » : budget réservé, premier appel au modèle imminent (signal
  * interne au serveur, jamais envoyé au client) ; « step » : outil exécuté ; « delta » : morceau de texte du tour en
@@ -133,8 +137,8 @@ export type AssistantReply = Reply & { mode: 'modele' | 'regles'; model?: string
 export type AssistantEvent = { type: 'start' } | { type: 'step'; label: string } | { type: 'delta'; text: string } | { type: 'reset' };
 
 /** Réponse envoyée au client : l'identifiant du modèle reste côté serveur (journal assistant_usage). */
-export function publicReply(r: AssistantReply): Omit<AssistantReply, 'model'> {
-  const { model: _modele, ...publique } = r;
+export function publicReply(r: AssistantReply): Omit<AssistantReply, 'model' | 'billed'> {
+  const { model: _modele, billed: _facture, ...publique } = r;
   return publique;
 }
 
@@ -315,6 +319,7 @@ export async function answer(deps: AssistantDeps, userId: string, message: strin
   out.files = out.files.filter((f, i, l) => l.findIndex((x) => x.key === f.key) === i);
   out.confirm = out.confirm.filter((c, i, l) => l.findIndex((x) => x.id === c.id) === i);
   // Réponse vide (modèle muet après ses outils) : on rend le résultat des règles plutôt qu'un blanc.
-  if (!out.text) return { ...runAssistant(message, ctx), mode: 'regles', notice: REPLI.indisponible };
+  // Ici au moins un appel a abouti et a été facturé : la question reste décomptée (billed).
+  if (!out.text) return { ...runAssistant(message, ctx), mode: 'regles', notice: REPLI.indisponible, billed: true };
   return out;
 }

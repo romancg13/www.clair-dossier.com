@@ -10,6 +10,7 @@ import {
   providerErrorCode,
   PROVIDER_HOLD_DELAY_MS,
   PROVIDER_HOLD_MAX_MS,
+  PROVIDER_FAILED_MESSAGE,
   PROVIDER_HOLD_MESSAGE,
   PROVIDER_MAX_ATTEMPTS,
 } from '../supabase/functions/_shared/ai-pipeline.ts';
@@ -60,8 +61,12 @@ test('classement : les autres erreurs gardent leur règle (400 ordinaire, 413, 4
 test('48 h d’attente cumulée : échec définitif, avec le seul message destiné au client', () => {
   assert.equal(PROVIDER_HOLD_MAX_MS, 48 * 3_600_000);
   assert.deepEqual(failurePlan(401, 1, null, { waitedMs: PROVIDER_HOLD_MAX_MS - 1 }), HOLD);
-  assert.deepEqual(failurePlan(401, 1, null, { waitedMs: PROVIDER_HOLD_MAX_MS }), { action: 'fail', clientMessage: PROVIDER_HOLD_MESSAGE });
-  assert.deepEqual(failurePlan(400, 1, null, { message: SOLDE, waitedMs: 72 * 3_600_000 }), { action: 'fail', clientMessage: PROVIDER_HOLD_MESSAGE });
+  assert.deepEqual(failurePlan(401, 1, null, { waitedMs: PROVIDER_HOLD_MAX_MS }), { action: 'fail', clientMessage: PROVIDER_FAILED_MESSAGE });
+  assert.deepEqual(failurePlan(400, 1, null, { message: SOLDE, waitedMs: 72 * 3_600_000 }), { action: 'fail', clientMessage: PROVIDER_FAILED_MESSAGE });
+  // Échec définitif : le message ne promet plus de reprise automatique (le travail est relancé depuis la console).
+  assert.doesNotMatch(PROVIDER_FAILED_MESSAGE, /reprendra|automatiquement/);
+  assert.match(PROVIDER_FAILED_MESSAGE, /Vos pièces sont conservées/);
+  assert.doesNotMatch(PROVIDER_FAILED_MESSAGE, /cr[ée]dit|solde|factur|cl[ée]|fournisseur|401|403|API|Anthropic/i);
   // Une erreur ordinaire n'emprunte jamais ce message.
   assert.deepEqual(failurePlan(400, 1, null, { waitedMs: 72 * 3_600_000 }), { action: 'fail' });
   assert.equal(PROVIDER_HOLD_MESSAGE, 'L’analyse automatique est momentanément indisponible. Vos pièces sont conservées ; l’analyse reprendra automatiquement.');
@@ -143,8 +148,8 @@ test('assistant : sans réponse du modèle, la question décomptée est rendue a
     assert.ok(i >= 0, `introuvable : ${s}`);
     return i;
   };
-  assert.ok(at("admin.rpc('ai_consume_action'") < at("if (r.mode === 'regles') {"));
-  assert.ok(at("if (r.mode === 'regles') {") < at(".from('ai_action_events').delete().eq('id', counted.id)"));
+  assert.ok(at("admin.rpc('ai_consume_action'") < at("if (r.mode === 'regles' && !r.billed) {"));
+  assert.ok(at("if (r.mode === 'regles' && !r.billed) {") < at(".from('ai_action_events').delete().eq('id', counted.id)"));
   assert.ok(at(".from('ai_action_events').delete().eq('id', counted.id)") < at('return publicReply(r);'));
   assert.match(src, /\.from\('ai_action_events'\)\.select\('id'\)\.eq\('user_id', user\.id\)\.eq\('dossier_id', dossier\.id\)\.eq\('kind', 'question'\)\.order\('created_at', \{ ascending: false \}\)\.limit\(1\)/);
 });

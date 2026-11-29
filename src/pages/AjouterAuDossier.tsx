@@ -2,6 +2,9 @@
 // Les fichiers reçus par le service worker sont lus une fois (src/lib/partage.ts), contrôlés
 // comme tout dépôt, puis déposés dans un dossier existant par le chemin habituel
 // (uploadVerified) ou confiés au parcours « Nouveau dossier ».
+// Ils ne sont acceptés que dans l'application installée (dans un onglet, une page d'un autre site
+// peut envoyer un fichier ici sans aucun geste) ; ils sont annoncés comme venant d'une autre
+// application et aucun dossier n'est alors coché d'avance : déposer reste un choix explicite.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Seo } from '../lib/seo';
@@ -11,9 +14,9 @@ import { hasDossierTrash } from '../lib/admin';
 import { ACCEPT_ATTR, sanitizeFileName, validateUpload } from '../lib/dossier-workspace';
 import { fileSignatureError, runQueue } from '../lib/depot';
 import { uploadErrorMessage, uploadVerified } from '../lib/document-links';
-import { pendantDepot } from '../lib/pwa';
+import { estInstallee, pendantDepot } from '../lib/pwa';
 import { NEW_DOSSIER_PATH } from '../lib/cta';
-import { confierAuNouveauDossier, prendrePartage, tailleLisible } from '../lib/partage';
+import { confierAuNouveauDossier, dossierParDefaut, oublierPartage, partageAccepte, prendrePartage, tailleLisible } from '../lib/partage';
 
 type DossierChoix = { id: string; title: string | null; typology: string; created_at: string; deleted_at?: string | null };
 const NOUVEAU = 'nouveau';
@@ -28,6 +31,9 @@ export function AjouterAuDossier() {
   const [envoi, setEnvoi] = useState(false);
   const [avancement, setAvancement] = useState<Record<string, number>>({});
   const [erreur, setErreur] = useState<string | null>(null);
+  // Des fichiers sont arrivés par « Partager → ClairDossier » (et non choisis ici).
+  const [parPartage, setParPartage] = useState(false);
+  const userId = user?.id;
 
   // Extension, taille, puis format réel (signature) : mêmes contrôles que le dépôt habituel.
   async function accueillir(recus: File[]) {
@@ -37,14 +43,23 @@ export function AjouterAuDossier() {
   }
 
   useEffect(() => {
+    if (!userId) return;
     let actif = true;
-    void prendrePartage().then((recus) => {
-      if (actif) void accueillir(recus);
+    void prendrePartage(userId).then((lus) => {
+      if (!actif) return;
+      const recus = partageAccepte(lus, estInstallee());
+      setParPartage(recus.length > 0);
+      void accueillir(recus);
+      // Fichiers que le service worker n'a pas gardés (trop volumineux ou trop nombreux).
+      const ecartes = Number(new URLSearchParams(window.location.search).get('ecartes'));
+      if (recus.length > 0 && ecartes > 0) {
+        setRefus((cur) => [...cur, `${ecartes} fichier(s) non reçu(s) : 25 Mo au plus par fichier, 20 fichiers au plus par partage.`]);
+      }
     });
     return () => {
       actif = false;
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!user) return;
@@ -60,7 +75,6 @@ export function AjouterAuDossier() {
       if (!actif) return;
       const lignes = error ? [] : ((data as unknown as DossierChoix[] | null) ?? []).filter((d) => !d.deleted_at);
       setDossiers(lignes);
-      setChoix((c) => c || (lignes[0]?.id ?? NOUVEAU));
       if (error) setErreur('Vos dossiers n’ont pas pu être chargés. Vérifiez votre connexion, puis rechargez la page.');
     })();
     return () => {
@@ -68,10 +82,14 @@ export function AjouterAuDossier() {
     };
   }, [user]);
 
+  // Choix explicite, sinon le dossier proposé d'avance (aucun pour une arrivée par partage).
+  const selection = choix || dossierParDefaut(parPartage, dossiers?.[0]?.id, NOUVEAU);
+
   async function deposer() {
+    const choix = selection;
     if (!user || !fichiers?.length || !choix || envoi) return;
     if (choix === NOUVEAU) {
-      confierAuNouveauDossier(fichiers);
+      confierAuNouveauDossier(fichiers, user.id);
       navigate(NEW_DOSSIER_PATH, { state: { partage: true } });
       return;
     }
@@ -93,6 +111,7 @@ export function AjouterAuDossier() {
         }),
       );
       if (!failed.length) {
+        oublierPartage(); // revenir sur cette page ne repropose pas des fichiers déjà déposés
         navigate(`/compte/dossier/${choix}`);
         return;
       }
@@ -134,6 +153,11 @@ export function AjouterAuDossier() {
                 <p className="mt-2 text-sm text-slate-500">
                   Depuis une autre application, choisissez « Partager » puis « ClairDossier ». Vous pouvez aussi choisir
                   des fichiers ici.
+                </p>
+              )}
+              {nombre > 0 && parPartage && (
+                <p className="mt-2 text-sm text-slate-600">
+                  Fichiers reçus d’une autre application. Vérifiez-les, puis choisissez le dossier où les déposer.
                 </p>
               )}
               {nombre > 0 && (
@@ -181,7 +205,7 @@ export function AjouterAuDossier() {
                 <div className="mt-4 space-y-2">
                   {dossiers!.map((d) => (
                     <label key={d.id} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-2xl border hairline bg-white p-4">
-                      <input type="radio" name="dossier" value={d.id} checked={choix === d.id} onChange={() => setChoix(d.id)} />
+                      <input type="radio" name="dossier" value={d.id} checked={selection === d.id} onChange={() => setChoix(d.id)} />
                       <span className="min-w-0">
                         <span className="block break-words font-medium text-navy-900">{d.title || d.typology}</span>
                         <span className="mt-0.5 block font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
@@ -191,7 +215,7 @@ export function AjouterAuDossier() {
                     </label>
                   ))}
                   <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-2xl border hairline bg-white p-4">
-                    <input type="radio" name="dossier" value={NOUVEAU} checked={choix === NOUVEAU} onChange={() => setChoix(NOUVEAU)} />
+                    <input type="radio" name="dossier" value={NOUVEAU} checked={selection === NOUVEAU} onChange={() => setChoix(NOUVEAU)} />
                     <span>
                       <span className="block font-medium text-navy-900">Créer un nouveau dossier</span>
                       <span className="mt-0.5 block text-sm text-slate-500">
@@ -214,11 +238,11 @@ export function AjouterAuDossier() {
                 </Link>
                 <button
                   type="button"
-                  disabled={!nombre || !choix || envoi}
+                  disabled={!nombre || !selection || envoi}
                   onClick={() => void deposer()}
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold transition-all duration-200 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {envoi ? 'Dépôt en cours…' : choix === NOUVEAU ? 'Continuer' : 'Déposer dans ce dossier'}
+                  {envoi ? 'Dépôt en cours…' : selection === NOUVEAU ? 'Continuer' : 'Déposer dans ce dossier'}
                 </button>
               </div>
             </div>

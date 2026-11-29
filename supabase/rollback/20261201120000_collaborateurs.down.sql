@@ -4,8 +4,10 @@
 --
 -- État retrouvé : celui de 20261130170000 (un compte = un utilisateur).
 --   * tous les collaborateurs perdent immédiatement l'accès aux dossiers des titulaires ;
---   * la garde des pièces retrouve le corps de 20261130160000 ; une pièce ou une échéance peut de
---     nouveau être déplacée par son titulaire vers un autre de SES dossiers (20261125150000) ;
+--   * la garde des pièces retrouve le corps de 20261130160000, À UNE EXCEPTION PRÈS, gardée exprès :
+--     le chemin du fichier reste refusé s'il n'a pas une forme sûre (CHEMIN_INVALIDE) — le moteur
+--     le télécharge avec la clé de service ; une pièce ou une échéance peut de nouveau être
+--     déplacée par son titulaire vers un autre de SES dossiers (20261125150000) ;
 --   * les corrections de chronologie retrouvent deux auteurs possibles (titulaire, équipe) : celles
 --     des collaborateurs sont reclassées « titulaire » (created_by garde le compte réel) ;
 --   * les pièces déposées par des collaborateurs RESTENT dans les dossiers des titulaires.
@@ -103,9 +105,13 @@ begin
           new.review_status := old.review_status;
           new.kind := old.kind;
         end if;
-        if (tg_op = 'INSERT' or new.file_path is distinct from old.file_path)
-           and not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
-          raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+        if tg_op = 'INSERT' or new.file_path is distinct from old.file_path then
+          if not coalesce(new.file_path ~ '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' and new.file_path !~ '(^|/)[.][.]?(/|$)', false) then
+            raise exception 'CHEMIN_INVALIDE' using errcode = '42501';
+          end if;
+          if not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
+            raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+          end if;
         end if;
         return new;
       end;
@@ -126,6 +132,7 @@ drop function if exists public.revoke_account_member(uuid);
 drop function if exists public.accept_account_invitation(uuid);
 drop function if exists public.invite_account_member(text, text);
 drop function if exists public.account_access_path(text, boolean);
+drop function if exists public.storage_path_valid(text);
 drop function if exists public.account_access_dossier(uuid, uuid, boolean);
 drop function if exists public.account_access(uuid, boolean);
 drop function if exists public.account_member_seats(uuid);
