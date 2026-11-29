@@ -34,7 +34,17 @@ export type ToolName =
   | 'creer_rappel'
   | 'automatiser'
   | 'etat'
-  | 'chercher_dans_mes_dossiers';
+  | 'chercher_dans_mes_dossiers'
+  // Max (20261203) : outils ajoutés au même registre fermé.
+  | 'presentation'
+  | 'rapport_dossiers'
+  | 'classer_pieces'
+  | 'preparer_courrier'
+  | 'creer_tache'
+  | 'proposer_echeance'
+  | 'consulter_automatisations'
+  | 'pause_automatisation'
+  | 'retenir';
 
 export interface Source {
   label: string;
@@ -47,11 +57,51 @@ export interface FileRef {
 }
 /** Action de niveau 2 : préparée, jamais exécutée sans confirmation explicite. */
 export interface PendingAction {
+  /** Identifiant stable de l'action : sert aussi de clé d'idempotence à l'enregistrement. */
   id: string;
-  kind: 'rappel' | 'automatisation';
+  kind: 'rappel' | 'automatisation' | 'classement' | 'tache' | 'echeance' | 'pause' | 'memoire';
   title: string;
   detail: string;
   workflow?: Workflow;
+  /** Classement de 5 pièces au plus : action interne appliquée sans clic de confirmation. */
+  auto?: boolean;
+  /** Classement : pièce → catégorie proposée. */
+  changes?: { document_id: string; category: string }[];
+  /** Tâche, échéance : date AAAA-MM-JJ. */
+  date?: string;
+  /** Échéance existante à actualiser (sinon : nouvelle échéance). */
+  deadline_id?: string;
+  /** Automatisation à mettre en pause. */
+  automation_id?: string;
+  /** Mémoire : ce que le titulaire a demandé de retenir. */
+  memoire?: { kind: MemoireKind; body: string };
+}
+export type MemoireKind = 'entreprise' | 'metier' | 'habitude' | 'correction';
+/** Vue d'ensemble d'un dossier du titulaire (public.max_dossiers_overview(), sous RLS). */
+export interface DossierOverview {
+  dossier_id: string;
+  title: string;
+  status: string | null;
+  pieces: number;
+  en_retard: number;
+  a_venir_7j: number;
+  prochaine_date: string | null;
+  prochaine_titre: string | null;
+  resume: string | null;
+}
+export interface AutomationRef {
+  id: string;
+  title: string;
+  status: string;
+  frequence: string;
+  jour: number | null;
+  heure: number;
+}
+export interface DeadlineRef {
+  id: string;
+  title: string;
+  due_date: string;
+  done: boolean;
 }
 export interface Workflow {
   declencheur: string;
@@ -110,7 +160,8 @@ export interface Context {
   title: string;
   today: string; // AAAA-MM-JJ, date de référence unique
   analysis: AnalysisData | null;
-  pieces: { id: string; file_name: string }[];
+  /** `category` : catégorie choisie par le client (prioritaire), si connue. */
+  pieces: { id: string; file_name: string; category?: string | null }[];
   attention: AttentionResult | null;
   /** Documents réellement disponibles au téléchargement (dernière révision). */
   available: DeliverableKey[];
@@ -120,6 +171,12 @@ export interface Context {
    * public.my_dossiers_search_corpus(). Absent : la recherche sur tous les dossiers n'est pas proposée ici.
    */
   portfolio?: PortfolioEntry[] | null;
+  /** Vue d'ensemble de tous les dossiers du titulaire (rapport multidossiers). Absente : outil non alimenté. */
+  overview?: DossierOverview[] | null;
+  /** Échéances du dossier, avec leur identifiant (actualisation d'une échéance). */
+  deadlines?: DeadlineRef[] | null;
+  /** Automatisations du titulaire (consultation, mise en pause). */
+  automations?: AutomationRef[] | null;
   rights: Rights;
 }
 
@@ -294,10 +351,15 @@ export const TOOLS: Tool[] = [
     run: (ctx) => {
       const miss = needsAnalysis(ctx);
       if (miss) return miss;
-      const d = ctx.analysis!.reminder_drafts[0];
-      if (!d) return { text: 'Vos pièces ne justifient pas de relance pour le moment.' };
+      // « Prépare mes relances » : toutes les relances proposées par l'analyse (3 au plus), chacune en brouillon.
+      const drafts = ctx.analysis!.reminder_drafts.slice(0, 3);
+      if (!drafts.length) return { text: 'Vos pièces ne justifient pas de relance pour le moment.' };
       return {
-        text: [`BROUILLON — rien n’est envoyé. Destinataire proposé : ${d.recipient_hint}`, `Objet : ${d.subject}`, '', d.body, '', 'Relisez et adaptez ce projet avant tout envoi.'].join('\n'),
+        text: [
+          ...drafts.flatMap((d, i) => [...(i ? ['', '———', ''] : []), `BROUILLON — rien n’est envoyé. Destinataire proposé : ${d.recipient_hint}`, `Objet : ${d.subject}`, '', d.body]),
+          '',
+          'Relisez et adaptez ce projet avant tout envoi.',
+        ].join('\n'),
         files: ctx.available.includes('relances') ? [{ key: 'relances', label: DOC_LABEL.relances }] : [],
       };
     },
@@ -378,7 +440,240 @@ export const TOOLS: Tool[] = [
       };
     },
   },
+  // ── Max (20261203) ─────────────────────────────────────────────────────────
+  {
+    name: 'presentation',
+    level: 1,
+    label: 'Présentation de Max',
+    allowed: (r) => r.owner && r.assistant,
+    run: () => ({
+      text: 'Je suis Max, ClairDossier Intelligence : l’assistant de vos dossiers. Je travaille sur les analyses de vos pièces, vos échéances et vos automatisations, et je vous montre mes sources. Le raisonnement est fourni par un modèle d’intelligence artificielle d’Anthropic ; ClairDossier n’entraîne aucun modèle avec vos données. Je prépare, vous décidez : je n’envoie, ne paie et ne supprime rien.',
+    }),
+  },
+  {
+    name: 'rapport_dossiers',
+    level: 1,
+    label: 'Rapport sur vos dossiers',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx, arg) => {
+      const all = ctx.overview;
+      if (!all) return { text: 'Le rapport sur tous vos dossiers n’est pas disponible ici : ouvrez « Mon compte ».' };
+      if (!all.length) return { text: 'Vous n’avez encore aucun dossier.' };
+      const urgent = /\burgen\w*|\bpriorit\w*/.test(norm(arg));
+      const rank = (d: DossierOverview) => (d.en_retard ? 0 : d.a_venir_7j ? 1 : 2);
+      const list = [...all].filter((d) => !urgent || d.en_retard > 0 || d.a_venir_7j > 0).sort((a, b) => rank(a) - rank(b) || (a.prochaine_date ?? '9').localeCompare(b.prochaine_date ?? '9'));
+      const retard = all.reduce((n, d) => n + d.en_retard, 0);
+      const semaine = all.reduce((n, d) => n + d.a_venir_7j, 0);
+      const head = `${all.length} dossier${all.length > 1 ? 's' : ''} — ${retard} échéance${retard > 1 ? 's' : ''} dépassée${retard > 1 ? 's' : ''} non faite${retard > 1 ? 's' : ''}, ${semaine} dans les 7 jours.`;
+      if (urgent && !list.length) return { text: `${head}\nRien d’urgent : aucune échéance dépassée ni dans les 7 jours.` };
+      const line = (d: DossierOverview) =>
+        `${d.title}${d.en_retard ? ` — ${d.en_retard} en retard` : ''}${d.prochaine_date ? ` — prochaine échéance le ${frDate(d.prochaine_date)}${d.prochaine_titre ? ` (${d.prochaine_titre})` : ''}` : ' — aucune échéance à venir'}`;
+      const shown = list.slice(0, MAX_HITS);
+      return {
+        text: [head, ...shown.map((d) => `• ${line(d)}`), ...(list.length > shown.length ? [`… et ${list.length - shown.length} autre(s) dans Mon compte.`] : [])].join('\n'),
+        hits: shown.map((d) => ({ dossier_id: d.dossier_id, title: d.title, extrait: d.resume ? (d.resume.length > 180 ? `${d.resume.slice(0, 179).trimEnd()}…` : d.resume) : line(d), source: null, to: `/compte/dossier/${d.dossier_id}` })),
+      };
+    },
+  },
+  {
+    name: 'classer_pieces',
+    level: 2,
+    label: 'Classement des pièces',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx) => {
+      // Règle sur le NOM du fichier seulement (mêmes catégories que packages/core) ; la catégorie choisie par le client
+      // n'est jamais remplacée ; une pièce au nom muet (« autres ») n'est pas déplacée.
+      // Catégories actuelles inconnues (hôte qui ne les a pas lues) : rien n'est proposé, faute de savoir.
+      if (ctx.pieces.some((p) => p.category === undefined)) return { text: 'Le classement des pièces se fait depuis l’onglet des pièces de ce dossier.' };
+      const changes = ctx.pieces
+        .filter((p) => !p.category)
+        .map((p) => ({ p, category: classerNom(p.file_name) }))
+        .filter((x) => x.category !== 'autres')
+        .slice(0, MAX_CLASSEMENT);
+      if (!changes.length) return { text: 'Rien à classer : vos pièces ont déjà une catégorie, ou leur nom ne permet pas d’en proposer une sûre.' };
+      const auto = changes.length <= CLASSEMENT_SANS_CONFIRMATION;
+      const lines = changes.map((x) => `• ${x.p.file_name} → ${CATEGORIES_PIECES[x.category]}`);
+      return {
+        text: [auto ? `Je classe ${changes.length} pièce${changes.length > 1 ? 's' : ''} (d’après leur nom) :` : `Je propose de classer ${changes.length} pièces (d’après leur nom). Confirmez pour appliquer :`, ...lines.slice(0, 8), ...(lines.length > 8 ? [`… et ${lines.length - 8} autre(s).`] : []), '', 'Vous pourrez changer chaque catégorie dans l’onglet des pièces.'].join('\n'),
+        confirm: [{ id: `classement:${changes.map((x) => `${x.p.id}=${x.category}`).join(',').slice(0, 180)}`, kind: 'classement', title: `Classer ${changes.length} pièce${changes.length > 1 ? 's' : ''}`, detail: lines.slice(0, 3).join(' ; '), auto, changes: changes.map((x) => ({ document_id: x.p.id, category: x.category })) }],
+        sources: changes.slice(0, 8).map((x) => ({ label: x.p.file_name, document_id: x.p.id })),
+      };
+    },
+  },
+  {
+    name: 'preparer_courrier',
+    level: 1,
+    label: 'Préparation d’un courrier',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx, arg, names) => {
+      const q = norm(arg);
+      const a = ctx.analysis;
+      const dest = a?.parties.find((p) => words(p.name).some((w) => w.length > 3 && q.includes(w))) ?? a?.parties.find((p) => !/\b(client|titulaire|vous)\b/.test(norm(p.role)));
+      const objet = arg.replace(/^.*?\b(courrier|lettre|mise en demeure)\b\s*/i, '').replace(/^(a|à|au|aux|pour|de|d’|d')\s+/i, '').trim().slice(0, 120) || ctx.title;
+      const facts = (a?.facts ?? []).filter((f) => f.status === 'documented' && f.evidence.length > 0 && !f.unverified).slice(0, 3);
+      return {
+        text: [
+          'BROUILLON — rien n’est envoyé.',
+          `Destinataire : ${dest ? dest.name : '[à compléter]'}`,
+          `Objet : ${objet[0].toUpperCase()}${objet.slice(1)}`,
+          '',
+          'Madame, Monsieur,',
+          '',
+          ...(facts.length ? ['Pour mémoire (à vérifier) :', ...facts.map((f) => `• ${f.text}`), ''] : []),
+          'Je vous remercie de bien vouloir [à compléter] avant le [date à compléter].',
+          '',
+          'Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées.',
+          '[Votre nom]',
+          '',
+          'Relisez et adaptez ce projet avant tout envoi.',
+        ].join('\n'),
+        sources: facts.flatMap((f) => srcOf(f.evidence, names)),
+      };
+    },
+  },
+  {
+    name: 'creer_tache',
+    level: 2,
+    label: 'Préparation d’une tâche',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx, arg) => {
+      const when = parseDate(arg, ctx.today);
+      if (!when) return { text: '', ask: 'Pour quelle date voulez-vous cette tâche ? (par exemple « le 15/12 »)' };
+      if (when < ctx.today) return { text: '', ask: `Le ${frDate(when)} est déjà passé. Pour quelle date voulez-vous cette tâche ?` };
+      const title = objetDe(arg, /^.*?\btaches?\b\s*(a faire\s*)?/i);
+      return { text: `J’ai préparé la tâche « ${title} » pour le ${frDate(when)}. Confirmez pour l’ajouter à vos échéances.`, confirm: [{ id: `tache:${when}:${norm(title).slice(0, 60)}`, kind: 'tache', title: `Tâche du ${frDate(when)}`, detail: title, date: when }] };
+    },
+  },
+  {
+    name: 'proposer_echeance',
+    level: 2,
+    label: 'Préparation d’une échéance',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx, arg) => {
+      const when = parseDate(arg, ctx.today);
+      const q = words(arg).filter((w) => w.length > 3 && !STOP.has(w) && !STOP_ECHEANCE.has(w));
+      const existing = (ctx.deadlines ?? []).filter((d) => !d.done).find((d) => q.some((w) => norm(d.title).includes(w)));
+      if (!when) {
+        // Sans date : une échéance relevée par l'analyse et absente de l'agenda du dossier est proposée telle quelle.
+        const known = new Set((ctx.deadlines ?? []).map((d) => `${d.due_date}|${norm(d.title)}`));
+        const relevee = ctx.analysis?.deadlines.filter((d) => d.date && d.date >= ctx.today && !known.has(`${d.date}|${norm(d.title)}`)).sort((x, y) => x.date!.localeCompare(y.date!))[0];
+        if (!relevee || existing) return { text: '', ask: existing ? `À quelle date voulez-vous placer « ${existing.title} » ?` : 'Pour quelle date voulez-vous cette échéance ?' };
+        return { text: `L’analyse relève « ${relevee.title} » au ${frDate(relevee.date)}. Confirmez pour l’ajouter à vos échéances (date à vérifier sur la pièce).`, confirm: [{ id: `echeance:${relevee.date}:${norm(relevee.title).slice(0, 60)}`, kind: 'echeance', title: `Échéance du ${frDate(relevee.date)}`, detail: relevee.title.slice(0, 120), date: relevee.date! }] };
+      }
+      if (when < ctx.today) return { text: '', ask: `Le ${frDate(when)} est déjà passé. Quelle date voulez-vous ?` };
+      if (existing)
+        return { text: `J’ai préparé le changement : « ${existing.title} » passe du ${frDate(existing.due_date)} au ${frDate(when)}. Confirmez pour l’enregistrer.`, confirm: [{ id: `echeance:${existing.id}:${when}`, kind: 'echeance', title: `Déplacer au ${frDate(when)}`, detail: existing.title, date: when, deadline_id: existing.id }] };
+      const title = objetDe(arg, /^.*?\b(echeance|date limite)\b\s*/i);
+      return { text: `J’ai préparé l’échéance « ${title} » au ${frDate(when)}. Confirmez pour l’enregistrer.`, confirm: [{ id: `echeance:${when}:${norm(title).slice(0, 60)}`, kind: 'echeance', title: `Échéance du ${frDate(when)}`, detail: title, date: when }] };
+    },
+  },
+  {
+    name: 'consulter_automatisations',
+    level: 1,
+    label: 'Lecture de vos automatisations',
+    allowed: (r) => r.owner && r.assistant,
+    run: (ctx) => {
+      const list = ctx.automations;
+      if (!list) return { text: 'Vos automatisations se consultent dans « Mon compte ».' };
+      const vivantes = list.filter((a) => a.status !== 'annulee');
+      if (!vivantes.length) return { text: 'Aucune automatisation programmée. Exemple : « Prépare un bilan chaque vendredi à 9 h ».' };
+      return { text: ['Vos automatisations :', ...vivantes.map((a) => `• ${a.title} — ${quandAuto(a)} — ${a.status === 'active' ? 'active' : a.status === 'suspendue' ? 'en pause' : 'arrêtée'}`)].join('\n') };
+    },
+  },
+  {
+    name: 'pause_automatisation',
+    level: 2,
+    label: 'Préparation d’une mise en pause',
+    allowed: (r) => r.owner && r.assistant && r.automations,
+    run: (ctx, arg) => {
+      const actives = (ctx.automations ?? []).filter((a) => a.status === 'active');
+      if (!ctx.automations) return { text: 'La mise en pause se fait dans « Mon compte », rubrique « Ce que ClairDossier fait pour vous ».' };
+      if (!actives.length) return { text: 'Aucune automatisation active à mettre en pause.' };
+      const q = words(arg).filter((w) => w.length > 3 && !STOP.has(w) && !/^(pause|automatis|suspend|arret|desactiv)/.test(w));
+      const match = actives.filter((a) => q.some((w) => norm(`${a.title} ${quandAuto(a)}`).includes(w)));
+      const target = match.length === 1 ? match[0] : actives.length === 1 ? actives[0] : null;
+      if (!target) return { text: '', ask: `Laquelle voulez-vous mettre en pause ? ${actives.slice(0, 4).map((a) => `« ${a.title} — ${quandAuto(a)} »`).join(', ')}` };
+      return { text: `J’ai préparé la mise en pause de « ${target.title} » (${quandAuto(target)}). Confirmez pour l’appliquer ; vous pourrez la reprendre dans Mon compte.`, confirm: [{ id: `pause:${target.id}`, kind: 'pause', title: `Mettre en pause : ${target.title}`, detail: quandAuto(target), automation_id: target.id }] };
+    },
+  },
+  {
+    name: 'retenir',
+    level: 2,
+    label: 'Préparation d’un souvenir',
+    allowed: (r) => r.owner && r.assistant,
+    run: (_ctx, arg) => {
+      const m = memoireDe(arg);
+      if (!m) return { text: '', ask: 'Que voulez-vous que je retienne ? Par exemple : « Retiens que je signe mes courriers “Jean Martin, gérant” ».' };
+      const label = { entreprise: 'Entreprise', metier: 'Métier', habitude: 'Habitude', correction: 'Correction' }[m.kind];
+      return { text: `Je retiendrai : « ${m.body} ». Confirmez pour l’enregistrer ; vous pourrez l’effacer à tout moment dans Mon compte.`, confirm: [{ id: `memoire:${m.kind}:${norm(m.body).slice(0, 60)}`, kind: 'memoire', title: `${label} à retenir`, detail: m.body, memoire: m }] };
+    },
+  },
 ];
+
+/** Classement sans confirmation : au plus 5 pièces (au-delà, le titulaire confirme). */
+export const CLASSEMENT_SANS_CONFIRMATION = 5;
+const MAX_CLASSEMENT = 50;
+/** Mêmes catégories et motifs que packages/core/src/documents.ts (tests/max.test.ts vérifie l'égalité). */
+export const CATEGORIES_PIECES: Record<string, string> = {
+  contrats: 'Contrats & conventions',
+  devis: 'Devis & commandes',
+  factures: 'Factures & avoirs',
+  courriers: 'Courriers',
+  emails: 'E-mails & échanges',
+  procedure: 'Pièces de procédure',
+  paiements: 'Paiements & justificatifs',
+  administratif: 'Administratif',
+  autres: 'Autres pièces',
+};
+const MOTIFS_PIECES: [string, RegExp[]][] = [
+  ['contrats', [/contrat/, /convention/, /avenant/, /cgv/, /conditions[-_ ]generales/, /bail/]],
+  ['devis', [/devis/, /bon[-_ ]?de[-_ ]?commande/, /\bcommande/, /proposition/]],
+  ['factures', [/facture/, /avoir/, /fact[-_ ]?\d/, /invoice/, /note[-_ ]?d[e']?[-_ ]?frais/]],
+  ['courriers', [/courrier/, /lettre/, /recommande/, /\blrar\b/, /mise[-_ ]?en[-_ ]?demeure/, /relance/]],
+  ['emails', [/e?[-_ ]?mail/, /courriel/, /echange/, /whatsapp/, /sms/]],
+  ['procedure', [/assignation/, /conclusion/, /jugement/, /ordonnance/, /requete/, /huissier/, /commissaire/, /proces[-_ ]?verbal/, /\bpv\b/]],
+  ['paiements', [/paiement/, /reglement/, /virement/, /releve/, /recu/, /quittance/, /cheque/]],
+  ['administratif', [/kbis/, /attestation/, /assurance/, /urssaf/, /impot/, /siren/, /siret/, /declaration/, /certificat/]],
+];
+/** Catégorie d'après le nom de fichier (« autres » si incertain) — même règle que classifyFileName. */
+export function classerNom(fileName: string): string {
+  const n = fileName.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return MOTIFS_PIECES.find(([, ps]) => ps.some((p) => p.test(n)))?.[0] ?? 'autres';
+}
+
+const STOP_ECHEANCE = new Set(['echeance', 'echeances', 'date', 'limite', 'ajoute', 'cree', 'creer', 'propose', 'actualise', 'decale', 'reporte', 'modifie', 'change', 'deplace', 'jour', 'janvier', 'fevrier', 'mars', 'avril', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre']);
+const JOURS_AUTO = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const quandAuto = (a: AutomationRef) =>
+  a.frequence === 'piece' ? 'à chaque pièce reçue' : a.frequence === 'quotidien' ? `chaque jour à ${a.heure} h` : a.frequence === 'mensuel' ? `le 1er de chaque mois à ${a.heure} h` : `chaque ${JOURS_AUTO[(a.jour ?? 1) - 1] ?? 'lundi'} à ${a.heure} h`;
+
+/** Objet d'une tâche ou d'une échéance : la demande sans la formule d'appel ni la date. */
+function objetDe(arg: string, lead: RegExp): string {
+  const sansAccents = arg.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // L'expression de tête est cherchée sans accents ; la coupe est faite au même endroit du texte d'origine.
+  const m = sansAccents.match(lead);
+  const reste = m ? arg.slice(m[0].length) : arg;
+  const t = rappelTitle(`rappel ${reste}`).replace(/^(pour|de|du|d['’])\s+/i, '');
+  return t && t !== 'Rappel' ? t : 'À faire';
+}
+
+/** Ce que le titulaire demande de retenir ; null si rien d'exploitable. Texte borné, sans caractère de contrôle. */
+export function memoireDe(arg: string): { kind: MemoireKind; body: string } | null {
+  const body = arg
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/^\s*(max[\s,:]+)?(s'il te pla[iî]t[\s,]+)?(retiens|souviens-toi|m[ée]morise|n['’]oublie pas|note|garde en m[ée]moire)\s*(bien\s+)?(que|qu['’]|de|d['’]|:)?\s*/i, '')
+    .trim()
+    .slice(0, 200);
+  if (body.length < 3) return null;
+  const t = norm(body);
+  const kind: MemoireKind = /^(mon entreprise|ma societe|ma structure|notre societe)\b/.test(t)
+    ? 'entreprise'
+    : /^(je suis|mon metier|ma profession|je travaille comme)\b/.test(t)
+      ? 'metier'
+      : /^(non|en fait|attention|tu t'es trompe|c'est faux|correction)\b/.test(t)
+        ? 'correction'
+        : 'habitude';
+  return { kind, body: body[0].toUpperCase() + body.slice(1) };
+}
 
 const STOP = new Set(['les', 'des', 'une', 'que', 'qui', 'dans', 'pour', 'avec', 'sur', 'mon', 'mes', 'ces', 'cette', 'dossier', 'cherche', 'recherche', 'trouve', 'retrouve', 'moi', 'est', 'sont', 'quel', 'quelle', 'quels', 'ont', 'dit', 'disent', 'pieces', 'piece', 'document', 'documents', 'compare', 'comparer']);
 const DOC_MATCH: Record<DeliverableKey, RegExp> = {
@@ -545,19 +840,38 @@ export const planDeterministic: Planner = (message) => {
     return { calls: [], refuse: 'Je ne réalise pas cette action à votre place : les envois, suppressions, paiements, signatures et changements d’accès restent entre vos mains. Je peux en revanche préparer un brouillon ou vous indiquer la marche à suivre.' };
   const calls: Plan['calls'] = [];
   const add = (tool: ToolName) => !calls.some((c) => c.tool === tool) && calls.push({ tool, arg: message });
+  // Max : mémoire, présentation et automatisations existantes passent avant la création d'une automatisation
+  // (« mes automatisations » contient « automatis… »).
+  if (/^(max[\s,:]+)?(s'il te plait[\s,]+)?(retiens|souviens-toi|memorise|n'oublie pas|garde en memoire)\b/.test(t)) add('retenir');
+  else if (/\b(qui es-tu|qui etes-vous|tu es qui|c'est quoi max|qui est max|quel modele|es-tu un humain|es-tu une ia|presente-toi)\b/.test(t)) add('presentation');
+  else if (/\b(mets? en pause|suspend\w*|desactive\w*|arrete\w*|stoppe\w*)\b/.test(t) && /\b(automatis\w*|bilan|alerte)\b/.test(t)) add('pause_automatisation');
+  else if (/\b(mes|quelles?|liste\w*|voir|consulte\w*|montre\w*)\b.{0,20}\bautomatisations?\b/.test(t) && !/\b(tous les|chaque|cree\w*|programme\w*)\b/.test(t)) add('consulter_automatisations');
+  if (calls.length) return { calls };
   if (/\b(automatise\w*|tous les|chaque (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|jour|mois|semaine|facture)|a chaque|previens-moi avant)\b/.test(t)) add('automatiser');
   else if (/\brappel\w*-?\s?moi\b|\b(cree|ajoute|programme)\b.*\brappel\b/.test(t)) add('creer_rappel');
+  if (!calls.length) {
+    if (/\b(classe\w*|range\w*|reclasse\w*|categoris\w*)\b/.test(t) && /\b(pieces?|documents?|fichiers?)\b/.test(t)) add('classer_pieces');
+    else if (/\btaches?\b/.test(t) && /\b(cree\w*|ajoute\w*|note\w*|nouvelle|programme\w*)\b/.test(t)) add('creer_tache');
+    else if (/\b(echeances?|date limite)\b/.test(t) && /\b(ajoute\w*|cree\w*|propose\w*|actualise\w*|decale\w*|reporte\w*|modifie\w*|change\w*|mets? a jour|deplace\w*)\b/.test(t)) add('proposer_echeance');
+  }
   // « … dans tous mes dossiers » : recherche sur l'ensemble des dossiers du titulaire, et rien d'autre.
-  if (!calls.length && /\b(dans|sur|parmi) (tous |toutes |l'ensemble de )?(mes|nos|les) (autres )?dossiers\b|\btous (mes|les) dossiers\b/.test(t) && /\b(cherche\w*|recherche\w*|trouve\w*|retrouve\w*|ou (est|figure|apparait)|qui est|que dit|mentionne\w*|montant\w*|combien)\b/.test(t)) add('chercher_dans_mes_dossiers');
+  if (!calls.length &&/\b(dans|sur|parmi) (tous |toutes |l'ensemble de )?(mes|nos|les) (autres )?dossiers\b|\btous (mes|les) dossiers\b/.test(t) && /\b(cherche\w*|recherche\w*|trouve\w*|retrouve\w*|ou (est|figure|apparait)|qui est|que dit|mentionne\w*|montant\w*|combien)\b/.test(t)) add('chercher_dans_mes_dossiers');
+  // Rapport sur tous les dossiers : « bilan de mes dossiers », « ce qui est urgent dans mes dossiers ».
+  if (!calls.length && /\b(rapport|bilan|point|synthese|resume\w*|urgen\w*|priorit\w*|etat)\b/.test(t) && /\b(mes|tous mes|tous les|l'ensemble de mes|nos) dossiers\b/.test(t)) add('rapport_dossiers');
   if (!calls.length) {
     if (/\b(compare\w*|difference\w*|ecarts?|contradiction\w*)\b/.test(t)) add('comparer');
-    if (/\b(relance\w*|courrier\w*|mise en demeure|lettre)\b/.test(t) && /\b(prepare\w*|redige\w*|ecris|brouillon|projet)\b/.test(t)) add('preparer_relance');
+    if (/\b(relance\w*|courrier\w*|mise en demeure|lettre)\b/.test(t) && /\b(prepare\w*|redige\w*|ecris|brouillon|projet)\b/.test(t)) add(/\brelance\w*\b/.test(t) ? 'preparer_relance' : 'preparer_courrier');
     if (/\b(telecharg\w*|genere\w*|exporte\w*|pdf|word|excel|zip|donne-moi le|envoie-moi le)\b/.test(t) || (/\b(document|rapport)\b/.test(t) && /\b(prepare|cree|fais)\b/.test(t))) add('generer_document');
     if (/\b(resume\w*|synthe\w*|de quoi s'agit|en bref|situation|explique)\b/.test(t) && !calls.some((c) => c.tool === 'generer_document')) add('resumer');
     if (/\b(prochaine\w*|demarche\w*|que dois-je|quoi faire|a faire|priorit\w*|etapes?|action\w*)\b/.test(t)) add('prochaines_demarches');
     if (/\b(echeance\w*|delais?|dates? (limite|importante)|calendrier|quand)\b/.test(t) && !calls.some((c) => c.tool === 'generer_document')) add('echeances');
     if (/\b(ou en est|avancement|etat|termine\w*|en cours)\b/.test(t)) add('etat');
-    if (!calls.length && /\b(cherche\w*|recherche\w*|trouve\w*|retrouve\w*|montant\w*|combien|qui est|que dit|mentionne\w*)\b/.test(t)) add('rechercher');
+    // « Dis-moi ce qui est urgent » : les priorités du dossier et ses échéances.
+    if (!calls.length && /\burgen\w*\b/.test(t)) {
+      add('prochaines_demarches');
+      add('echeances');
+    }
+    if (!calls.length && /\b(cherche\w*|recherche\w*|trouve\w*|retrouve\w*|montant\w*|combien|qui est|que dit|mentionne\w*|manqu\w*)\b/.test(t)) add('rechercher');
   }
   if (!calls.length) return words(message).length >= 2 ? { calls: [{ tool: 'rechercher', arg: message }] } : { calls: [], ask: 'Que puis-je faire pour ce dossier ? Par exemple : le résumer, préparer vos prochaines démarches, comparer deux pièces ou retrouver une information.' };
   return { calls: calls.slice(0, MAX_ACTIONS) };
@@ -618,6 +932,15 @@ const TOOL_HELP: Record<ToolName, string> = {
   automatiser: 'Prépare une automatisation récurrente (à confirmer par le client). requete = la demande en langage naturel.',
   etat: 'État du traitement du dossier.',
   chercher_dans_mes_dossiers: 'Recherche d’un mot, d’un nom, d’une référence ou d’un montant dans tous les dossiers du titulaire. requete = ce qu’il faut retrouver.',
+  presentation: 'Qui est Max, ce qu’il fait et ne fait pas.',
+  rapport_dossiers: 'Rapport sur tous les dossiers du titulaire : échéances dépassées, échéances dans les 7 jours, prochaine échéance de chaque dossier. requete = la demande (mentionner « urgent » pour ne garder que l’urgent).',
+  classer_pieces: 'Propose une catégorie pour les pièces non classées, d’après leur nom (appliqué sans confirmation jusqu’à 5 pièces, à confirmer au-delà).',
+  preparer_courrier: 'Brouillon de courrier (hors relance) : destinataire, objet, rappel des faits sourcés. Jamais envoyé.',
+  creer_tache: 'Prépare une tâche à faire (à confirmer par le client). requete = la date et l’objet.',
+  proposer_echeance: 'Prépare l’ajout ou le déplacement d’une échéance du dossier (à confirmer par le client). requete = la date et l’objet.',
+  consulter_automatisations: 'Liste les automatisations du titulaire et leur état.',
+  pause_automatisation: 'Prépare la mise en pause d’une automatisation (à confirmer par le client). requete = laquelle.',
+  retenir: 'Prépare l’enregistrement d’une préférence, d’une habitude ou d’une correction que le client demande explicitement de retenir (à confirmer).',
 };
 export interface ToolSpec {
   name: ToolName;
@@ -625,9 +948,12 @@ export interface ToolSpec {
   strict: true;
   input_schema: { type: 'object'; properties: { requete: { type: 'string'; description: string } }; required: ['requete']; additionalProperties: false };
 }
-/** La recherche sur tous les dossiers n'est décrite au modèle que si l'hôte a chargé ces dossiers (ctx.portfolio). */
-export function toolSpecs(ctx?: Pick<Context, 'portfolio'>): ToolSpec[] {
-  return TOOLS.filter((t) => t.name !== 'chercher_dans_mes_dossiers' || Boolean(ctx?.portfolio)).map((t) => ({ name: t.name, description: TOOL_HELP[t.name], strict: true, input_schema: { type: 'object', properties: { requete: { type: 'string', description: 'Demande du client, reformulée si utile.' } }, required: ['requete'], additionalProperties: false } }));
+/**
+ * La recherche sur tous les dossiers n'est décrite au modèle que si l'hôte a chargé ces dossiers (ctx.portfolio).
+ * `only` : sous-ensemble d'outils d'une compétence de Max (ordre du registre conservé : préfixe stable pour le cache).
+ */
+export function toolSpecs(ctx?: Pick<Context, 'portfolio'>, only?: readonly ToolName[]): ToolSpec[] {
+  return TOOLS.filter((t) => (t.name !== 'chercher_dans_mes_dossiers' || Boolean(ctx?.portfolio)) && (!only || only.includes(t.name))).map((t) => ({ name: t.name, description: TOOL_HELP[t.name], strict: true, input_schema: { type: 'object', properties: { requete: { type: 'string', description: 'Demande du client, reformulée si utile.' } }, required: ['requete'], additionalProperties: false } }));
 }
 
 /**
@@ -635,11 +961,14 @@ export function toolSpecs(ctx?: Pick<Context, 'portfolio'>): ToolSpec[] {
  * fermé, droits revérifiés, aucun outil de niveau 3. Le serveur exécute ; le
  * modèle ne fait que proposer. Rend null pour un nom inconnu.
  */
-export function executeTool(ctx: Context, name: string, arg: string): { step: Step; result: ToolResult | null } | null {
+export function executeTool(ctx: Context, name: string, arg: string, only?: readonly ToolName[]): { step: Step; result: ToolResult | null } | null {
   const tool = TOOLS.find((t) => t.name === name);
-  if (!tool || tool.level === 3) return null;
+  // Hors du sous-ensemble de la compétence choisie : traité comme un outil inconnu.
+  if (!tool || tool.level === 3 || (only && !only.includes(tool.name))) return null;
   if (!ctx.rights.owner || !ctx.rights.assistant || !tool.allowed(ctx.rights)) return { step: { tool: tool.name, label: tool.label, ok: false }, result: null };
-  const r = tool.run(ctx, String(arg ?? '').slice(0, MAX_MESSAGE), new Map(ctx.pieces.map((p) => [p.id, p.file_name])));
+  // Entrée validée : chaîne, caractères de contrôle retirés, longueur bornée.
+  const input = (typeof arg === 'string' ? arg : '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').slice(0, MAX_MESSAGE);
+  const r = tool.run(ctx, input, new Map(ctx.pieces.map((p) => [p.id, p.file_name])));
   return { step: { tool: tool.name, label: tool.label, ok: !r.ask }, result: r };
 }
 
@@ -651,5 +980,16 @@ export function isForbiddenRequest(message: string): boolean {
 /** Suggestions contextualisées (jamais de nom d'outil, de modèle ou d'agent). */
 export function suggestions(ctx: Context): string[] {
   if (!ctx.analysis) return ['Où en est mon dossier ?'];
-  return ['Résume ce dossier.', 'Prépare mes prochaines démarches.', ctx.analysis.contradictions.length ? 'Compare les pièces qui se contredisent.' : 'Quelles sont mes échéances ?', 'Automatise mon suivi.'];
+  // Max : suggestions courtes, seulement quand le dossier s'y prête ; 4 au plus.
+  const a = ctx.analysis;
+  const contrats = ctx.pieces.filter((p) => (p.category || classerNom(p.file_name)) === 'contrats').length;
+  const aClasser = ctx.pieces.some((p) => !p.category && classerNom(p.file_name) !== 'autres');
+  return [
+    'Dis-moi ce qui est urgent',
+    ...(a.reminder_drafts.length ? ['Prépare mes relances'] : []),
+    ...(a.missing_items.length ? ['Que manque-t-il ?'] : []),
+    ...(contrats >= 2 ? ['Compare ces deux contrats'] : []),
+    ...(aClasser && ctx.pieces.some((p) => p.category !== undefined) ? ['Classe les nouveaux documents'] : []),
+    ...(ctx.rights.automations ? ['Prépare un bilan chaque vendredi'] : []),
+  ].slice(0, 4);
 }
