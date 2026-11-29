@@ -5,6 +5,7 @@ import {
   canWriteShared,
   collaboratorError,
   inviteEmail,
+  ownerIdentity,
   parseMembers,
   parseMemberships,
   parseSeats,
@@ -71,13 +72,14 @@ test('lecture des réponses du serveur : lignes valides gardées, statut inconnu
     ['durand@x.fr', 'lecteur', 'invite', false],
     ['un compte ClairDossier', 'lecteur', 'actif', false],
   ]);
+  assert.deepEqual(mine.map((m) => m.ownerEmail), ['roux@x.fr', 'durand@x.fr', null]);
   assert.deepEqual(parseSeats([{ seats: null, used: 2, active: 1, subscription_active: true }]), { seats: null, used: 2, active: 1, subscriptionActive: true });
   assert.deepEqual(parseSeats({ seats: 4, used: -1, active: 'x', subscription_active: null }), { seats: 4, used: 0, active: 0, subscriptionActive: false });
   assert.equal(parseSeats([]), null);
 });
 
 test('dossier partagé : accès seulement si membre actif de CE titulaire ; écriture seulement si éditeur et accès effectif', () => {
-  const m = (p: Partial<Membership>): Membership => ({ id: 'x', ownerId: 'o1', ownerName: 'Cabinet Roux', role: 'editeur', status: 'actif', access: true, ...p });
+  const m = (p: Partial<Membership>): Membership => ({ id: 'x', ownerId: 'o1', ownerName: 'Cabinet Roux', ownerEmail: 'roux@x.fr', role: 'editeur', status: 'actif', access: true, ...p });
   const list = [m({ ownerId: 'o2', status: 'invite' }), m({})];
   assert.equal(sharedAccess(list, 'o1')?.ownerName, 'Cabinet Roux');
   assert.equal(sharedAccess(list, 'o2'), null, 'invitation non acceptée');
@@ -90,6 +92,22 @@ test('dossier partagé : accès seulement si membre actif de CE titulaire ; écr
   assert.equal(sharedLabel(m({})), 'Partagé par Cabinet Roux');
 });
 
+test('invitation : l’adresse du titulaire identifie qui invite ; le nom, libre, ne vient qu’ensuite', () => {
+  const [faux, sansNom, sansAdresse] = parseMemberships([
+    { id: 'a', owner_id: 'o1', owner_name: 'Banque de France (officiel)', owner_email: 'pirate@exemple.fr', role: 'editeur', status: 'invite', acces: false },
+    { id: 'b', owner_id: 'o2', owner_name: null, owner_email: 'durand@x.fr', role: 'lecteur', status: 'invite', acces: false },
+    { id: 'c', owner_id: 'o3', owner_name: 'Cabinet Roux', owner_email: null, role: 'lecteur', status: 'invite', acces: false },
+  ]);
+  assert.deepEqual(ownerIdentity(faux), { main: 'pirate@exemple.fr', declared: 'Banque de France (officiel)' });
+  assert.deepEqual(ownerIdentity(sansNom), { main: 'durand@x.fr', declared: null });
+  assert.deepEqual(ownerIdentity(sansAdresse), { main: 'Cabinet Roux', declared: null });
+  const bloc = readFileSync(new URL('../src/components/account/Collaborators.tsx', import.meta.url), 'utf8');
+  assert.match(bloc, /Vous êtes invité par <strong[^>]*>\{who\.main\}<\/strong>/, 'adresse en premier');
+  assert.match(bloc, /N'acceptez que si vous connaissez cette personne/);
+  assert.match(bloc, /accept\(m\.id\)/, 'une invitation à la fois, par son identifiant');
+  assert.match(bloc, /Retirer un collaborateur coupe son accès immédiatement ; ce qu'il a déjà téléchargé reste en sa possession\./);
+});
+
 test('adresse invitée : nettoyée, refusée si ce n’en est pas une', () => {
   assert.equal(inviteEmail('  Prenom.Nom@Exemple.FR '), 'prenom.nom@exemple.fr');
   for (const bad of ['', 'sans-arobase', 'a@b', 'a b@c.fr', `${'a'.repeat(250)}@x.fr`]) assert.equal(inviteEmail(bad), null, bad);
@@ -100,6 +118,7 @@ test('messages d’erreur : codes serveur traduits, reste générique', () => {
   assert.match(collaboratorError('OFFRE_SANS_COLLABORATEUR'), /ne comprend pas de collaborateur/);
   assert.match(collaboratorError('EMAIL_NOT_VERIFIED'), /Confirmez d'abord/);
   assert.match(collaboratorError('DEJA_INVITE'), /déjà/);
+  assert.match(collaboratorError('COMPTE_SUSPENDU'), /suspendu/);
   assert.match(collaboratorError('boom'), /n'a pas abouti/);
   assert.match(collaboratorError(null), /n'a pas abouti/);
 });

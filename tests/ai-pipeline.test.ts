@@ -139,8 +139,10 @@ test('erreur du fournisseur : 400 jamais rejouée ; 429 et 5xx rejouées avec at
   assert.deepEqual(failurePlan(429, 1, 40_000), { action: 'retry', delayMs: 40_000 });
   assert.deepEqual(failurePlan(429, 3, 5_000), { action: 'retry', delayMs: 60_000 });
   assert.deepEqual(failurePlan(529, 1, 3_600_000), { action: 'retry', delayMs: 600_000 });
-  // Hors fournisseur, ou configuration (clé, droits, modèle) : règle générale de la file, inchangée.
-  for (const status of [undefined, 401, 403, 404]) assert.deepEqual(failurePlan(status, 1), { action: 'default' });
+  // Hors fournisseur : règle générale de la file, inchangée.
+  assert.deepEqual(failurePlan(undefined, 1), { action: 'default' });
+  // Compte du fournisseur (clé, droits, modèle) : attente sans essai consommé — détail dans ai-provider-hold.test.ts.
+  for (const status of [401, 403, 404]) assert.equal(failurePlan(status, 1).action, 'hold');
 });
 
 test('en-tête retry-after : secondes lues, valeur absente ou illisible ignorée', () => {

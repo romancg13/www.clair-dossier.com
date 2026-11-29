@@ -2,6 +2,9 @@
 -- Additive et rejouable. Dépend de 20261126120000 (client_notifications).
 --
 --   1. push_subscriptions : un abonnement par appareil ; chaque utilisateur ne gère que les siens (RLS).
+--      Un appareil (endpoint) n'appartient qu'à UN compte : l'inscription passe par
+--      register_push_subscription, qui retire l'ancien rattachement quand un autre compte s'abonne
+--      sur le même appareil (appareil partagé). Aucune insertion directe par le client.
 --   2. client_notifications accepte le type « documents » (documents prêts, inséré par ai-worker).
 --   3. Après chaque notification créée, la base appelle la fonction Edge push-send (pg_net, asynchrone,
 --      après validation de la transaction). JAMAIS bloquant : toute erreur est ignorée, la notification
@@ -22,9 +25,10 @@ end $$;
 create table if not exists public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  endpoint text not null unique check (endpoint ~ '^https://[^[:space:]]+$' and char_length(endpoint) <= 1000),
-  p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{80,100}=*$'),
-  auth text not null check (auth ~ '^[A-Za-z0-9_-]{16,32}=*$'),
+  -- Tailles bornées (aucune valeur fournie par le client n'est illimitée) ; https uniquement.
+  endpoint text not null unique check (endpoint ~ '^https://[^[:space:]]+$' and char_length(endpoint) <= 2048),
+  p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{80,100}=*$' and char_length(p256dh) <= 100),
+  auth text not null check (auth ~ '^[A-Za-z0-9_-]{16,32}=*$' and char_length(auth) <= 32),
   user_agent text check (char_length(user_agent) <= 200),
   created_at timestamptz not null default now(),
   last_success_at timestamptz,
@@ -35,19 +39,24 @@ alter table public.push_subscriptions enable row level security;
 
 drop policy if exists "push_subscriptions_select_own" on public.push_subscriptions;
 create policy "push_subscriptions_select_own" on public.push_subscriptions for select using (auth.uid() = user_id);
+-- Aucune politique d'insertion : l'inscription passe par register_push_subscription (ci-dessous).
 drop policy if exists "push_subscriptions_insert_own" on public.push_subscriptions;
-create policy "push_subscriptions_insert_own" on public.push_subscriptions for insert with check (auth.uid() = user_id);
 drop policy if exists "push_subscriptions_delete_own" on public.push_subscriptions;
 create policy "push_subscriptions_delete_own" on public.push_subscriptions for delete using (auth.uid() = user_id);
 -- Aucune politique de mise à jour : le suivi (last_success_at, failures) appartient au serveur (rôle service).
-revoke all on public.push_subscriptions from anon;
-revoke update on public.push_subscriptions from authenticated;
+-- Moindre privilège : le client lit et supprime ses lignes, rien d'autre.
+revoke all on public.push_subscriptions from anon, authenticated;
+grant select, delete on public.push_subscriptions to authenticated;
 
 -- Dix appareils au plus par compte (les abonnements expirés sont retirés par push-send).
 create or replace function public.push_subscriptions_limit()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if (select count(*) from public.push_subscriptions s where s.user_id = new.user_id) >= 10 then
+  -- Verrou par compte, tenu jusqu'à la fin de la transaction : deux inscriptions simultanées se
+  -- suivent et la seconde compte la première (sans lui, les deux liraient « 9 » et passeraient à onze).
+  perform pg_advisory_xact_lock(hashtextextended('clairdossier:push:' || new.user_id::text, 0));
+  -- L'appareil lui-même n'est pas compté : le réinscrire (clés renouvelées) reste possible à dix.
+  if (select count(*) from public.push_subscriptions s where s.user_id = new.user_id and s.endpoint <> new.endpoint) >= 10 then
     raise exception 'PUSH_LIMITE_APPAREILS';
   end if;
   return new;
@@ -56,6 +65,29 @@ revoke execute on function public.push_subscriptions_limit() from public, anon, 
 drop trigger if exists push_subscriptions_limit on public.push_subscriptions;
 create trigger push_subscriptions_limit before insert on public.push_subscriptions
   for each row execute function public.push_subscriptions_limit();
+
+-- Inscription de l'appareil pour le compte connecté. Un endpoint ne peut appartenir qu'à un compte :
+-- s'il est rattaché à un AUTRE compte (appareil partagé, déconnexion hors ligne), cet ancien
+-- rattachement est supprimé, puis la ligne est créée pour auth.uid(). Rien n'est lu ni renvoyé de
+-- l'autre compte ; l'appelant ne choisit jamais le propriétaire.
+create or replace function public.register_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_user_agent text default null)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_user uuid := auth.uid();
+begin
+  if v_user is null then
+    raise exception 'PUSH_NON_CONNECTE' using errcode = '28000';
+  end if;
+  -- Verrou par appareil : retrait de l'ancien rattachement et inscription forment un seul geste.
+  perform pg_advisory_xact_lock(hashtextextended('clairdossier:push:appareil:' || coalesce(p_endpoint, ''), 0));
+  delete from public.push_subscriptions where endpoint = p_endpoint and user_id <> v_user;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (v_user, p_endpoint, p_p256dh, p_auth, left(p_user_agent, 200))
+  on conflict (endpoint) do update
+    set p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent, failures = 0
+    where push_subscriptions.user_id = excluded.user_id;
+end $$;
+revoke execute on function public.register_push_subscription(text, text, text, text) from public, anon;
+grant execute on function public.register_push_subscription(text, text, text, text) to authenticated;
 
 -- ── 2. Type « documents » ───────────────────────────────────────────────────
 alter table public.client_notifications drop constraint if exists client_notifications_kind_check;

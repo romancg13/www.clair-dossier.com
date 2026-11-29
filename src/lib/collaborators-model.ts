@@ -22,6 +22,8 @@ export type Membership = {
   id: string;
   ownerId: string;
   ownerName: string;
+  /** Adresse du titulaire, fournie par le serveur : c'est elle qui identifie qui invite. */
+  ownerEmail: string | null;
   role: MemberRole;
   status: MemberStatus;
   /** L'accès est effectif maintenant (abonnement du titulaire actif, places suffisantes). */
@@ -63,6 +65,7 @@ export function parseMemberships(data: unknown): Membership[] {
       id: r.id as string,
       ownerId: r.owner_id as string,
       ownerName: text(r.owner_name) ?? text(r.owner_email) ?? 'un compte ClairDossier',
+      ownerEmail: text(r.owner_email),
       role: role(r.role),
       status: r.status as MemberStatus,
       access: r.status === 'actif' && r.acces === true,
@@ -79,6 +82,15 @@ export function parseSeats(data: unknown): Seats | null {
     active: count(r.active),
     subscriptionActive: r.subscription_active === true,
   };
+}
+
+/**
+ * Qui invite : l'adresse e-mail d'abord. Le nom est saisi librement par le titulaire (n'importe
+ * qui peut s'appeler « Cabinet Untel ») : il ne vient qu'ensuite, présenté comme une indication.
+ */
+export function ownerIdentity(m: Membership): { main: string; declared: string | null } {
+  if (!m.ownerEmail) return { main: m.ownerName, declared: null };
+  return { main: m.ownerEmail, declared: m.ownerName !== m.ownerEmail ? m.ownerName : null };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
@@ -134,6 +146,7 @@ const ERRORS: [RegExp, string][] = [
   [/OFFRE_SANS_COLLABORATEUR/, 'Votre offre ne comprend pas de collaborateur.'],
   [/SIEGES_EPUISES/, "Il n'y a plus de place disponible sur ce compte."],
   [/SUBSCRIPTION_REQUIRED/, 'Un abonnement actif est nécessaire pour inviter des collaborateurs.'],
+  [/COMPTE_SUSPENDU/, 'Votre compte est suspendu : vous ne pouvez pas accepter cette invitation.'],
   [/EMAIL_NOT_VERIFIED/, "Confirmez d'abord votre adresse e-mail (lien reçu à l'inscription), puis réessayez."],
   [/INVITATION_INTROUVABLE/, "Cette invitation n'est plus disponible."],
   [/MEMBRE_INTROUVABLE/, "Ce collaborateur n'est plus dans la liste."],

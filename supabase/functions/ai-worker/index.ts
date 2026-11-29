@@ -49,7 +49,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.1.0/helpers/zod';
 import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
-import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, mergePartialSyntheses, parseRetryAfterMs, planSynthesis, safeFileName, synthesisFits, synthesisThreshold, type Evidence } from '../_shared/ai-pipeline.ts';
+import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, mergePartialSyntheses, parseRetryAfterMs, planSynthesis, providerAccountIssue, providerAlertEmail, providerErrorCode, PROVIDER_HOLD_MESSAGE, safeFileName, synthesisFits, synthesisThreshold, type Evidence, type ProviderAccountIssue } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 
@@ -139,7 +139,7 @@ const UNTRUSTED =
 
 /* ── Utilitaires ─────────────────────────────────────────────────────────── */
 
-type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; revision: number | null };
+type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; revision: number | null; created_at: string };
 type ReviewMode = 'manual' | 'auto';
 /** Préfixe de stockage des livrables en attente : hors des dossiers du titulaire (policies « premier dossier = uid »). */
 const REVIEW_PREFIX = 'ai-review/';
@@ -205,6 +205,31 @@ async function budgetAlerts(userId: string): Promise<void> {
 }
 
 /**
+ * Alerte « compte du fournisseur d'IA à régulariser » au fondateur : UNE par jour au plus. Même table et même
+ * garde que les alertes de budget, sans migration : sa clé (mois, portée, seuil) devient unique par JOUR avec la
+ * portée « fournisseur-AAAA-MM-JJ » (seuil 100, montants à 0). Ligne insérée AVANT l'envoi. La cause seulement :
+ * ni clé, ni détail de compte. Un échec ici n'a aucun effet sur les travaux.
+ */
+async function providerAlert(issue: ProviderAccountIssue): Promise<void> {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const key = { month: day.slice(0, 7), scope: `fournisseur-${day}`, threshold: 100 };
+    const claim = await db.from('ai_budget_alerts').insert({ ...key, spent_cents: 0, budget_cents: 0, status: RESEND_API_KEY ? 'pending' : 'not_configured' }).select('threshold').maybeSingle();
+    if (claim.error || !claim.data || !RESEND_API_KEY) return; // déjà signalé aujourd'hui (unicité) ou envoi non configuré
+    const mail = providerAlertEmail(issue, day);
+    const sent = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `fournisseur-${day}` },
+      body: JSON.stringify({ from: FROM, to: [ADMIN_EMAIL], subject: mail.subject, text: mail.text }),
+      signal: AbortSignal.timeout(10_000),
+    }).then((res) => res.ok, () => false);
+    await db.from('ai_budget_alerts').update({ status: sent ? 'sent' : 'failed' }).match(key);
+  } catch {
+    console.error('ai-worker : alerte fournisseur non envoyée');
+  }
+}
+
+/**
  * Essai prospect (migration 20261125) : motif de refus, ou null si le travail est
  * permis — ce qui est TOUJOURS le cas d'un dossier hors essai (abonnés : inchangé).
  * Fonction absente (migration non appliquée) = aucun essai n'existe : non concerné.
@@ -233,14 +258,15 @@ async function finish(job: Job, ok: boolean, error?: string): Promise<void> {
 /**
  * Rend un travail à la file. Sans `failure` : aucune tentative consommée (extractions encore en
  * cours). Avec `failure` (erreur passagère du fournisseur, relais d'une synthèse) : l'essai compte
- * et le motif est conservé jusqu'à la réussite.
+ * et le motif est conservé jusqu'à la réussite. `counted: false` (compte du fournisseur à régulariser) :
+ * le motif est conservé mais l'essai n'est PAS consommé — la réclamation l'avait compté, il est rendu ici.
  */
-async function requeue(job: Job, delayMs: number, failure?: string): Promise<void> {
+async function requeue(job: Job, delayMs: number, failure?: string, counted = true): Promise<void> {
   await db
     .from('ai_jobs')
     .update({
       status: 'queued', lease_until: null, locked_by: null, updated_at: new Date().toISOString(),
-      attempts: failure ? job.attempts : Math.max(0, job.attempts - 1),
+      attempts: failure && counted ? job.attempts : Math.max(0, job.attempts - 1),
       ...(failure ? { last_error: failure.slice(0, 2000) } : {}),
       run_after: new Date(Date.now() + delayMs).toISOString(),
     })
@@ -737,14 +763,23 @@ Deno.serve(async (req) => {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const api = e instanceof Anthropic.APIError ? e : null;
-      const plan = failurePlan(api?.status, job.attempts, parseRetryAfterMs(api?.headers?.get('retry-after')));
+      const detail = { type: api?.type, code: providerErrorCode(api?.error), message: api ? msg : null, waitedMs: Math.max(0, Date.now() - Date.parse(job.created_at)) || 0 };
+      const plan = failurePlan(api?.status, job.attempts, parseRetryAfterMs(api?.headers?.get('retry-after')), detail);
       if (plan.action === 'retry') await requeue(job, plan.delayMs, msg);
-      else if (plan.action === 'fail') await failNow(job, msg);
+      // Compte du fournisseur à régulariser : le travail attend sans consommer d'essai. En base, seul le
+      // message destiné au client (jamais le message du fournisseur, qui parle de solde et de facturation).
+      else if (plan.action === 'hold') await requeue(job, plan.delayMs, PROVIDER_HOLD_MESSAGE, false);
+      else if (plan.action === 'fail') await failNow(job, plan.clientMessage ?? msg);
       else await finish(job, false, msg);
-      results[job.id] = `${job.kind}: échec`; // détail en base (last_error), jamais dans les journaux
-      // Fournisseur saturé ou indisponible (429, 5xx) : cette invocation s'arrête sans relais — moins de
-      // pression tant que la saturation dure ; les travaux qui aboutissent ailleurs rouvrent des places.
-      if (plan.action === 'retry') break;
+      const issue = providerAccountIssue(api?.status, detail);
+      if (issue) {
+        console.error('ai-worker : compte du fournisseur à régulariser —', issue); // la cause seule : ni clé ni détail de compte
+        await providerAlert(issue);
+      }
+      results[job.id] = `${job.kind}: ${plan.action === 'hold' ? 'attente' : 'échec'}`; // détail en base (last_error), jamais dans les journaux
+      // Fournisseur saturé ou indisponible (429, 5xx), ou compte à régulariser : cette invocation s'arrête
+      // sans relais — moins de pression tant que cela dure ; les travaux qui aboutissent ailleurs rouvrent des places.
+      if (plan.action === 'retry' || plan.action === 'hold') break;
     }
     if (job.kind === 'consolidate') { relay = true; break; }
   }

@@ -23,6 +23,11 @@ type Props = {
   onFile: (key: DeliverableKey) => void;
   /** Appelé après création réelle d'une échéance (rafraîchit la page). */
   onChanged?: () => void;
+  /** Commande rapide : demande pré-remplie dans le champ du panneau (jamais envoyée d'office). */
+  draft?: string | null;
+  onDraftDone?: () => void;
+  /** Sans bouton : instance ouverte par une commande rapide depuis un autre onglet. */
+  bare?: boolean;
 };
 
 const today = () => {
@@ -121,6 +126,9 @@ export function DossierIntelligence(p: Props) {
   return (
     <IntelligenceLauncher
       initial={history}
+      draft={p.draft}
+      onDraftDone={p.onDraftDone}
+      hideButton={p.bare}
       suggestions={suggestions(ctx)}
       onFile={p.onFile}
       onConfirm={confirm}

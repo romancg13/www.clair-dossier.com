@@ -19,7 +19,9 @@ import { EmailInbox } from "../components/dossier/EmailInbox";
 import { DossierTracker } from "../components/dossier/DossierTracker";
 import { DeliverablesGrid, type DeliverableFile } from "../components/dossier/DeliverablesGrid";
 import { DossierIntelligence } from "../components/intelligence/DossierIntelligence";
-import { deliverableKeyFromName, deliverableKeyOf } from "../../supabase/functions/_shared/analysis-model.ts";
+import { CommandesRapides } from "../components/intelligence/IntelligencePanel";
+import { commandesDocument, commandesEcheance, commandesPiece } from "../lib/commandes-rapides";
+import { DELIVERABLE_CATALOG, deliverableKeyFromName, deliverableKeyOf } from "../../supabase/functions/_shared/analysis-model.ts";
 // Statuts, typologies, étapes et libellés de réponses : source unique partagée
 // avec l'application mobile (packages/core) — mêmes libellés des deux côtés.
 import {
@@ -146,6 +148,7 @@ function DocRow({
   onDelete,
   busy,
   showCategory = true,
+  onAsk,
 }: {
   doc: DocumentRow;
   /** undefined = lien pas encore demandé : il est signé au clic, jamais au chargement. */
@@ -162,6 +165,8 @@ function DocRow({
   onDelete?: () => void;
   busy?: boolean;
   showCategory?: boolean;
+  /** Commandes rapides ClairDossier IA (titulaire seulement) : pré-remplit la demande, sans l'envoyer. */
+  onAsk?: (texte: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -276,6 +281,13 @@ function DocRow({
               )}
             </>
           )}
+          {onAsk && (
+            <CommandesRapides
+              commandes={isDeliverable ? commandesDocument(doc.file_name) : commandesPiece(doc.file_name)}
+              sujet={doc.file_name}
+              onChoose={onAsk}
+            />
+          )}
           {hasMenu && (
             <button
               type="button"
@@ -364,6 +376,8 @@ export function DossierDetail() {
   const [trashCap, setTrashCap] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
   const [shared, setShared] = useState<Membership | null>(null);
+  // Commande rapide ClairDossier IA en attente : demande pré-remplie dans le panneau, jamais envoyée d'office.
+  const [iaDraft, setIaDraft] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiProgress, setAiProgress] = useState<AiProgress>({ processing: false, detail: null, enabled: false });
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
@@ -415,6 +429,8 @@ export function DossierDetail() {
   // Dossier d'un autre compte ouvert par un collaborateur : son rôle décide des actions proposées
   // (la base applique les mêmes règles). Le journal et les échéances restent ceux du titulaire.
   const isMember = Boolean(dossier && user && !isAdmin && dossier.user_id !== user.id);
+  // Commandes rapides : seulement pour le titulaire, et seulement quand l'assistant est affiché.
+  const askIa = INTELLIGENCE && user && dossier?.user_id === user.id ? setIaDraft : undefined;
   const canWrite = !isMember || canWriteShared(shared);
   const journalUser = isMember && dossier ? dossier.user_id : (user?.id ?? "");
 
@@ -1633,6 +1649,7 @@ export function DossierDetail() {
                                 onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
                                 onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                                 busy={busyId === doc.id}
+                                onAsk={askIa}
                                 showCategory={false}
                               />
                             ))}
@@ -1668,6 +1685,7 @@ export function DossierDetail() {
                             onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
                             onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                             busy={busyId === doc.id}
+                            onAsk={askIa}
                           />
                         ))
                       )}
@@ -1775,6 +1793,26 @@ export function DossierDetail() {
                 </div>
               )}
 
+              {/* Commande rapide lancée hors de l'onglet des résultats : même panneau, sans bouton, le temps de la demande. */}
+              {askIa && iaDraft !== null && activeTab !== "dashboard" && (
+                <SectionBoundary>
+                  <DossierIntelligence
+                    bare
+                    dossierId={dossier.id}
+                    ownerId={dossier.user_id}
+                    title={dossier.title || "Dossier"}
+                    isOwner
+                    pieces={pieces.map((d) => ({ id: d.id, file_name: d.file_name }))}
+                    available={[...new Set(deliverableFiles.map((f) => f.key))]}
+                    deadlines={deadlines}
+                    onFile={(k) => void deliverableFiles.find((f) => f.key === k)?.download()}
+                    onChanged={() => void reloadDeadlines(dossier.id, setDeadlines)}
+                    draft={iaDraft}
+                    onDraftDone={() => setIaDraft(null)}
+                  />
+                </SectionBoundary>
+              )}
+
               {activeTab === "dashboard" && (
                 <div className="mt-6 space-y-6">
 
@@ -1797,6 +1835,8 @@ export function DossierDetail() {
                           deadlines={deadlines}
                           onFile={(k) => void deliverableFiles.find((f) => f.key === k)?.download()}
                           onChanged={() => void reloadDeadlines(dossier.id, setDeadlines)}
+                          draft={iaDraft}
+                          onDraftDone={() => setIaDraft(null)}
                         />
                         </SectionBoundary>
                       ) : undefined
@@ -1804,6 +1844,22 @@ export function DossierDetail() {
                     busy={zipping}
                     onDownloadAll={() => downloadZip(deliverables, `documents-${dossier.title || dossier.id}.zip`)}
                   />
+                  {askIa && deliverableFiles.length > 0 && (
+                    <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      Expliquer avec ClairDossier IA :
+                      {DELIVERABLE_CATALOG.filter((c) => deliverableFiles.some((f) => f.key === c.key)).map((c) => (
+                        <button
+                          key={c.key}
+                          type="button"
+                          onClick={() => askIa(commandesDocument(c.label)[0].texte)}
+                          aria-label={`Expliquer ce document avec ClairDossier IA : ${c.label}`}
+                          className="min-h-[28px] rounded-full border hairline-strong px-3 py-1 font-medium text-navy-900 transition-colors hover:bg-gold-500/10"
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </p>
+                  )}
 
                   {otherGenerated.length > 0 && (
                     <div className="mt-8 border-t hairline pt-6">
@@ -1824,6 +1880,7 @@ export function DossierDetail() {
                             onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
                             onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
                             busy={busyId === doc.id}
+                            onAsk={askIa}
                             showCategory={false}
                           />
                         ))}
@@ -1857,6 +1914,7 @@ export function DossierDetail() {
                           onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
                           onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
                           busy={busyId === doc.id}
+                          onAsk={askIa}
                           showCategory={false}
                         />
                       ))}
@@ -2072,6 +2130,13 @@ export function DossierDetail() {
                                         {d.description ? ` · ${d.description}` : ""}
                                       </p>
                                     </div>
+                                    {askIa && !d.done && (
+                                      <CommandesRapides
+                                        commandes={commandesEcheance(d, new Date().toLocaleDateString("fr-CA"))}
+                                        sujet={d.title}
+                                        onChoose={askIa}
+                                      />
+                                    )}
                                     {canWrite && (
                                     <div className="flex shrink-0 items-center gap-3">
                                       <button

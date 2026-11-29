@@ -30,6 +30,17 @@ export function etatPush(c: { cle: string; support: boolean; plateforme: Platefo
 
 const supporte = (): boolean => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/**
+ * L'abonnement de ce navigateur appartient-il au compte connecté (RLS : on ne voit que les siens) ?
+ * Appareil partagé : un abonnement laissé par un autre compte (ligne invisible pour celui-ci) est
+ * retiré du navigateur, l'appareil ne reçoit plus rien de l'autre compte. Lecture en échec : on ne touche à rien.
+ */
+export async function abonnementDuCompte(db: SupabaseClient, sub: Pick<PushSubscription, 'endpoint' | 'unsubscribe'>): Promise<boolean> {
+  const { data, error } = await db.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).maybeSingle();
+  if (!data && !error) await sub.unsubscribe().catch(() => undefined);
+  return Boolean(data);
+}
+
 /** État réel de cet appareil pour le compte connecté. Ne demande aucune permission. */
 export async function lireEtatPush(db: SupabaseClient): Promise<EtatPush> {
   const cle = cleVapid();
@@ -40,8 +51,8 @@ export async function lireEtatPush(db: SupabaseClient): Promise<EtatPush> {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = await reg?.pushManager.getSubscription();
       if (!reg) support = false;
-      // L'appareil n'est « activé » que si l'abonnement appartient au compte connecté (RLS : on ne voit que les siens).
-      else if (sub) abonne = Boolean((await db.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).maybeSingle()).data);
+      // L'appareil n'est « activé » que si l'abonnement appartient au compte connecté.
+      else if (sub) abonne = await abonnementDuCompte(db, sub);
     }
   } catch {
     support = false;
@@ -49,13 +60,13 @@ export async function lireEtatPush(db: SupabaseClient): Promise<EtatPush> {
   return etatPush({ cle, support, plateforme: plateforme(), installee: estInstallee(), permission: support ? Notification.permission : 'default', abonne });
 }
 
-async function enregistrer(db: SupabaseClient, sub: PushSubscription): Promise<null | 'pris' | 'erreur'> {
+async function enregistrer(db: SupabaseClient, sub: PushSubscription): Promise<boolean> {
   const j = sub.toJSON();
-  if (!j.endpoint || !j.keys?.p256dh || !j.keys?.auth) return 'erreur';
-  if ((await db.from('push_subscriptions').select('id').eq('endpoint', j.endpoint).maybeSingle()).data) return null;
-  // user_id : posé par la base (auth.uid()), jamais par la page.
-  const { error } = await db.from('push_subscriptions').insert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 120) });
-  return !error ? null : error.code === '23505' ? 'pris' : 'erreur';
+  if (!j.endpoint || !j.keys?.p256dh || !j.keys?.auth) return false;
+  // Propriétaire posé par la base (auth.uid()), jamais par la page. Un appareil n'appartient qu'à un
+  // compte : s'il était rattaché à un autre, la base retire cet ancien rattachement (aucun conflit).
+  const { error } = await db.rpc('register_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_user_agent: navigator.userAgent.slice(0, 200) });
+  return !error;
 }
 
 /**
@@ -77,15 +88,7 @@ export async function activerPush(db: SupabaseClient): Promise<EtatPush> {
     sub = null;
   }
   sub ??= await reg.pushManager.subscribe(options);
-  let echec = await enregistrer(db, sub);
-  if (echec === 'pris') {
-    // Appareil déjà abonné pour un autre compte : nouvel abonnement pour celui-ci. L'ancien cesse
-    // d'exister côté navigateur et le serveur le retire au premier envoi (réponse 410).
-    await sub.unsubscribe();
-    sub = await reg.pushManager.subscribe(options);
-    echec = await enregistrer(db, sub);
-  }
-  if (echec) {
+  if (!(await enregistrer(db, sub))) {
     await sub.unsubscribe().catch(() => undefined);
     throw new Error('PUSH_ENREGISTREMENT');
   }
@@ -102,4 +105,42 @@ export async function desactiverPush(db: SupabaseClient): Promise<EtatPush> {
     await sub.unsubscribe();
   }
   return 'inactive';
+}
+
+/** Nombre d'appareils abonnés du compte connecté (RLS : il ne voit que les siens). */
+export async function compterAppareilsPush(db: SupabaseClient): Promise<number> {
+  return (await db.from('push_subscriptions').select('id', { count: 'exact', head: true })).count ?? 0;
+}
+
+/**
+ * « Désactiver sur tous mes appareils » (session volée, appareil perdu) : toutes les lignes du compte
+ * sont supprimées — la RLS limite la suppression à ses propres lignes — puis l'abonnement de ce navigateur.
+ */
+export async function desactiverPushPartout(db: SupabaseClient): Promise<void> {
+  // Filtre toujours vrai : l'API refuse une suppression sans filtre.
+  const { error } = await db.from('push_subscriptions').delete().not('id', 'is', null);
+  if (error) throw new Error('PUSH_SUPPRESSION');
+  try {
+    if (supporte()) await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe();
+  } catch {
+    /* la ligne n'existe plus : plus aucun envoi vers cet appareil */
+  }
+}
+
+/**
+ * Déconnexion (appareil partagé) : l'abonnement de CET appareil part avec la session — ligne supprimée
+ * en base tant que la session existe, abonnement retiré du navigateur. Ne lève jamais et ne retient
+ * pas la déconnexion plus de `delaiMs`.
+ */
+export async function retirerPushALaDeconnexion(db: SupabaseClient, delaiMs = 2000): Promise<void> {
+  const retrait = (async () => {
+    if (!supporte()) return;
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    // Deux gestes indépendants : l'échec de l'un n'empêche pas l'autre.
+    await Promise.allSettled([(async () => db.from('push_subscriptions').delete().eq('endpoint', sub.endpoint))(), sub.unsubscribe()]);
+  })().catch(() => undefined);
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([retrait, new Promise<void>((fin) => (minuterie = setTimeout(fin, delaiMs)))]);
+  clearTimeout(minuterie);
 }

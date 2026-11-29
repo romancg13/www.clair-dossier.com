@@ -50,14 +50,20 @@ export function pushMessage(n: { id: string; kind: string; link?: string | null 
 // navigateur du client : sans cette liste, la fonction pourrait être dirigée vers n'importe quel hôte.
 // Ajouter un service ici si un navigateur en utilise un autre.
 const SERVICES = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
-export function pushEndpointAllowed(endpoint: string): boolean {
+/**
+ * Adresse ANALYSÉE d'un service de push connu, sinon null. Le contrôle porte sur l'URL une fois
+ * analysée (jamais sur le texte reçu) : https, port par défaut, aucun identifiant, hôte de la liste
+ * (exact ou sous-domaine). C'est cette même adresse normalisée qui est appelée par sendPush.
+ */
+export function pushEndpointUrl(endpoint: string): URL | null {
   try {
     const u = new URL(endpoint);
-    return u.protocol === 'https:' && !u.username && !u.password && (u.port === '' || u.port === '443') && SERVICES.test(u.hostname);
+    return u.protocol === 'https:' && !u.username && !u.password && u.port === '' && SERVICES.test(u.hostname) ? u : null;
   } catch {
-    return false;
+    return null;
   }
 }
+export const pushEndpointAllowed = (endpoint: string): boolean => pushEndpointUrl(endpoint) !== null;
 
 export type PushOutcome = 'ok' | 'expired' | 'failed';
 /** 404 / 410 : l'abonnement n'existe plus (à supprimer). Toute autre erreur : échec compté. */
@@ -122,13 +128,16 @@ export async function encryptPush(payload: string, sub: PushKeys, fixe?: { salt:
 
 /** Envoie un message chiffré à un appareil ; renvoie le code HTTP du service de push. */
 export async function sendPush(sub: PushKeys & { endpoint: string }, message: PushMessage, vapid: Vapid, fetcher: typeof fetch = fetch): Promise<number> {
+  // Garde au point d'appel : quel que soit l'appelant, aucune requête ne part hors des services connus.
+  const cible = pushEndpointUrl(sub.endpoint)?.href;
+  if (!cible) throw new Error('adresse de push hors liste');
   const body = await encryptPush(JSON.stringify(message), sub);
-  const res = await fetcher(sub.endpoint, {
+  const res = await fetcher(cible, {
     method: 'POST',
-    redirect: 'manual', // jamais de renvoi vers un hôte hors liste
+    redirect: 'manual', // jamais de renvoi vers un hôte hors liste (une réponse 3xx compte comme un échec)
     signal: AbortSignal.timeout(10_000),
     headers: {
-      Authorization: await vapidAuthorization(sub.endpoint, vapid),
+      Authorization: await vapidAuthorization(cible, vapid),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
       TTL: '86400',

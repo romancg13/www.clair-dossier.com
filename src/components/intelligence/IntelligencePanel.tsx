@@ -3,6 +3,7 @@ import symbole from "../../assets/brand/logo-symbole-clair-94.webp";
 import type { PendingAction, Reply } from "../../../supabase/functions/_shared/intelligence/core.ts";
 import type { DeliverableKey } from "../../../supabase/functions/_shared/analysis-model.ts";
 import { boldSegments } from "../../lib/rich-text";
+import type { CommandeRapide } from "../../lib/commandes-rapides";
 
 /** Progression d'une réponse diffusée : outil exécuté, morceau de texte, ou texte déjà reçu à effacer (« reset »). */
 export type IntelligenceProgress = (e: { type: "step"; label: string } | { type: "delta"; text: string } | { type: "reset" }) => void;
@@ -21,6 +22,12 @@ type Props = {
   initial?: { from: "vous" | "ia"; text: string }[];
   /** Mention affichée sous le titre (ex. « Démonstration — rien n'est conservé »). */
   note?: string;
+  /** Commande rapide : ouvre le panneau avec cette demande pré-remplie dans le champ, sans l'envoyer. */
+  draft?: string | null;
+  /** Appelé à la fermeture du panneau : l'appelant efface alors `draft`. */
+  onDraftDone?: () => void;
+  /** Sans bouton « ClairDossier IA » : panneau ouvert seulement par une commande rapide (autre onglet). */
+  hideButton?: boolean;
 };
 
 type Turn = { from: "vous" | "ia"; text: string; reply?: Reply & { notice?: string }; done?: Record<string, string> };
@@ -29,12 +36,21 @@ type Turn = { from: "vous" | "ia"; text: string; reply?: Reply & { notice?: stri
 const rich = (text: string) => boldSegments(text).map((seg, k) => (seg.bold ? <strong key={k}>{seg.text}</strong> : seg.text));
 
 /** Bouton discret + panneau latéral rétractable (feuille plein écran sur mobile). Pas de bulle flottante. */
-export function IntelligenceLauncher(props: Props) {
+export function IntelligenceLauncher({ onDraftDone, hideButton, ...props }: Props) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // Bouton de commande rapide à l'origine de l'ouverture : le focus y revient à la fermeture.
+  const opener = useRef<HTMLElement | null>(null);
+  const { draft } = props;
+  useEffect(() => {
+    if (!draft) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpen(true);
+  }, [draft]);
   return (
     <>
       <button
+        hidden={hideButton}
         ref={button}
         type="button"
         onClick={() => setOpen(true)}
@@ -50,7 +66,9 @@ export function IntelligenceLauncher(props: Props) {
           {...props}
           onClose={() => {
             setOpen(false);
-            button.current?.focus();
+            (opener.current?.isConnected ? opener.current : button.current)?.focus();
+            opener.current = null;
+            onDraftDone?.();
           }}
         />
       )}
@@ -58,9 +76,10 @@ export function IntelligenceLauncher(props: Props) {
   );
 }
 
-function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, initial, onClose }: Props & { onClose: () => void }) {
+function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, initial, draft, onClose }: Props & { onClose: () => void }) {
   const [turns, setTurns] = useState<Turn[]>(() => initial ?? []);
-  const [value, setValue] = useState("");
+  // Commande rapide : la demande attend dans le champ, le client la relit puis l'envoie lui-même.
+  const [value, setValue] = useState(() => (draft ?? "").slice(0, 2000));
   const [busy, setBusy] = useState(false);
   // Réponse en cours d'arrivée (étapes, puis texte) ; null hors diffusion.
   const [partial, setPartial] = useState<{ steps: string[]; text: string } | null>(null);
@@ -70,6 +89,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
 
   useEffect(() => {
     input.current?.focus();
+    input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key !== "Tab" || !panel.current) return;
@@ -239,5 +259,55 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
         </form>
       </div>
     </div>
+  );
+}
+
+/** Commandes rapides d'une ligne (pièce, document, échéance) : bouton discret ; une seule commande → pré-remplie au clic, plusieurs → petit menu. */
+export function CommandesRapides({ commandes, sujet, onChoose }: { commandes: CommandeRapide[]; sujet: string; onChoose: (texte: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  if (!commandes.length) return null;
+  const seule = commandes.length === 1 ? commandes[0] : null;
+  const choose = (c: CommandeRapide) => {
+    setOpen(false);
+    // Le focus revient ici à la fermeture du panneau.
+    toggle.current?.focus();
+    onChoose(c.texte);
+  };
+  const label = seule ? `${seule.libelle} avec ClairDossier IA : ${sujet}` : `Demander à ClairDossier IA : ${sujet}`;
+  return (
+    <span
+      className="relative inline-flex"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        toggle.current?.focus();
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={toggle}
+        type="button"
+        onClick={() => (seule ? choose(seule) : setOpen((o) => !o))}
+        aria-label={label}
+        title={seule ? `${seule.libelle} (ClairDossier IA)` : "Demander à ClairDossier IA"}
+        aria-expanded={seule ? undefined : open}
+        className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full transition-colors hover:bg-gold-500/15"
+      >
+        <img src={symbole} alt="" width={20} height={15} className="h-[15px] w-auto" />
+      </button>
+      {open && (
+        <span role="group" aria-label={label} className="absolute right-0 top-full z-20 mt-1 flex w-64 max-w-[80vw] flex-col gap-1 rounded-xl border hairline bg-white p-1.5 shadow-card">
+          {commandes.map((c) => (
+            <button key={c.libelle} type="button" onClick={() => choose(c)} className="min-h-[36px] rounded-lg px-3 py-2 text-left text-xs font-medium text-navy-900 hover:bg-cream-100">
+              {c.libelle}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }

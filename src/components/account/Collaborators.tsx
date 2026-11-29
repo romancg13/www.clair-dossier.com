@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ROLE_LABELS,
   inviteEmail,
+  ownerIdentity,
   seatsSummary,
   sharedAccess,
   sharedLabel,
@@ -41,28 +42,35 @@ export function Collaborators({ userId }: { userId: string }) {
 
   return (
     <>
-      {invitations.map((m) => (
-        <div key={m.id} className="mt-6 rounded-2xl border hairline-gold bg-gold-500/10 p-5">
-          <p className={eyebrow}>Invitation</p>
-          <p className="mt-2 text-sm leading-relaxed text-navy-900">
-            Vous êtes invité par <strong className="font-semibold">{m.ownerName}</strong> à travailler sur ses dossiers ({ROLE_LABELS[m.role].toLowerCase()}).
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={pending}
-              // Rechargement : la liste « Vos dossiers » affiche alors les dossiers partagés.
-              onClick={() => void accept(m.id).then((ok) => ok && window.location.reload())}
-              className="rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
-            >
-              Accepter
-            </button>
-            <button type="button" disabled={pending} onClick={() => void leave(m.ownerId)} className={quiet}>
-              Refuser
-            </button>
+      {invitations.map((m) => {
+        const who = ownerIdentity(m);
+        return (
+          <div key={m.id} className="mt-6 rounded-2xl border hairline-gold bg-gold-500/10 p-5">
+            <p className={eyebrow}>Invitation</p>
+            <p className="mt-2 text-sm leading-relaxed text-navy-900">
+              Vous êtes invité par <strong className="break-words font-semibold">{who.main}</strong>
+              {who.declared ? ` (nom indiqué par cette personne : ${who.declared})` : ''} à travailler sur ses dossiers ({ROLE_LABELS[m.role].toLowerCase()}).
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-navy-900">
+              N'acceptez que si vous connaissez cette personne. Vérifiez son adresse e-mail : le nom affiché n'est pas contrôlé.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={pending}
+                // Rechargement : la liste « Vos dossiers » affiche alors les dossiers partagés.
+                onClick={() => void accept(m.id).then((ok) => ok && window.location.reload())}
+                className="rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-50"
+              >
+                Accepter
+              </button>
+              <button type="button" disabled={pending} onClick={() => void leave(m.ownerId)} className={quiet}>
+                Refuser
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       <section aria-labelledby="collab-titre" className="mt-6 rounded-2xl border hairline bg-white p-5 shadow-card sm:p-6">
         <h2 id="collab-titre" className="font-display text-lg text-navy-900">
@@ -70,6 +78,9 @@ export function Collaborators({ userId }: { userId: string }) {
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-slate-600">
           Invitez une personne à travailler sur vos dossiers. Elle ne voit ni votre abonnement ni vos factures, et ne peut pas supprimer un dossier.
+        </p>
+        <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          Retirer un collaborateur coupe son accès immédiatement ; ce qu'il a déjà téléchargé reste en sa possession.
         </p>
         <p className={`mt-3 text-sm leading-relaxed ${summary.tone === 'alerte' ? 'text-red-700' : 'text-navy-900'}`}>{summary.text}</p>
 
@@ -169,7 +180,10 @@ export function Collaborators({ userId }: { userId: string }) {
               {joined.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-cream-50 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-medium text-navy-900">{m.ownerName}</p>
+                    <p className="break-words text-sm font-medium text-navy-900">
+                      {ownerIdentity(m).main}
+                      {ownerIdentity(m).declared ? ` · ${ownerIdentity(m).declared}` : ''}
+                    </p>
                     <p className={`mt-0.5 text-xs leading-relaxed ${m.access ? 'text-slate-500' : 'text-red-700'}`}>
                       {m.access
                         ? `${ROLE_LABELS[m.role]} · ses dossiers apparaissent dans « Vos dossiers ».`
@@ -180,7 +194,7 @@ export function Collaborators({ userId }: { userId: string }) {
                     type="button"
                     disabled={pending}
                     onClick={() => {
-                      if (window.confirm(`Quitter le compte de ${m.ownerName} ? Vous n'aurez plus accès à ses dossiers.`)) void leave(m.ownerId).then((ok) => ok && window.location.reload());
+                      if (window.confirm(`Quitter le compte de ${ownerIdentity(m).main} ? Vous n'aurez plus accès à ses dossiers.`)) void leave(m.ownerId).then((ok) => ok && window.location.reload());
                     }}
                     className={quiet}
                   >

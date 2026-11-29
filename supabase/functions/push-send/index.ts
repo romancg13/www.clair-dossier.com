@@ -9,10 +9,12 @@
 // jamais le titre d'un dossier, un nom, un montant ni un extrait de pièce.
 //
 // Déploiement : SANS vérification JWT (supabase functions deploy push-send --no-verify-jwt).
-// La seule clé d'entrée est l'en-tête x-worker-token (comparé en temps constant).
+// La seule clé d'entrée est l'en-tête x-worker-token (comparé en temps constant). Jeton faux, absent,
+// ou secret non installé côté fonction : même réponse 401, sans détail (rien sur la configuration
+// n'est révélé à un appelant anonyme).
 //
 // Secrets :
-//   AI_WORKER_TOKEN     — OBLIGATOIRE, le même que ai-worker (lu par la base dans Vault)
+//   AI_WORKER_TOKEN     — OBLIGATOIRE, le même que ai-worker (lu par la base dans Vault) ; absent : 401 pour tous
 //   VAPID_PUBLIC_KEY    — clé publique VAPID (base64url, identique à VITE_VAPID_PUBLIC_KEY du site)
 //   VAPID_PRIVATE_KEY   — clé privée VAPID (base64url)
 //   VAPID_SUBJECT       — « mailto:adresse » ou URL https du site (exigé par les services de push)
@@ -36,8 +38,7 @@ type Sub = { id: string; endpoint: string; p256dh: string; auth: string; failure
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'POST uniquement' });
-  if (!WORKER_TOKEN) return json(503, { error: 'AI_WORKER_TOKEN absent : aucun envoi' });
-  if (!(await sameSecret(req.headers.get('x-worker-token') ?? '', WORKER_TOKEN))) return json(401, { error: 'appelant non autorisé' });
+  if (!WORKER_TOKEN || !(await sameSecret(req.headers.get('x-worker-token') ?? '', WORKER_TOKEN))) return json(401, { error: 'appelant non autorisé' });
   if (!VAPID.publicKey || !VAPID.privateKey || !VAPID.subject) return json(503, { error: 'clés VAPID absentes : aucun envoi' });
 
   const id = ((await req.json().catch(() => null)) as { push_notification_id?: unknown } | null)?.push_notification_id;

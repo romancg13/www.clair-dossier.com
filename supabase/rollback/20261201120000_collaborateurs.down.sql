@@ -4,10 +4,14 @@
 --
 -- État retrouvé : celui de 20261130170000 (un compte = un utilisateur).
 --   * tous les collaborateurs perdent immédiatement l'accès aux dossiers des titulaires ;
---   * la garde des pièces retrouve le corps de 20261130160000 ;
+--   * la garde des pièces retrouve le corps de 20261130160000 ; une pièce ou une échéance peut de
+--     nouveau être déplacée par son titulaire vers un autre de SES dossiers (20261125150000) ;
+--   * les corrections de chronologie retrouvent deux auteurs possibles (titulaire, équipe) : celles
+--     des collaborateurs sont reclassées « titulaire » (created_by garde le compte réel) ;
 --   * les pièces déposées par des collaborateurs RESTENT dans les dossiers des titulaires.
 -- PERTE ASSUMÉE : la table account_members (invitations, adhésions, historique des révocations),
--- la colonne dossier_documents.added_by et les sièges réglés par offre ou par dérogation.
+-- les colonnes dossier_documents.added_by et dossier_events.actor_id (auteur réel du journal),
+-- la marque « collaborateur » des corrections, et les sièges réglés par offre ou par dérogation.
 -- Exporter account_members avant si l'historique compte. Le journal audit_logs est conservé.
 -- Publier en même temps une version du site sans le bloc « Collaborateurs » (sans cela, il
 -- s'efface de lui-même : les fonctions appelées n'existent plus).
@@ -36,6 +40,40 @@ begin
   end loop;
   if to_regclass('public.ai_event_overrides') is not null then
     drop policy if exists "ai_event_overrides_insert_member" on public.ai_event_overrides;
+  end if;
+end $$;
+
+-- ── Échéances et journal : garde et auteur réel ─────────────────────────────
+drop trigger if exists dossier_deadlines_owner_guard on public.dossier_deadlines;
+drop function if exists public.dossier_deadlines_owner_guard();
+drop trigger if exists dossier_events_stamp_actor on public.dossier_events;
+drop function if exists public.dossier_events_stamp_actor();
+alter table public.dossier_events drop column if exists actor_id;
+
+-- ── Corrections de chronologie : auteur de 20261023120000 ───────────────────
+do $$
+declare c record;
+begin
+  if to_regclass('public.ai_event_overrides') is not null then
+    execute $f$
+      create or replace function public.ai_overrides_stamp()
+      returns trigger language plpgsql security definer set search_path = public as $g$
+      begin
+        new.created_by := auth.uid();
+        new.author_role := case when coalesce(public.is_admin(), false) and auth.uid() is distinct from new.user_id then 'equipe' else 'titulaire' end;
+        new.created_at := now();
+        return new;
+      end;
+      $g$
+    $f$;
+    for c in select conname from pg_constraint
+              where conrelid = 'public.ai_event_overrides'::regclass and contype = 'c'
+                and pg_get_constraintdef(oid) like '%author_role%' loop
+      execute format('alter table public.ai_event_overrides drop constraint %I', c.conname);
+    end loop;
+    update public.ai_event_overrides set author_role = 'titulaire' where author_role = 'collaborateur';
+    alter table public.ai_event_overrides
+      add constraint ai_event_overrides_author_role_check check (author_role in ('titulaire', 'equipe'));
   end if;
 end $$;
 
@@ -77,6 +115,7 @@ begin
   end if;
 end $$;
 alter table public.dossier_documents drop column if exists added_by;
+drop index if exists public.dossier_documents_file_path_idx;
 
 -- ── Fonctions ───────────────────────────────────────────────────────────────
 drop function if exists public.my_account_seats();
@@ -87,6 +126,7 @@ drop function if exists public.revoke_account_member(uuid);
 drop function if exists public.accept_account_invitation(uuid);
 drop function if exists public.invite_account_member(text, text);
 drop function if exists public.account_access_path(text, boolean);
+drop function if exists public.account_access_dossier(uuid, uuid, boolean);
 drop function if exists public.account_access(uuid, boolean);
 drop function if exists public.account_member_seats(uuid);
 

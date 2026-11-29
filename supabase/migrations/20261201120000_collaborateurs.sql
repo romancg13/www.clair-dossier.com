@@ -2,8 +2,13 @@
 -- À appliquer APRÈS 20261130170000. Retour arrière : supabase/rollback/20261201120000_collaborateurs.down.sql
 --
 -- Le titulaire d'un abonnement invite des collaborateurs qui travaillent sur SES dossiers.
---   * Aucune règle existante n'est modifiée : les accès du membre sont de NOUVELLES politiques
---     permissives, toutes fondées sur account_access(titulaire, écriture).
+--   * Aucune politique existante n'est modifiée : les accès du membre sont de NOUVELLES politiques
+--     permissives, toutes fondées sur account_access(titulaire, écriture) et, pour le contenu d'un
+--     dossier, sur account_access_dossier (dossier du titulaire, hors corbeille).
+--   * Trois ajouts valent pour tous les comptes (titulaire compris, administration exceptée) :
+--     une pièce et une échéance ne changent plus de compte ni de dossier ; le journal enregistre
+--     l'auteur réel (dossier_events.actor_id) ; une correction de chronologie faite par un
+--     collaborateur est marquée « collaborateur » (ai_overrides_stamp, contrainte élargie).
 --   * L'accès d'un membre tombe immédiatement si : il est révoqué, il part, le titulaire n'a plus
 --     d'abonnement actif, le nombre de membres actifs dépasse le plafond de l'offre, ou son
 --     propre compte est suspendu.
@@ -11,7 +16,8 @@
 --     le moteur, les quotas et les budgets ne changent pas.
 --   * Jamais ouvert au membre : abonnement, facturation, acceptation de l'analyse automatique,
 --     assistant et préférences, liste des autres membres, corbeille et suppression d'un dossier,
---     clôture et réouverture, suppression définitive d'une pièce, validation d'un dossier (quota).
+--     clôture et réouverture, corbeille et suppression définitive d'une pièce, remplacement du
+--     fichier d'une pièce, livrables (aucune écriture), validation d'un dossier (quota).
 --   * Aucun e-mail n'est envoyé : l'invité voit l'invitation en se connectant avec la même adresse.
 
 -- ── 1. Sièges par offre ──────────────────────────────────────────────────────
@@ -145,15 +151,41 @@ $$;
 revoke execute on function public.account_access(uuid, boolean) from public, anon;
 grant execute on function public.account_access(uuid, boolean) to authenticated;
 
--- Même question pour un fichier du stockage : le premier segment du chemin est le titulaire.
--- Un segment qui n'est pas un identifiant ne lève jamais d'erreur (refus).
-create or replace function public.account_access_path(p_name text, p_write boolean default false)
+-- Accès à UN dossier du titulaire : le dossier existe, lui appartient et n'est pas à la corbeille.
+-- Toutes les politiques du membre (pièces, échéances, journal, analyses, fichiers) passent par ici :
+-- un dossier mis à la corbeille par le titulaire disparaît pour le membre avec tout son contenu.
+-- « security definer » : la réponse ne dépend pas des règles de lecture de l'appelant.
+create or replace function public.account_access_dossier(p_owner uuid, p_dossier uuid, p_write boolean default false)
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
-  select case
-    when split_part(coalesce(p_name, ''), '/', 1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-      then public.account_access(split_part(p_name, '/', 1)::uuid, p_write)
-    else false
-  end
+  select exists (select 1 from public.dossiers d
+                  where d.id = p_dossier and d.user_id = p_owner and d.deleted_at is null)
+         and public.account_access(p_owner, p_write)
+$$;
+revoke execute on function public.account_access_dossier(uuid, uuid, boolean) from public, anon;
+grant execute on function public.account_access_dossier(uuid, uuid, boolean) to authenticated;
+
+-- Même question pour un fichier du stockage : « <titulaire>/<dossier>/<fichier> ». Le dossier du
+-- chemin est contrôlé comme ci-dessus ; le fichier d'une pièce à la corbeille ou d'un livrable non
+-- publié n'est jamais ouvert au membre. Un segment qui n'est pas un identifiant ne lève jamais
+-- d'erreur (refus).
+create index if not exists dossier_documents_file_path_idx on public.dossier_documents (file_path);
+create or replace function public.account_access_path(p_name text, p_write boolean default false)
+returns boolean language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  c_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+  v_name text := coalesce(p_name, '');
+begin
+  if split_part(v_name, '/', 1) !~ c_uuid or split_part(v_name, '/', 2) !~ c_uuid or split_part(v_name, '/', 3) = '' then
+    return false;
+  end if;
+  if not public.account_access_dossier(split_part(v_name, '/', 1)::uuid, split_part(v_name, '/', 2)::uuid, p_write) then
+    return false;
+  end if;
+  return not exists (
+    select 1 from public.dossier_documents x
+     where x.file_path = v_name
+       and (x.deleted_at is not null or (x.review_status is not null and x.review_status <> 'approved')));
+end;
 $$;
 revoke execute on function public.account_access_path(text, boolean) from public, anon;
 grant execute on function public.account_access_path(text, boolean) to authenticated;
@@ -172,7 +204,12 @@ begin
   if length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'EMAIL_INVALIDE'; end if;
   if coalesce(p_role, '') not in ('editeur', 'lecteur') then raise exception 'ROLE_INVALIDE'; end if;
   if not public.client_subscription_active(v_actor) then raise exception 'SUBSCRIPTION_REQUIRED'; end if;
-  if exists (select 1 from auth.users u where u.id = v_actor and lower(u.email) = v_email) then raise exception 'AUTO_INVITATION'; end if;
+  -- Sa propre adresse, quelle que soit la casse ou l'alias « +suffixe » : refus.
+  if exists (select 1 from auth.users u
+              where u.id = v_actor
+                and regexp_replace(lower(btrim(u.email)), '\+[^@]*@', '@') = regexp_replace(v_email, '\+[^@]*@', '@')) then
+    raise exception 'AUTO_INVITATION';
+  end if;
 
   -- Deux invitations simultanées ne dépassent jamais le plafond.
   perform pg_advisory_xact_lock(hashtextextended('clairdossier:membres:' || v_actor::text, 0));
@@ -197,43 +234,41 @@ $$;
 revoke execute on function public.invite_account_member(text, text) from public, anon;
 grant execute on function public.invite_account_member(text, text) to authenticated;
 
--- Acceptation : seulement par le compte connecté dont l'adresse CONFIRMÉE est celle invitée.
--- p_id nul = toutes les invitations en attente à cette adresse. Renvoie le nombre accepté.
+-- Acceptation : UNE invitation à la fois, désignée par son identifiant, et seulement par le compte
+-- connecté dont l'adresse CONFIRMÉE est celle invitée (adresse changée depuis : refus). Sans
+-- identifiant, rien n'est accepté : on ne rejoint jamais un compte sans l'avoir choisi.
+-- Renvoie 1 (valeur absente du paramètre conservée pour un refus lisible plutôt qu'une erreur d'appel).
 create or replace function public.accept_account_invitation(p_id uuid default null)
 returns integer language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_actor uuid := auth.uid();
   v_email text;
+  v_owner uuid;
   v_seats integer;
-  v_done integer := 0;
-  r record;
 begin
   if v_actor is null then raise exception 'AUTH_REQUIRED'; end if;
   select lower(u.email) into v_email from auth.users u where u.id = v_actor and u.email_confirmed_at is not null;
   if v_email is null then raise exception 'EMAIL_NOT_VERIFIED'; end if;
-  for r in
-    select m.id, m.owner_id from public.account_members m
-     where m.status = 'invite' and m.email = v_email and (p_id is null or m.id = p_id)
-     order by m.invited_at
-  loop
-    perform pg_advisory_xact_lock(hashtextextended('clairdossier:membres:' || r.owner_id::text, 0));
-    v_seats := public.account_member_seats(r.owner_id);
-    if v_seats is not null
-       and (select count(*) from public.account_members m where m.owner_id = r.owner_id and m.status = 'actif') >= v_seats then
-      if p_id is not null then raise exception 'SIEGES_EPUISES'; end if;
-      continue;
-    end if;
-    update public.account_members
-       set status = 'actif', member_id = v_actor, accepted_at = now()
-     where id = r.id and status = 'invite';
-    if found then
-      v_done := v_done + 1;
-      insert into public.audit_logs (actor_id, actor_role, action, resource_type, resource_id, target_user_id, metadata)
-      values (v_actor, 'client', 'membre_accepte', 'account_member', r.id::text, r.owner_id, '{}'::jsonb);
-    end if;
-  end loop;
-  if v_done = 0 then raise exception 'INVITATION_INTROUVABLE'; end if;
-  return v_done;
+  if exists (select 1 from public.profiles p where p.id = v_actor and p.suspended_at is not null) then raise exception 'COMPTE_SUSPENDU'; end if;
+  select m.owner_id into v_owner from public.account_members m
+   where m.id = p_id and m.status = 'invite' and m.email = v_email;
+  if v_owner is null then raise exception 'INVITATION_INTROUVABLE'; end if;
+  -- Le titulaire qui a pris depuis l'adresse invitée ne devient pas membre de son propre compte.
+  if v_owner = v_actor then raise exception 'AUTO_INVITATION'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('clairdossier:membres:' || v_owner::text, 0));
+  v_seats := public.account_member_seats(v_owner);
+  if v_seats is not null
+     and (select count(*) from public.account_members m where m.owner_id = v_owner and m.status = 'actif') >= v_seats then
+    raise exception 'SIEGES_EPUISES';
+  end if;
+  update public.account_members
+     set status = 'actif', member_id = v_actor, accepted_at = now()
+   where id = p_id and status = 'invite';
+  if not found then raise exception 'INVITATION_INTROUVABLE'; end if;
+  insert into public.audit_logs (actor_id, actor_role, action, resource_type, resource_id, target_user_id, metadata)
+  values (v_actor, 'client', 'membre_accepte', 'account_member', p_id::text, v_owner, '{}'::jsonb);
+  return 1;
 end;
 $$;
 revoke execute on function public.accept_account_invitation(uuid) from public, anon;
@@ -378,39 +413,44 @@ alter table public.dossier_documents
 comment on column public.dossier_documents.added_by is
   'Compte qui a déposé la pièce (titulaire ou collaborateur). Nul : pièce antérieure, équipe ou serveur.';
 
+-- Le membre ne voit ni les pièces d'un dossier à la corbeille, ni une pièce à la corbeille
+-- (la corbeille reste l'affaire du titulaire).
 drop policy if exists "docs_select_member" on public.dossier_documents;
 create policy "docs_select_member" on public.dossier_documents
-  for select using (public.account_access(user_id, false));
+  for select using (deleted_at is null and public.account_access_dossier(user_id, dossier_id, false));
 -- La pièce reste celle du titulaire : user_id = titulaire du dossier visé.
 drop policy if exists "docs_insert_member" on public.dossier_documents;
 create policy "docs_insert_member" on public.dossier_documents
-  for insert with check (
-    public.account_access(user_id, true)
-    and exists (
-      select 1 from public.dossiers d
-      where d.id = dossier_id and d.user_id = dossier_documents.user_id and d.deleted_at is null
-    )
-  );
+  for insert with check (deleted_at is null and public.account_access_dossier(user_id, dossier_id, true));
+-- Mise à jour : seulement une PIÈCE déposée (jamais un livrable ni une ligne du moteur), hors corbeille.
 drop policy if exists "docs_update_member" on public.dossier_documents;
 create policy "docs_update_member" on public.dossier_documents
-  for update using (public.account_access(user_id, true))
+  for update using (
+    kind = 'piece' and generated_by is null and ai_revision is null and review_status is null
+    and deleted_at is null and public.account_access_dossier(user_id, dossier_id, true)
+  )
   with check (
-    public.account_access(user_id, true)
-    and exists (
-      select 1 from public.dossiers d
-      where d.id = dossier_id and d.user_id = dossier_documents.user_id and d.deleted_at is null
-    )
+    kind = 'piece' and generated_by is null and ai_revision is null and review_status is null
+    and deleted_at is null and public.account_access_dossier(user_id, dossier_id, true)
   );
 -- Aucune politique de suppression : la suppression définitive reste au titulaire.
 
--- Garde des colonnes réservées : corps de 20261130160000, avec deux ajouts.
---   * espace de stockage : pour un membre éditeur, le chemin doit commencer par l'identifiant du
---     TITULAIRE de la ligne ; pour tout autre appelant, par le sien (règle inchangée) ;
---   * added_by imposé à l'insertion, figé ensuite ; hors titulaire, user_id figé à la mise à jour.
+-- Garde des colonnes réservées : corps de 20261130160000, avec ces ajouts.
+--   * added_by imposé à l'insertion, figé ensuite ;
+--   * mise à jour, pour TOUT appelant hors administration : la ligne ne change jamais de compte
+--     (user_id figé) ni de dossier (changement refusé). Sans cela, la règle du titulaire (USING)
+--     et celle du membre (WITH CHECK) se combinaient : un éditeur faisait passer SA ligne dans le
+--     compte du titulaire, kind et review_status conservés ;
+--   * collaborateur : il dépose sous « <titulaire>/<dossier visé>/ », puis ne peut que renommer et
+--     classer une pièce. Chemin du fichier, corbeille et toute autre colonne lui sont fermés ;
+--     livrables et lignes du moteur : aucune mise à jour.
+-- Le refus de changement de dossier garde le libellé d'un refus de règle d'accès (code 42501) :
+-- c'est ainsi que cette tentative était déjà refusée entre deux comptes.
 create or replace function public.dossier_documents_client_guard()
 returns trigger language plpgsql set search_path = public, pg_temp as $$
 declare
-  v_space uuid := auth.uid();
+  v_name text;
+  v_category text;
 begin
   if auth.uid() is null or coalesce(public.is_admin(), false) then return new; end if;
   if tg_op = 'INSERT' then
@@ -421,19 +461,44 @@ begin
     new.ai_revision := null;
     new.review_status := null;
     new.added_by := auth.uid();
-  else
-    new.generated_by := old.generated_by;
-    new.ai_revision := old.ai_revision;
-    new.review_status := old.review_status;
-    new.kind := old.kind;
-    new.added_by := old.added_by;
-    if old.user_id is distinct from auth.uid() then new.user_id := old.user_id; end if;
+    if new.user_id is distinct from auth.uid() and public.account_access(new.user_id, true) then
+      if not coalesce(starts_with(new.file_path, new.user_id::text || '/' || new.dossier_id::text || '/'), false) then
+        raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+      end if;
+    elsif not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
+      raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
+    end if;
+    return new;
   end if;
-  if new.user_id is distinct from auth.uid() and public.account_access(new.user_id, true) then
-    v_space := new.user_id;
+
+  new.generated_by := old.generated_by;
+  new.ai_revision := old.ai_revision;
+  new.review_status := old.review_status;
+  new.kind := old.kind;
+  new.added_by := old.added_by;
+  new.user_id := old.user_id;
+  if new.dossier_id is distinct from old.dossier_id then
+    raise exception 'DOSSIER_FIGE : new row violates row-level security policy (une pièce ne change pas de dossier)' using errcode = '42501';
   end if;
-  if (tg_op = 'INSERT' or new.file_path is distinct from old.file_path)
-     and not coalesce(starts_with(new.file_path, v_space::text || '/'), false) then
+  if old.user_id is distinct from auth.uid() then
+    if old.kind <> 'piece' or old.generated_by is not null or old.ai_revision is not null or old.review_status is not null then
+      raise exception 'LIVRABLE_RESERVE' using errcode = '42501';
+    end if;
+    if new.file_path is distinct from old.file_path then
+      raise exception 'CHEMIN_FIGE' using errcode = '42501';
+    end if;
+    if new.deleted_at is distinct from old.deleted_at then
+      raise exception 'CORBEILLE_RESERVEE' using errcode = '42501';
+    end if;
+    v_name := new.file_name;
+    v_category := new.category;
+    new := old;
+    new.file_name := v_name;
+    new.category := v_category;
+    return new;
+  end if;
+  if new.file_path is distinct from old.file_path
+     and not coalesce(starts_with(new.file_path, auth.uid()::text || '/'), false) then
     raise exception 'CHEMIN_HORS_ESPACE' using errcode = '42501';
   end if;
   return new;
@@ -448,60 +513,126 @@ create trigger dossier_documents_client_guard
 -- ── 7. Échéances et journal ──────────────────────────────────────────────────
 drop policy if exists "deadlines_select_member" on public.dossier_deadlines;
 create policy "deadlines_select_member" on public.dossier_deadlines
-  for select using (public.account_access(user_id, false));
+  for select using (public.account_access_dossier(user_id, dossier_id, false));
 drop policy if exists "deadlines_insert_member" on public.dossier_deadlines;
 create policy "deadlines_insert_member" on public.dossier_deadlines
-  for insert with check (
-    public.account_access(user_id, true)
-    and exists (select 1 from public.dossiers d where d.id = dossier_id and d.user_id = dossier_deadlines.user_id and d.deleted_at is null)
-  );
+  for insert with check (public.account_access_dossier(user_id, dossier_id, true));
 drop policy if exists "deadlines_update_member" on public.dossier_deadlines;
 create policy "deadlines_update_member" on public.dossier_deadlines
-  for update using (public.account_access(user_id, true))
-  with check (
-    public.account_access(user_id, true)
-    and exists (select 1 from public.dossiers d where d.id = dossier_id and d.user_id = dossier_deadlines.user_id and d.deleted_at is null)
-  );
+  for update using (public.account_access_dossier(user_id, dossier_id, true))
+  with check (public.account_access_dossier(user_id, dossier_id, true));
 drop policy if exists "deadlines_delete_member" on public.dossier_deadlines;
 create policy "deadlines_delete_member" on public.dossier_deadlines
-  for delete using (public.account_access(user_id, true));
+  for delete using (public.account_access_dossier(user_id, dossier_id, true));
+
+-- Une échéance ne change jamais de compte ni de dossier (tout appelant hors administration) :
+-- même raison que pour les pièces (règle du titulaire et règle du membre combinées).
+create or replace function public.dossier_deadlines_owner_guard()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null or coalesce(public.is_admin(), false) then return new; end if;
+  new.user_id := old.user_id;
+  if new.dossier_id is distinct from old.dossier_id then
+    raise exception 'DOSSIER_FIGE : new row violates row-level security policy (une échéance ne change pas de dossier)' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.dossier_deadlines_owner_guard() from public, anon, authenticated;
+drop trigger if exists dossier_deadlines_owner_guard on public.dossier_deadlines;
+create trigger dossier_deadlines_owner_guard
+  before update on public.dossier_deadlines
+  for each row execute function public.dossier_deadlines_owner_guard();
+
+-- Journal : qui a réellement écrit la ligne (titulaire, collaborateur, équipe ; nul = serveur).
+-- Imposé par la base : la valeur envoyée est ignorée.
+alter table public.dossier_events
+  add column if not exists actor_id uuid references auth.users (id) on delete set null;
+comment on column public.dossier_events.actor_id is
+  'Compte qui a écrit la ligne (imposé par la base). Nul : ligne antérieure ou écrite par le serveur.';
+create or replace function public.dossier_events_stamp_actor()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  new.actor_id := auth.uid();
+  return new;
+end;
+$$;
+revoke execute on function public.dossier_events_stamp_actor() from public, anon, authenticated;
+drop trigger if exists dossier_events_stamp_actor on public.dossier_events;
+create trigger dossier_events_stamp_actor
+  before insert on public.dossier_events
+  for each row execute function public.dossier_events_stamp_actor();
 
 drop policy if exists "events_select_member" on public.dossier_events;
 create policy "events_select_member" on public.dossier_events
-  for select using (public.account_access(user_id, false));
--- Le membre éditeur journalise ses actions ; clôture et réouverture restent au titulaire.
+  for select using (public.account_access_dossier(user_id, dossier_id, false));
+-- Le membre éditeur ne journalise que ce qu'il peut réellement faire sur le site : renommer le
+-- dossier, déposer, renommer ou classer une pièce, gérer une échéance, télécharger les pièces.
+-- Activation de l'analyse, livrables, corbeille, clôture, réouverture : jamais en son nom.
 drop policy if exists "events_insert_member" on public.dossier_events;
 create policy "events_insert_member" on public.dossier_events
   for insert with check (
-    public.account_access(user_id, true)
-    and type not in ('dossier_cloture', 'dossier_rouvert')
-    and exists (select 1 from public.dossiers d where d.id = dossier_id and d.user_id = dossier_events.user_id and d.deleted_at is null)
+    public.account_access_dossier(user_id, dossier_id, true)
+    and type in ('dossier_renomme', 'document_ajoute', 'document_renomme', 'document_reclasse',
+                 'echeance_creee', 'echeance_modifiee', 'echeance_terminee', 'echeance_supprimee',
+                 'telechargement_groupe')
+    and length(label) <= 500
   );
 
 -- ── 8. Analyses (lecture seule) et corrections de chronologie ────────────────
 -- Tables du moteur : présentes seulement si ses migrations sont installées. Les règles
 -- restrictives existantes (analyses publiées, livrables approuvés) s'appliquent aussi au membre.
 do $$
-declare t text;
+declare
+  t text;
+  c record;
 begin
   foreach t in array array['ai_analyses', 'ai_extractions', 'ai_jobs', 'ai_event_overrides'] loop
     if to_regclass('public.' || t) is not null then
       execute format('drop policy if exists %I on public.%I', t || '_select_member', t);
-      execute format('create policy %I on public.%I for select using (public.account_access(user_id, false))', t || '_select_member', t);
+      execute format(
+        'create policy %I on public.%I for select using (public.account_access_dossier(user_id, dossier_id, false)%s)',
+        t || '_select_member', t,
+        -- La lecture d'une pièce suit la pièce : invisible si la pièce l'est (corbeille).
+        case when t = 'ai_extractions'
+          then ' and exists (select 1 from public.dossier_documents x where x.id = document_id and x.deleted_at is null)'
+          else '' end);
     end if;
   end loop;
   if to_regclass('public.ai_event_overrides') is not null then
     drop policy if exists "ai_event_overrides_insert_member" on public.ai_event_overrides;
     create policy "ai_event_overrides_insert_member" on public.ai_event_overrides
-      for insert with check (
-        public.account_access(user_id, true)
-        and exists (select 1 from public.dossiers d where d.id = dossier_id and d.user_id = ai_event_overrides.user_id and d.deleted_at is null)
-      );
+      for insert with check (public.account_access_dossier(user_id, dossier_id, true));
+
+    -- Une correction faite par un collaborateur est marquée comme telle (elle l'était « titulaire »).
+    for c in select conname from pg_constraint
+              where conrelid = 'public.ai_event_overrides'::regclass and contype = 'c'
+                and pg_get_constraintdef(oid) like '%author_role%' loop
+      execute format('alter table public.ai_event_overrides drop constraint %I', c.conname);
+    end loop;
+    alter table public.ai_event_overrides
+      add constraint ai_event_overrides_author_role_check check (author_role in ('titulaire', 'equipe', 'collaborateur'));
+    -- Corps de 20261023120000, avec le troisième cas. Droits d'exécution conservés (20261130140000).
+    execute $f$
+      create or replace function public.ai_overrides_stamp()
+      returns trigger language plpgsql security definer set search_path = public as $g$
+      begin
+        new.created_by := auth.uid();
+        new.author_role := case
+          when coalesce(public.is_admin(), false) and auth.uid() is distinct from new.user_id then 'equipe'
+          when auth.uid() is not null and auth.uid() is distinct from new.user_id then 'collaborateur'
+          else 'titulaire' end;
+        new.created_at := now();
+        return new;
+      end;
+      $g$
+    $f$;
   end if;
 end $$;
 
 -- ── 9. Stockage (bucket « documents ») ───────────────────────────────────────
--- Lecture des fichiers du titulaire ; dépôt sous son préfixe si éditeur. Aucune suppression.
+-- Lecture des fichiers d'un dossier du titulaire (hors corbeille) ; dépôt sous
+-- « <titulaire>/<dossier>/ » si éditeur. Aucune suppression, aucun remplacement.
 drop policy if exists "docs_storage_select_member" on storage.objects;
 create policy "docs_storage_select_member" on storage.objects
   for select using (bucket_id = 'documents' and public.account_access_path(name, false));

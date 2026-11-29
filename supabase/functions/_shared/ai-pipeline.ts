@@ -157,18 +157,101 @@ export const PROVIDER_MAX_ATTEMPTS = 6;
 const PROVIDER_RETRY_BASE_MS = 15_000;
 const PROVIDER_RETRY_MAX_MS = 10 * 60_000;
 
-export type FailurePlan = { action: 'retry'; delayMs: number } | { action: 'fail' } | { action: 'default' };
+/** Refus pour une raison de COMPTE chez le fournisseur : délai avant de réessayer, sans consommer d'essai. */
+export const PROVIDER_HOLD_DELAY_MS = 30 * 60_000;
+/** Attente cumulée au plus (depuis la création du travail) avant l'échec définitif. */
+export const PROVIDER_HOLD_MAX_MS = 48 * 3_600_000;
+/** Seul texte montré au client pendant et après cette attente : rien de technique, aucun détail de compte. */
+export const PROVIDER_HOLD_MESSAGE = 'L’analyse automatique est momentanément indisponible. Vos pièces sont conservées ; l’analyse reprendra automatiquement.';
+
+/** Cause de compte : solde ou facturation, clé refusée, accès refusé, modèle introuvable ou retiré. */
+export type ProviderAccountIssue = 'credits' | 'cle' | 'acces' | 'modele';
+
+/** Détail d'une erreur du fournisseur : `error.type`, `error.details.error_code`, message, attente déjà cumulée. */
+export interface ProviderErrorDetail {
+  type?: string | null;
+  code?: string | null;
+  message?: string | null;
+  waitedMs?: number;
+}
+
+/** `error.details.error_code` du corps JSON d'une erreur du fournisseur ; null s'il est absent. */
+export function providerErrorCode(body: unknown): string | null {
+  const code = (body as { error?: { details?: { error_code?: unknown } } } | null | undefined)?.error?.details?.error_code;
+  return typeof code === 'string' ? code : null;
+}
+
+// Un 400 de solde ou de plafond de dépense porte le type générique « invalid_request_error », sans code :
+// seul son message le distingue d'une requête invalide. Complément de dernier recours, après type et code.
+const ACCOUNT_MESSAGE = /credit balance|usage limits?|spend(ing)? limit|billing/i;
 
 /**
- * Suite à donner à un travail en échec, selon le code HTTP du fournisseur (absent : erreur hors fournisseur)
- * et le nombre d'essais déjà faits (celui-ci compris) :
+ * Le refus tient-il au COMPTE du fournisseur (et non à la requête) ? Documentation officielle des erreurs
+ * (platform.claude.com/docs/en/api/errors, lue le 29/11/2026) : 401 authentication_error, 402 billing_error,
+ * 403 permission_error, 404 not_found_error ; plafond de dépense mensuel = 429 rate_limit_error avec le code
+ * « enforced_spend_limit_reached » (sans retry-after, échoue jusqu'au rétablissement) ; solde épuisé ou plafond
+ * fixé par l'organisation = 400 invalid_request_error. Décidé sur le code, le statut et le type ; le message
+ * ne sert qu'au 400. Rejouer ne sert à rien tant que le compte n'est pas régularisé — mais la pièce n'y est pour rien.
+ */
+export function providerAccountIssue(status: number | undefined, detail: ProviderErrorDetail = {}): ProviderAccountIssue | null {
+  const { type, code, message } = detail;
+  if (code === 'enforced_spend_limit_reached' || status === 402 || type === 'billing_error') return 'credits';
+  if (status === 401 || type === 'authentication_error') return 'cle';
+  if (status === 403 || type === 'permission_error') return 'acces';
+  if (status === 404 || type === 'not_found_error') return 'modele';
+  if ((status === 400 || type === 'invalid_request_error') && ACCOUNT_MESSAGE.test(message ?? '')) return 'credits';
+  return null;
+}
+
+const PROVIDER_ISSUE_LABEL: Record<ProviderAccountIssue, string> = {
+  credits: 'solde ou facturation (crédits épuisés, plafond de dépense atteint ou moyen de paiement à vérifier)',
+  cle: "clé d'accès refusée (invalide, expirée ou révoquée)",
+  acces: "accès refusé (droits de la clé ou de l'organisation)",
+  modele: 'modèle introuvable ou retiré (réglage du modèle à vérifier)',
+};
+
+/** E-mail d'alerte au fondateur (un par jour au plus) : la cause seulement — ni clé, ni détail de compte, ni dossier. */
+export function providerAlertEmail(issue: ProviderAccountIssue, day: string): { subject: string; text: string } {
+  return {
+    subject: "ClairDossier — analyse automatique en attente : compte du fournisseur d'IA à régulariser",
+    text: [
+      "L'analyse automatique est en attente : le fournisseur d'IA refuse les demandes pour une raison de compte.",
+      '',
+      `Motif constaté : ${PROVIDER_ISSUE_LABEL[issue]}`,
+      `Date : ${day}`,
+      '',
+      "Ce qui se passe : les pièces déposées sont conservées ; leurs travaux restent en file sans consommer d'essai, avec une nouvelle tentative toutes les 30 minutes. Un travail créé depuis plus de 48 heures passe en échec et devra être relancé depuis la console.",
+      "À faire : vérifier le compte du fournisseur d'IA (solde, moyen de paiement, clé, accès au modèle). Dès qu'il est rétabli, l'analyse reprend seule.",
+      '',
+      'Une seule alerte par jour. Notification automatique — ClairDossier. Aucune clé, aucun détail de compte ni donnée de dossier dans cet e-mail.',
+    ].join('\n'),
+  };
+}
+
+export type FailurePlan =
+  | { action: 'retry'; delayMs: number }
+  | { action: 'hold'; delayMs: number }
+  | { action: 'fail'; clientMessage?: string }
+  | { action: 'default' };
+
+/**
+ * Suite à donner à un travail en échec, selon le code HTTP du fournisseur (absent : erreur hors fournisseur),
+ * le détail de l'erreur (type, code, message) et le nombre d'essais déjà faits (celui-ci compris) :
+ *  - raison de COMPTE (providerAccountIssue : solde, clé, accès, modèle) : « hold » — le travail attend 30 min
+ *    SANS consommer d'essai ; au-delà de 48 h d'attente cumulée (detail.waitedMs, depuis la création du
+ *    travail) : échec définitif avec le seul message destiné au client ;
  *  - 400, 413, 422 : la même requête échouerait à l'identique → échec définitif, aucune nouvelle tentative ;
  *  - 408, 409, 429, 5xx : passager → nouvelle tentative différée, attente doublée à chaque essai (15 s, 30 s,
  *    1 min…), jamais plus courte que le délai demandé par le fournisseur, plafonnée à 10 min ; essais bornés ;
- *  - tout le reste (réseau, stockage, base, clé ou modèle mal configurés) : règle générale de la file
+ *  - tout le reste (réseau, stockage, base) : règle générale de la file
  *    (ai_finish_job : 3 essais, attente de 2 puis 4 minutes).
  */
-export function failurePlan(status: number | undefined, attempts: number, retryAfterMs: number | null = null): FailurePlan {
+export function failurePlan(status: number | undefined, attempts: number, retryAfterMs: number | null = null, detail: ProviderErrorDetail = {}): FailurePlan {
+  if (providerAccountIssue(status, detail)) {
+    return (detail.waitedMs ?? 0) >= PROVIDER_HOLD_MAX_MS
+      ? { action: 'fail', clientMessage: PROVIDER_HOLD_MESSAGE }
+      : { action: 'hold', delayMs: PROVIDER_HOLD_DELAY_MS };
+  }
   if (status === 400 || status === 413 || status === 422) return { action: 'fail' };
   if (status === 408 || status === 409 || status === 429 || (status !== undefined && status >= 500)) {
     if (attempts >= PROVIDER_MAX_ATTEMPTS) return { action: 'fail' };
