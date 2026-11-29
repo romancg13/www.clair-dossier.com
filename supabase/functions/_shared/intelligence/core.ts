@@ -154,7 +154,7 @@ interface Tool {
 /** État honnête d'un dossier sans analyse : aucune promesse de traitement qui n'a pas lieu. */
 const noAnalysisText = (ctx: Context): string => {
   const n = ctx.pieces.length;
-  if (n === 0) return 'Ce dossier ne contient encore aucune pièce : déposez vos documents dans l’onglet Pièces.';
+  if (n === 0) return 'Ce dossier ne contient encore aucune pièce : déposez vos documents avec « Ajouter des pièces ».';
   return `${n} pièce${n > 1 ? 's' : ''} déposée${n > 1 ? 's' : ''}. L’analyse automatique n’est pas activée pour ce dossier : je ne peux pas encore en tirer de résumé ni d’échéances.`;
 };
 

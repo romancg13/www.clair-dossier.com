@@ -21,6 +21,8 @@ type Props = {
   deadlines: AttentionDeadline[];
   /** Change à chaque nouvelle publication : relit l'analyse. */
   refreshKey?: unknown;
+  /** Nombre de points à vérifier (0 sans analyse) : alimente la ligne d'état de la page. */
+  onCount?: (total: number) => void;
 };
 
 type AnalysisRow = { revision: number; created_at: string; coverage: CoverageInfo; data: AnalysisData };
@@ -32,7 +34,7 @@ function localToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function DossierAttention({ dossierId, documents, deadlines, refreshKey }: Props) {
+export function DossierAttention({ dossierId, documents, deadlines, refreshKey, onCount }: Props) {
   const [analysis, setAnalysis] = useState<AnalysisRow | null>(null);
   const [corrections, setCorrections] = useState<Correction[]>([]);
   // Repère de la visite PRÉCÉDENTE, lu une seule fois par dossier : il reste
@@ -82,6 +84,8 @@ export function DossierAttention({ dossierId, documents, deadlines, refreshKey }
         : null,
     [analysis, rows, names],
   );
+  const total = attention?.total ?? 0;
+  useEffect(() => onCount?.(total), [total, onCount]);
   if (!attention) return null;
   return <AttentionBox attention={attention} changes={whatChanged(snapshot, last.mark)} />;
 }

@@ -26,8 +26,6 @@ type Props = {
   draft?: string | null;
   /** Appelé à la fermeture du panneau : l'appelant efface alors `draft`. */
   onDraftDone?: () => void;
-  /** Sans bouton « ClairDossier IA » : panneau ouvert seulement par une commande rapide (autre onglet). */
-  hideButton?: boolean;
 };
 
 type Turn = { from: "vous" | "ia"; text: string; reply?: Reply & { notice?: string }; done?: Record<string, string> };
@@ -36,7 +34,7 @@ type Turn = { from: "vous" | "ia"; text: string; reply?: Reply & { notice?: stri
 const rich = (text: string) => boldSegments(text).map((seg, k) => (seg.bold ? <strong key={k}>{seg.text}</strong> : seg.text));
 
 /** Bouton discret + panneau latéral rétractable (feuille plein écran sur mobile). Pas de bulle flottante. */
-export function IntelligenceLauncher({ onDraftDone, hideButton, ...props }: Props) {
+export function IntelligenceLauncher({ onDraftDone, ...props }: Props) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // Bouton de commande rapide à l'origine de l'ouverture : le focus y revient à la fermeture.
@@ -50,13 +48,12 @@ export function IntelligenceLauncher({ onDraftDone, hideButton, ...props }: Prop
   return (
     <>
       <button
-        hidden={hideButton}
         ref={button}
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="inline-flex items-center gap-2 rounded-full border border-gold-500/60 bg-white px-3.5 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-gold-500/10"
+        className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-gold-500/60 bg-white px-3.5 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-gold-500/10 sm:min-h-0"
       >
         <img src={symbole} alt="" width={20} height={15} className="h-[15px] w-auto" />
         ClairDossier IA
@@ -295,14 +292,14 @@ export function CommandesRapides({ commandes, sujet, onChoose }: { commandes: Co
         aria-label={label}
         title={seule ? `${seule.libelle} (ClairDossier IA)` : "Demander à ClairDossier IA"}
         aria-expanded={seule ? undefined : open}
-        className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full transition-colors hover:bg-gold-500/15"
+        className="grid min-h-11 min-w-11 place-items-center rounded-full transition-colors hover:bg-gold-500/15"
       >
         <img src={symbole} alt="" width={20} height={15} className="h-[15px] w-auto" />
       </button>
       {open && (
         <span role="group" aria-label={label} className="absolute right-0 top-full z-20 mt-1 flex w-64 max-w-[80vw] flex-col gap-1 rounded-xl border hairline bg-white p-1.5 shadow-card">
           {commandes.map((c) => (
-            <button key={c.libelle} type="button" onClick={() => choose(c)} className="min-h-[36px] rounded-lg px-3 py-2 text-left text-xs font-medium text-navy-900 hover:bg-cream-100">
+            <button key={c.libelle} type="button" onClick={() => choose(c)} className="min-h-11 rounded-lg px-3 py-2 text-left text-xs font-medium text-navy-900 hover:bg-cream-100">
               {c.libelle}
             </button>
           ))}
