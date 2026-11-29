@@ -6,6 +6,7 @@ import { RequireAuth } from './components/RequireAuth';
 // Keep Home eager so the first paint is immediate on the most visited route.
 import { Home } from './pages/Home';
 import { recetteRoutes } from './recette/routes';
+import { essaiRoute } from './lib/essai-route';
 
 // Lazy-load the rest — each route ships its own chunk so the initial bundle
 // stays tight and visits to /tarifs, /blog, /securite, etc. only load what
@@ -174,6 +175,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         {import.meta.env.VITE_RECETTE === '1' && recetteRoutes()}
+        {import.meta.env.VITE_ESSAI === '1' && essaiRoute()}
         <Route index element={<Home />} />
         {DemoEntree && (
           <Route
