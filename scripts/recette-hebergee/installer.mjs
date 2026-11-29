@@ -21,6 +21,7 @@
  *   8. authentification : inscription libre fermée, site et redirections de la recette.
  * Simulation par défaut : sans --appliquer, uniquement des lectures (ou un plan hors ligne sans jeton).
  */
+import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -157,16 +158,21 @@ async function etapeNeutralisation(anon) {
   ok('fonctions et tâches pg_cron réécrites vers la recette (vérifié par le script lui-même)');
 }
 
+let JETON_WORKER = '';
 async function etapeReglages() {
   console.log('\n── 4–5. Interrupteur d’analyse et coffre ──');
   if (!APPLIQUER) return plan("ai_auto_gate → 'ouvert' ; coffre : clairdossier_ai_worker_token, clairdossier_functions_url");
   await sqlEcrire("update public.ai_auto_gate set mode = 'ouvert', updated_at = now() where id = 1 and mode <> 'ouvert'");
   ok("analyse automatique : « ouvert » (recette)");
   const url = `https://${REF}.supabase.co/functions/v1`;
-  // Jeton généré DANS Postgres (jamais dans le texte d'une requête ni à l'écran).
+  // Jeton généré ici (jamais affiché) puis écrit dans le coffre : la lecture déchiffrée du coffre par l'API de
+  // gestion est refusée sur les projets récents (permission denied for function _crypto_aead_det_decrypt).
+  JETON_WORKER = randomBytes(32).toString('hex');
   await sqlEcrire(`do $$ begin
-    if not exists (select 1 from vault.secrets where name = 'clairdossier_ai_worker_token') then
-      perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'clairdossier_ai_worker_token', 'Appels pg_cron -> fonctions (recette ClairDossier)');
+    if exists (select 1 from vault.secrets where name = 'clairdossier_ai_worker_token') then
+      perform vault.update_secret(id, ${litteral(JETON_WORKER)}) from vault.secrets where name = 'clairdossier_ai_worker_token';
+    else
+      perform vault.create_secret(${litteral(JETON_WORKER)}, 'clairdossier_ai_worker_token', 'Appels pg_cron -> fonctions (recette ClairDossier)');
     end if;
     if exists (select 1 from vault.secrets where name = 'clairdossier_functions_url') then
       perform vault.update_secret(id, ${litteral(url)}) from vault.secrets where name = 'clairdossier_functions_url';
@@ -208,8 +214,8 @@ async function etapeSecrets() {
     if (!process.env.ANTHROPIC_API_KEY) plan('ANTHROPIC_API_KEY absente de l’environnement : à exporter avant --appliquer');
     return;
   }
-  const lu = await sqlLire("select decrypted_secret as v from vault.decrypted_secrets where name = 'clairdossier_ai_worker_token' limit 1");
-  const liste = secretsRecette(process.env, { workerToken: lu?.[0]?.v, site: SITE });
+  if (!JETON_WORKER) ko('jeton du worker absent : l’étape du coffre doit précéder les secrets');
+  const liste = secretsRecette(process.env, { workerToken: JETON_WORKER, site: SITE });
   await api('/secrets', { method: 'POST', body: liste });
   ok(`${liste.length} secret(s) posé(s) : ${liste.map((s) => s.name).join(', ')}`);
 }
