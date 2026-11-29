@@ -29,6 +29,7 @@ import { PushToggle } from '../components/pwa/PushToggle';
 import { EspaceIntelligence } from '../components/intelligence/EspaceIntelligence';
 import { AiAccountPanel } from '../components/account/AiAccountConsent';
 import { DeleteAccount } from '../components/account/DeleteAccount';
+import { Collaborators, SharedBy } from '../components/account/Collaborators';
 
 // ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
 const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
@@ -336,6 +337,7 @@ export function Account() {
           )}
 
           <SubscriptionPanel paidReturn={Boolean(paidPlan)} />
+          {user && <Collaborators userId={user.id} />}
 
           <DraftsPanel />
 
@@ -434,6 +436,7 @@ export function Account() {
                         {d.title || d.typology}{isGenericTitle(d.title) ? ' · à renommer' : ''}
                       </p>
                       <p className="mt-0.5 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
+                        {!isAdmin && <SharedBy ownerId={d.user_id} userId={user?.id} />}
                         {isAdmin && (
                           <span className="text-gold-700">
                             {[owners[d.user_id], emails[d.user_id]].filter(Boolean).join(' · ') ||

@@ -4503,6 +4503,417 @@ console.log('\nNotifications poussées (20261201130000)');
     assert.equal((await q(`select to_regclass('public.push_subscriptions') as t`))[0].t, 'push_subscriptions');
     assert.equal((await q(`select count(*)::int as n from pg_trigger where tgname = 'client_notifications_push'`))[0].n, 1);
     assert.ok((await notifier(PA, 'documents', 'push:reinstalle'))[0]?.id);
+console.log('\nCollaborateurs : comptes à plusieurs utilisateurs (20261201120000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261201120000_collaborateurs.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261201120000_collaborateurs.down.sql'), 'utf8');
+  await asSuperuser();
+  // Les blocs précédents ont réinstallé 20261130160000 (garde des pièces d'origine) : on rejoue celle-ci.
+  await db.exec(MIG);
+  await db.exec(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+
+  const T = await newUser('titulaire@collab.fr', { meta: { first_name: 'Tania', last_name: 'Roux', company_name: 'Cabinet Roux' } });
+  const E = await newUser('editeur@collab.fr', { meta: { first_name: 'Emile', last_name: 'Blanc' } });
+  const L = await newUser('lecteur@collab.fr');
+  const X = await newUser('tiers@collab.fr');
+  const FANTOME = await newUser('fantome@collab.fr', { confirmed: false });
+  await subscribe(T, 'business-pme-20');
+
+  const dT = await insertDossier(T, { title: 'Dossier du titulaire' });
+  const dCorbeille = await insertDossier(T, { title: 'Dossier en corbeille' });
+  const dX = await insertDossier(X, { title: 'Dossier du tiers' });
+  const pT = await addPiece(T, dT, 'contrat.pdf');
+  await addPiece(X, dX, 'secret.pdf');
+  await asUser(T);
+  await q(`update public.dossiers set deleted_at = now() where id = $1`, [dCorbeille]);
+  const [dlT] = await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Audience', current_date + 10) returning id`, [dT, T]);
+  await q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'document_renomme', 'Journal du titulaire')`, [dT, T]);
+  await q(`insert into public.ai_event_overrides (dossier_id, user_id, event_key, retained_date, reason) values ($1, $2, 'cle-titulaire', '2026-09-22', 'cachet de la poste')`, [dT, T]);
+  await asSuperuser();
+  await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status, published_at) values ($1, $2, 1, '{"summary_short":"publiée"}', 'published', now())`, [dT, T]);
+  await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status) values ($1, $2, 2, '{"summary_short":"brouillon"}', 'pending')`, [dT, T]);
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, pages, data) values ($1, $2, $3, 'ok', 2, '{"summary":"x"}')`, [dT, T, pT]);
+  await q(`insert into public.ai_jobs (dossier_id, user_id, kind, status, finished_at) values ($1, $2, 'extract', 'done', now())`, [dT, T]);
+  await q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2), ('documents', $3, $4), ('documents', 'sans-identifiant/x.pdf', null)`,
+    [`${T}/${dT}/contrat.pdf`, T, `${X}/${dX}/secret.pdf`, X]);
+
+  const invite = async (owner, email, role = 'lecteur') => { await asUser(owner); return (await q('select public.invite_account_member($1, $2) as id', [email, role]))[0].id; };
+  const accept = async (user, id = null) => { await asUser(user); return (await q('select public.accept_account_invitation($1) as n', [id]))[0].n; };
+  const access = async (user, owner, write = false) => { await asUser(user); return (await q('select public.account_access($1, $2) as ok', [owner, write]))[0].ok; };
+  /** Ce qu'un compte voit des données du titulaire T et du tiers X (nombre de lignes par table). */
+  const vue = async (user) => {
+    await asUser(user);
+    const n = async (sql, params) => (await q(sql, params)).length;
+    return {
+      dossiers: await n('select id from public.dossiers where user_id in ($1, $2)', [T, X]),
+      pieces: await n('select id from public.dossier_documents where user_id in ($1, $2)', [T, X]),
+      echeances: await n('select id from public.dossier_deadlines where user_id in ($1, $2)', [T, X]),
+      journal: await n('select id from public.dossier_events where user_id in ($1, $2)', [T, X]),
+      analyses: await n('select id from public.ai_analyses where user_id in ($1, $2)', [T, X]),
+      lectures: await n('select id from public.ai_extractions where user_id in ($1, $2)', [T, X]),
+      travaux: await n('select id from public.ai_jobs where user_id in ($1, $2)', [T, X]),
+      corrections: await n('select id from public.ai_event_overrides where user_id in ($1, $2)', [T, X]),
+      fichiers: await n(`select id from storage.objects where bucket_id = 'documents' and (name like $1 or name like $2 or name like 'sans-identifiant/%')`, [`${T}/%`, `${X}/%`]),
+    };
+  };
+  const RIEN = { dossiers: 0, pieces: 0, echeances: 0, journal: 0, analyses: 0, lectures: 0, travaux: 0, corrections: 0, fichiers: 0 };
+  let invE;
+  let invL;
+
+  await test('collaborateurs : sièges par offre (0, 1, 4, 4, 14, illimité), dérogation par compte, sans abonnement = 0', async () => {
+    await asSuperuser();
+    const plans = Object.fromEntries((await q('select plan_id, member_seats from public.plan_entitlements')).map((r) => [r.plan_id, r.member_seats]));
+    assert.deepEqual(
+      [plans.essentiel, plans.entrepreneur, plans['business-pme-20'], plans['business-pme-50'], plans['business-pme-pro'], plans['business-pme-premium'], plans['business-pme-sur-mesure']],
+      [0, 1, 4, 4, 14, null, null],
+    );
+    const seats = async (u) => (await q('select public.account_member_seats($1) as n', [u]))[0].n;
+    assert.equal(await seats(T), 4);
+    assert.equal(await seats(X), 0, 'sans abonnement');
+    await q(`insert into public.entitlement_overrides (user_id, mode, dossier_limit, reason, member_seats) values ($1, 'bonus', 0, 'test sièges', 7)`, [X]);
+    assert.equal(await seats(X), 7, 'dérogation');
+    await q('delete from public.entitlement_overrides where user_id = $1', [X]);
+    await asUser(T);
+    assert.deepEqual((await q('select * from public.my_account_seats()'))[0], { seats: 4, used: 0, active: 0, subscription_active: true });
+    await rejects(q('select public.account_member_seats($1)', [T]), /permission denied/);
+  });
+
+  await test('collaborateurs : invitation réservée au titulaire abonné — adresse, rôle, auto-invitation, doublon, anonyme', async () => {
+    await asUser(X);
+    await rejects(q(`select public.invite_account_member('quelquun@collab.fr', 'lecteur')`), /SUBSCRIPTION_REQUIRED/);
+    await asUser(T);
+    await rejects(q(`select public.invite_account_member('pas-une-adresse', 'lecteur')`), /EMAIL_INVALIDE/);
+    await rejects(q(`select public.invite_account_member('editeur@collab.fr', 'proprietaire')`), /ROLE_INVALIDE/);
+    await rejects(q(`select public.invite_account_member(' Titulaire@Collab.fr ', 'lecteur')`), /AUTO_INVITATION/);
+    invE = await invite(T, '  Editeur@Collab.FR ', 'editeur');
+    await rejects(q(`select public.invite_account_member('editeur@collab.fr', 'lecteur')`), /DEJA_INVITE/);
+    invL = await invite(T, 'lecteur@collab.fr', 'lecteur');
+    const [row] = await q('select email, role, status, member_id from public.account_members where id = $1', [invE]);
+    assert.deepEqual(row, { email: 'editeur@collab.fr', role: 'editeur', status: 'invite', member_id: null });
+    await asAnon();
+    await rejects(q(`select public.invite_account_member('x@collab.fr', 'lecteur')`), /permission denied/);
+    await rejects(q('select public.account_access($1, false)', [T]), /permission denied/);
+    await rejects(q('select * from public.account_members'), /permission denied/);
+  });
+
+  await test('collaborateurs : aucune écriture directe sur la table des membres (titulaire, invité, tiers)', async () => {
+    for (const u of [T, E, X]) {
+      await asUser(u);
+      await rejects(q(`insert into public.account_members (owner_id, member_id, email, role, status, accepted_at) values ($1, $2, 'pirate@collab.fr', 'editeur', 'actif', now())`, [T, u === T ? X : u]), /permission denied/);
+      await rejects(q(`update public.account_members set role = 'editeur', status = 'actif', member_id = $1, accepted_at = now()`, [u]), /permission denied/);
+      await rejects(q('delete from public.account_members'), /permission denied/);
+    }
+  });
+
+  await test('collaborateurs : une invitation en attente ne donne aucun accès ; seul le compte à l’adresse invitée et confirmée l’accepte', async () => {
+    assert.deepEqual(await vue(E), RIEN, 'invité, pas encore membre');
+    assert.equal(await access(E, T), false);
+    // L'invité voit qui l'invite ; un tiers et un compte non confirmé ne voient rien.
+    await asUser(E);
+    const mine = await q('select owner_id, owner_name, owner_email, role, status, acces from public.my_account_memberships()');
+    assert.deepEqual(mine, [{ owner_id: T, owner_name: 'Cabinet Roux', owner_email: 'titulaire@collab.fr', role: 'editeur', status: 'invite', acces: false }]);
+    await asUser(X);
+    assert.equal((await q('select * from public.my_account_memberships()')).length, 0);
+    await rejects(q('select public.accept_account_invitation($1)', [invE]), /INVITATION_INTROUVABLE/);
+    await rejects(q('select public.accept_account_invitation()'), /INVITATION_INTROUVABLE/);
+    // Même adresse, mais non confirmée : refus (une inscription non vérifiée ne capte pas une invitation).
+    const invF = await invite(T, 'fantome@collab.fr', 'lecteur');
+    await asUser(FANTOME);
+    assert.equal((await q('select * from public.my_account_memberships()')).length, 0);
+    await rejects(q('select public.accept_account_invitation($1)', [invF]), /EMAIL_NOT_VERIFIED/);
+    await asUser(T);
+    await q('select public.revoke_account_member($1)', [invF]);
+    // Le lecteur ne peut pas accepter l'invitation de l'éditeur.
+    await asUser(L);
+    await rejects(q('select public.accept_account_invitation($1)', [invE]), /INVITATION_INTROUVABLE/);
+    assert.equal(await accept(E, invE), 1);
+    assert.equal(await accept(L), 1, 'sans identifiant : toutes les invitations à cette adresse');
+    await asSuperuser();
+    const rows = await q(`select member_id, status, accepted_at is not null as date from public.account_members where id in ($1, $2) order by role`, [invE, invL]);
+    assert.deepEqual(rows, [{ member_id: E, status: 'actif', date: true }, { member_id: L, status: 'actif', date: true }]);
+    await asUser(E);
+    await rejects(q('select public.accept_account_invitation($1)', [invE]), /INVITATION_INTROUVABLE/);
+  });
+
+  await test('collaborateurs : le membre actif lit les dossiers, pièces, échéances, journal, analyses publiées et fichiers du titulaire — et rien d’autre', async () => {
+    const attendu = { dossiers: 1, pieces: 1, echeances: 1, journal: 1, analyses: 1, lectures: 1, travaux: 1, corrections: 1, fichiers: 1 };
+    assert.deepEqual(await vue(L), attendu, 'lecteur : dossier en corbeille, analyse non publiée et données du tiers invisibles');
+    assert.deepEqual(await vue(E), attendu, 'éditeur');
+    assert.deepEqual([await access(L, T), await access(L, T, true), await access(E, T, true), await access(E, X), await access(T, T)], [true, false, true, false, false]);
+    await asUser(L);
+    assert.equal((await q('select title from public.dossiers where id = $1', [dT]))[0].title, 'Dossier du titulaire');
+    assert.equal((await q(`select name from storage.objects where bucket_id = 'documents'`)).every((r) => r.name.startsWith(`${T}/`)), true);
+    const [m] = await q('select owner_name, role, status, acces from public.my_account_memberships()');
+    assert.deepEqual(m, { owner_name: 'Cabinet Roux', role: 'lecteur', status: 'actif', acces: true });
+  });
+
+  await test('collaborateurs : un lecteur ne peut rien écrire (dossier, pièce, échéance, journal, correction, fichier)', async () => {
+    await asUser(L);
+    assert.equal((await q(`update public.dossiers set title = 'Piraté' where id = $1 returning id`, [dT])).length, 0);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'l.pdf', 'piece')`, [dT, T, `${T}/${dT}/l.pdf`]), /CHEMIN_HORS_ESPACE|row-level security/);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'l.pdf', 'piece')`, [dT, T, `${L}/l.pdf`]), /row-level security/);
+    assert.equal((await q(`update public.dossier_documents set file_name = 'piraté.pdf' where id = $1 returning id`, [pT])).length, 0);
+    assert.equal((await q('delete from public.dossier_documents where id = $1 returning id', [pT])).length, 0);
+    await rejects(q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Pirate', current_date + 1)`, [dT, T]), /row-level security/);
+    assert.equal((await q(`update public.dossier_deadlines set title = 'Piraté' where id = $1 returning id`, [dlT.id])).length, 0);
+    assert.equal((await q('delete from public.dossier_deadlines where id = $1 returning id', [dlT.id])).length, 0);
+    await rejects(q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'document_renomme', 'pirate')`, [dT, T]), /row-level security/);
+    await rejects(q(`insert into public.ai_event_overrides (dossier_id, user_id, event_key, retained_date, reason) values ($1, $2, 'k', '2026-01-01', 'motif pirate')`, [dT, T]), /row-level security/);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${T}/${dT}/l.pdf`, L]), /row-level security/);
+    assert.equal((await q(`delete from storage.objects where name like $1 returning id`, [`${T}/%`])).length, 0);
+    await asSuperuser();
+    assert.equal((await q('select title from public.dossiers where id = $1', [dT]))[0].title, 'Dossier du titulaire');
+  });
+
+  let pE;
+  await test('collaborateurs : un éditeur dépose une pièce sous l’espace du titulaire, jamais ailleurs ni comme livrable', async () => {
+    await asUser(E);
+    await q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${T}/${dT}/annexe.pdf`, E]);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${X}/${dX}/intrus.pdf`, E]), /row-level security/);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('autre', $1, $2)`, [`${T}/${dT}/annexe.pdf`, E]), /row-level security/);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', 'sans-identifiant/y.pdf', $1)`, [E]), /row-level security/);
+    const ins = (userId, dossierId, path, kind = 'piece') => q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind, added_by, generated_by, review_status) values ($1, $2, $3, 'annexe.pdf', $4, $5, 'ai', 'approved') returning id, user_id, added_by, generated_by, review_status`, [dossierId, userId, path, kind, X]);
+    const [row] = await ins(T, dT, `${T}/${dT}/annexe.pdf`);
+    pE = row.id;
+    assert.deepEqual([row.user_id, row.added_by, row.generated_by, row.review_status], [T, E, null, null], 'pièce du titulaire, déposée par l’éditeur, colonnes du moteur ignorées');
+    await rejects(ins(T, dT, `${E}/annexe.pdf`), /CHEMIN_HORS_ESPACE/);
+    await rejects(ins(T, dT, `${X}/${dX}/annexe.pdf`), /CHEMIN_HORS_ESPACE/);
+    await rejects(ins(T, dT, `${T}/${dT}/livrable.pdf`, 'deliverable'), /LIVRABLE_RESERVE/);
+    await rejects(ins(E, dT, `${E}/annexe.pdf`), /row-level security/);
+    await rejects(ins(T, dX, `${T}/${dT}/annexe.pdf`), /row-level security/);
+    await rejects(ins(X, dX, `${X}/${dX}/annexe.pdf`), /CHEMIN_HORS_ESPACE|row-level security/);
+    await rejects(ins(T, dCorbeille, `${T}/${dCorbeille}/annexe.pdf`), /row-level security/);
+    // Le titulaire voit la pièce et sait qui l'a déposée ; ses propres dépôts sont inchangés.
+    await asUser(T);
+    assert.equal((await q('select added_by from public.dossier_documents where id = $1', [pE]))[0].added_by, E);
+    const [own] = await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 't.pdf', 'piece') returning added_by`, [dT, T, `${T}/${dT}/t.pdf`]);
+    assert.equal(own.added_by, T);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 't.pdf', 'piece')`, [dT, T, `${E}/t.pdf`]), /CHEMIN_HORS_ESPACE/);
+  });
+
+  await test('collaborateurs : un éditeur renomme et classe, sans changer de propriétaire, d’espace, ni supprimer', async () => {
+    await asUser(E);
+    const [r] = await q(`update public.dossier_documents set file_name = 'annexe-1.pdf', category = 'contrat', user_id = $2, added_by = $3, kind = 'deliverable' where id = $1 returning file_name, category, user_id, added_by, kind`, [pE, E, X]);
+    assert.deepEqual(r, { file_name: 'annexe-1.pdf', category: 'contrat', user_id: T, added_by: E, kind: 'piece' });
+    await rejects(q('update public.dossier_documents set file_path = $2 where id = $1', [pE, `${E}/vol.pdf`]), /CHEMIN_HORS_ESPACE/);
+    await q('update public.dossier_documents set file_path = $2 where id = $1', [pE, `${T}/${dT}/annexe-v2.pdf`]);
+    await rejects(q('update public.dossier_documents set dossier_id = $2 where id = $1', [pE, dX]), /row-level security/);
+    assert.equal((await q('delete from public.dossier_documents where id = $1 returning id', [pE])).length, 0, 'suppression définitive : titulaire seul');
+    assert.equal((await q(`delete from storage.objects where name like $1 returning id`, [`${T}/%`])).length, 0);
+    // Dossier : titre et réponses seulement.
+    const [d] = await q(`update public.dossiers set title = 'Renommé par l’éditeur', status = 'archive', user_id = $2, deleted_at = now(), legal_review_requested = true where id = $1 returning title, status, user_id, deleted_at, legal_review_requested`, [dT, E]);
+    assert.deepEqual(d, { title: 'Renommé par l’éditeur', status: 'transmis', user_id: T, deleted_at: null, legal_review_requested: false });
+    assert.equal((await q('delete from public.dossiers where id = $1 returning id', [dT])).length, 0);
+    await rejects(q(`insert into public.dossiers (user_id, typology, title, status) values ($1, 'autre', 'Créé par un membre', 'brouillon')`, [T]), /row-level security/);
+    // Échéances, journal, corrections.
+    const [dl] = await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Relance', current_date + 3) returning id`, [dT, T]);
+    assert.equal((await q(`update public.dossier_deadlines set done = true where id = $1 returning id`, [dl.id])).length, 1);
+    assert.equal((await q('delete from public.dossier_deadlines where id = $1 returning id', [dl.id])).length, 1);
+    await rejects(q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Chez le tiers', current_date + 3)`, [dX, X]), /row-level security/);
+    await q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'document_renomme', 'Renommé par un collaborateur')`, [dT, T]);
+    for (const type of ['dossier_cloture', 'dossier_rouvert']) {
+      await rejects(q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, $3, 'x')`, [dT, T, type]), /row-level security/);
+    }
+    const [o] = await q(`insert into public.ai_event_overrides (dossier_id, user_id, event_key, retained_date, reason) values ($1, $2, 'cle-editeur', '2026-10-01', 'date du courrier') returning created_by`, [dT, T]);
+    assert.equal(o.created_by, E);
+    await asUser(T);
+    assert.equal((await q('select title from public.dossiers where id = $1', [dT]))[0].title, 'Renommé par l’éditeur');
+    assert.equal((await q(`select id from public.dossier_events where dossier_id = $1 and label = 'Renommé par un collaborateur'`, [dT])).length, 1, 'le titulaire voit le journal du membre');
+  });
+
+  await test('collaborateurs : un tiers ne voit rien et n’écrit rien ; le titulaire ne voit pas les données de ses membres', async () => {
+    assert.deepEqual(await vue(X), { dossiers: 1, pieces: 1, echeances: 0, journal: 0, analyses: 0, lectures: 0, travaux: 0, corrections: 0, fichiers: 1 }, 'le tiers ne voit que les siennes');
+    assert.deepEqual([await access(X, T), await access(X, T, true)], [false, false]);
+    await asUser(X);
+    assert.equal((await q('select id from public.dossiers where user_id = $1', [T])).length, 0);
+    assert.equal((await q('select id from public.account_members')).length, 0);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dT, T, `${T}/${dT}/x.pdf`]), /CHEMIN_HORS_ESPACE|row-level security/);
+    // L'accès ne vaut que dans un sens : le titulaire n'entre pas dans le compte de son éditeur.
+    const dE = await insertDossier(E, { title: 'Dossier personnel de l’éditeur' });
+    await asUser(T);
+    assert.equal((await q('select id from public.dossiers where id = $1', [dE])).length, 0);
+    assert.equal(await access(T, E), false);
+    await asUser(L);
+    assert.equal((await q('select id from public.dossiers where id = $1', [dE])).length, 0, 'ni les autres membres');
+  });
+
+  await test('collaborateurs : un membre n’invite pas, ne révoque pas, ne lit ni l’abonnement ni les autres membres, n’accepte pas l’analyse à la place du titulaire', async () => {
+    await asUser(E);
+    await rejects(q(`select public.invite_account_member('ami@collab.fr', 'editeur')`), /SUBSCRIPTION_REQUIRED/);
+    await rejects(q('select public.revoke_account_member($1)', [invL]), /MEMBRE_INTROUVABLE/);
+    assert.equal((await q('select * from public.list_account_members()')).length, 0);
+    assert.deepEqual((await q('select id from public.account_members')).map((r) => r.id), [invE], 'sa ligne, pas celle du lecteur');
+    assert.equal((await q('select id from public.subscriptions where user_id = $1', [T])).length, 0);
+    assert.equal((await q('select id from public.profiles where id = $1', [T])).length, 0);
+    assert.equal((await q('select id from public.dossier_submissions where user_id = $1', [T])).length, 0);
+    assert.deepEqual((await q('select * from public.my_account_seats()'))[0], { seats: 0, used: 0, active: 0, subscription_active: false });
+    await rejects(q('select public.enable_ai_processing($1, $2)', [dT, 'ia-2026-10']), /FORBIDDEN/);
+    await q(`select public.accept_ai_account('ia-2026-11')`);
+    await asSuperuser();
+    assert.deepEqual((await q('select user_id from public.ai_account_settings where user_id in ($1, $2)', [T, E])).map((r) => r.user_id), [E], 'acceptation enregistrée pour le membre seul');
+    assert.equal((await q('select dossier_id from public.dossier_ai_settings where dossier_id = $1', [dT])).length, 0);
+    assert.equal((await q(`select id from public.account_members where owner_id = $1 and email = 'ami@collab.fr'`, [T])).length, 0);
+    // Même abonné lui-même, un membre n'invite que dans SON compte.
+    await subscribe(E, 'entrepreneur');
+    const own = await invite(E, 'ami@collab.fr', 'lecteur');
+    await asSuperuser();
+    assert.equal((await q('select owner_id from public.account_members where id = $1', [own]))[0].owner_id, E);
+    await asUser(E);
+    await q('select public.revoke_account_member($1)', [own]);
+    await asSuperuser();
+    await q('delete from public.subscriptions where user_id = $1', [E]);
+    // Le titulaire, lui, voit ses deux collaborateurs.
+    await asUser(T);
+    const liste = await q('select email, role, status, member_name from public.list_account_members()');
+    assert.deepEqual(liste, [
+      { email: 'editeur@collab.fr', role: 'editeur', status: 'actif', member_name: 'Emile Blanc' },
+      { email: 'lecteur@collab.fr', role: 'lecteur', status: 'actif', member_name: null },
+    ]);
+    assert.deepEqual((await q('select seats, used, active from public.my_account_seats()'))[0], { seats: 4, used: 2, active: 2 });
+  });
+
+  await test('collaborateurs : plafond de sièges — invitation refusée au-delà, siège libéré par la révocation, acceptation refusée si l’offre a baissé', async () => {
+    const P = await newUser('petit@collab.fr');
+    await newUser('un@collab.fr');
+    const DEUX = await newUser('deux@collab.fr');
+    await subscribe(P, 'essentiel');
+    await asUser(P);
+    await rejects(q(`select public.invite_account_member('un@collab.fr', 'lecteur')`), /OFFRE_SANS_COLLABORATEUR/);
+    await subscribe(P, 'entrepreneur');
+    const un = await invite(P, 'un@collab.fr');
+    await rejects(q(`select public.invite_account_member('deux@collab.fr', 'lecteur')`), /SIEGES_EPUISES/);
+    await q('select public.revoke_account_member($1)', [un]);
+    const deux = await invite(P, 'deux@collab.fr');
+    // L'offre baisse avant l'acceptation : refus, l'invitation reste en attente.
+    await subscribe(P, 'essentiel');
+    await asUser(DEUX);
+    await rejects(q('select public.accept_account_invitation($1)', [deux]), /SIEGES_EPUISES/);
+    await rejects(q('select public.accept_account_invitation()'), /INVITATION_INTROUVABLE/);
+    await subscribe(P, 'entrepreneur');
+    assert.equal(await accept(DEUX, deux), 1);
+    assert.equal(await access(DEUX, P), true);
+    // Offre illimitée : pas de plafond.
+    await subscribe(P, 'business-pme-premium');
+    for (const i of [1, 2, 3]) await invite(P, `illimite${i}@collab.fr`);
+    await asUser(P);
+    assert.deepEqual((await q('select seats, used, active from public.my_account_seats()'))[0], { seats: null, used: 4, active: 1 });
+  });
+
+  await test('collaborateurs : plus de membres actifs que de sièges → accès suspendu pour tous, rétabli dès que le titulaire en retire', async () => {
+    await subscribe(T, 'entrepreneur');
+    assert.deepEqual([await access(E, T), await access(L, T)], [false, false]);
+    assert.deepEqual(await vue(L), RIEN);
+    await asUser(E);
+    assert.equal((await q('select acces from public.my_account_memberships()'))[0].acces, false);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dT, T, `${T}/${dT}/x.pdf`]), /CHEMIN_HORS_ESPACE|row-level security/);
+    // Dérogation par compte : 2 sièges suffisent.
+    await asSuperuser();
+    await q(`insert into public.entitlement_overrides (user_id, mode, dossier_limit, reason, member_seats) values ($1, 'bonus', 0, 'sièges offerts', 2)`, [T]);
+    assert.deepEqual([await access(E, T, true), await access(L, T)], [true, true]);
+    await asSuperuser();
+    await q('delete from public.entitlement_overrides where user_id = $1', [T]);
+    assert.equal(await access(E, T), false);
+    await subscribe(T, 'business-pme-20');
+    assert.deepEqual([await access(E, T, true), await access(L, T)], [true, true]);
+  });
+
+  await test('collaborateurs : titulaire sans abonnement actif ou suspendu → les membres perdent l’accès ; il revient avec l’abonnement', async () => {
+    for (const status of ['past_due', 'canceled', 'unpaid']) {
+      await subscribe(T, 'business-pme-20', { status });
+      assert.deepEqual([await access(E, T), await access(L, T)], [false, false], status);
+      assert.deepEqual(await vue(E), RIEN, status);
+    }
+    await asUser(E);
+    await rejects(q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${T}/${dT}/apres.pdf`, E]), /row-level security/);
+    assert.equal((await q(`update public.dossiers set title = 'Sans abonnement' where id = $1 returning id`, [dT])).length, 0);
+    await subscribe(T, 'business-pme-20');
+    assert.equal(await access(E, T, true), true);
+    // Titulaire suspendu par l'administration : même effet.
+    await asSuperuser();
+    await q(`update public.profiles set suspended_at = now(), suspension_reason = 'test' where id = $1`, [T]);
+    assert.equal(await access(E, T), false);
+    await asSuperuser();
+    await q(`update public.profiles set suspended_at = null, suspension_reason = null where id = $1`, [T]);
+    // Membre suspendu : lui seul perd l'accès.
+    await q(`update public.profiles set suspended_at = now(), suspension_reason = 'test' where id = $1`, [L]);
+    assert.deepEqual([await access(L, T), await access(E, T)], [false, true]);
+    await asSuperuser();
+    await q(`update public.profiles set suspended_at = null, suspension_reason = null where id = $1`, [L]);
+    assert.equal(await access(L, T), true);
+  });
+
+  await test('collaborateurs : révoqué ou parti, le membre perd tout immédiatement ; tout est journalisé', async () => {
+    await asUser(X);
+    await rejects(q('select public.revoke_account_member($1)', [invL]), /MEMBRE_INTROUVABLE/);
+    await asUser(T);
+    await q('select public.revoke_account_member($1)', [invL]);
+    await rejects(q('select public.revoke_account_member($1)', [invL]), /MEMBRE_INTROUVABLE/);
+    assert.deepEqual(await vue(L), RIEN);
+    assert.deepEqual([await access(L, T), await access(E, T, true)], [false, true]);
+    await asUser(L);
+    assert.equal((await q('select * from public.my_account_memberships()')).length, 0);
+    await rejects(q('select public.accept_account_invitation()'), /INVITATION_INTROUVABLE/);
+    await rejects(q('select public.leave_account($1)', [T]), /MEMBRE_INTROUVABLE/);
+    // Départ volontaire de l'éditeur.
+    await asUser(E);
+    assert.equal((await q('select public.leave_account($1) as n', [T]))[0].n, 1);
+    assert.deepEqual(await vue(E), RIEN);
+    await asUser(E);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dT, T, `${T}/${dT}/x.pdf`]), /CHEMIN_HORS_ESPACE|row-level security/);
+    // Une invitation en attente se refuse par la même fonction ; le titulaire peut réinviter.
+    await invite(T, 'lecteur@collab.fr', 'editeur');
+    await asUser(L);
+    assert.equal((await q('select public.leave_account() as n'))[0].n, 1);
+    const encore = await invite(T, 'lecteur@collab.fr', 'lecteur');
+    assert.equal(await accept(L, encore), 1);
+    assert.deepEqual([await access(L, T), await access(L, T, true)], [true, false]);
+    // Les pièces déposées par l'ancien éditeur restent au titulaire.
+    await asUser(T);
+    assert.equal((await q('select id from public.dossier_documents where id = $1', [pE])).length, 1);
+    await asSuperuser();
+    const actions = (await q(`select action, count(*)::int as n from public.audit_logs where resource_type = 'account_member' and (actor_id in ($1, $2, $3)) group by action order by action`, [T, E, L]));
+    assert.deepEqual(Object.fromEntries(actions.map((a) => [a.action, a.n > 0])), { membre_accepte: true, membre_invite: true, membre_parti: true, membre_revoque: true });
+    assert.equal((await q(`select id from public.audit_logs where resource_type = 'account_member' and metadata::text like '%@%'`)).length, 0, 'aucune adresse dans le journal');
+  });
+
+  await test('collaborateurs : retour arrière propre (accès retirés, garde d’origine, titulaire intact), puis réinstallation rejouable', async () => {
+    assert.equal(await access(L, T), true);
+    await asSuperuser();
+    await q(`update public.plan_entitlements set member_seats = 9 where plan_id = 'entrepreneur'`);
+    await db.exec(RETOUR);
+    const etat = async () => (await q(`select to_regclass('public.account_members') as membres,
+        to_regprocedure('public.account_access(uuid, boolean)') as acces,
+        to_regprocedure('public.invite_account_member(text, text)') as inviter,
+        to_regprocedure('public.dossiers_member_guard()') as garde_dossier,
+        (select count(*)::int from pg_policies where policyname like '%\\_member') as regles,
+        (select count(*)::int from pg_trigger where tgname = 'dossiers_a_member_guard') as declencheurs,
+        (select count(*)::int from information_schema.columns where table_schema = 'public' and (table_name, column_name) in (('plan_entitlements', 'member_seats'), ('entitlement_overrides', 'member_seats'), ('dossier_documents', 'added_by'))) as colonnes,
+        pg_get_functiondef('public.dossier_documents_client_guard()'::regprocedure) as garde`))[0];
+    const r = await etat();
+    assert.deepEqual([r.membres, r.acces, r.inviter, r.garde_dossier, r.regles, r.declencheurs, r.colonnes], [null, null, null, null, 0, 0, 0]);
+    assert.ok(!r.garde.includes('account_access') && r.garde.includes('CHEMIN_HORS_ESPACE'), 'garde des pièces : corps de 20261130160000');
+    // L'ancien membre ne voit plus rien ; le titulaire travaille comme avant.
+    await asUser(L);
+    assert.equal((await q('select id from public.dossiers where user_id = $1', [T])).length, 0);
+    assert.equal((await q(`select id from storage.objects where name like $1`, [`${T}/%`])).length, 0);
+    await asUser(T);
+    assert.equal((await q('select id from public.dossiers where user_id = $1', [T])).length, 2);
+    await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'apres-retour.pdf', 'piece')`, [dT, T, `${T}/${dT}/apres-retour.pdf`]);
+    await rejects(q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'x.pdf', 'piece')`, [dT, T, `${X}/x.pdf`]), /CHEMIN_HORS_ESPACE/);
+    await q(`update public.dossiers set title = 'Après retour arrière' where id = $1`, [dT]);
+    await asSuperuser();
+    await db.exec(RETOUR);
+    // Réinstallation, deux fois : sièges d'origine, aucune adhésion ressuscitée.
+    await db.exec(MIG);
+    await q(`update public.plan_entitlements set member_seats = 9 where plan_id = 'entrepreneur'`);
+    await db.exec(MIG);
+    const apres = await etat();
+    assert.deepEqual([apres.membres, apres.declencheurs, apres.colonnes], ['account_members', 1, 3]);
+    assert.ok(apres.regles >= 19 && apres.garde.includes('account_access'));
+    assert.equal((await q(`select member_seats from public.plan_entitlements where plan_id = 'entrepreneur'`))[0].member_seats, 9, 'rejeu : un réglage du propriétaire n’est pas réécrit');
+    await q(`update public.plan_entitlements set member_seats = 1 where plan_id = 'entrepreneur'`);
+    assert.equal((await q('select count(*)::int as n from public.account_members'))[0].n, 0);
+    assert.equal(await access(L, T), false);
   });
 }
 

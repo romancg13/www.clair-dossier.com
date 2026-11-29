@@ -5,6 +5,7 @@ import { safeEntryName } from "../lib/deliverables-zip";
 import { pendantDepot } from "../lib/pwa";
 import { Seo } from "../lib/seo";
 import { useAuth } from "../lib/auth";
+import { ROLE_LABELS, canWriteShared, loadMemberships, sharedAccess, sharedLabel, type Membership } from "../lib/collaborators";
 import { supabase } from "../lib/supabase";
 import { ArrowRightIcon } from "../components/icons";
 import { hasDossierTrash, logAudit } from "../lib/admin";
@@ -362,6 +363,7 @@ export function DossierDetail() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [trashCap, setTrashCap] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
+  const [shared, setShared] = useState<Membership | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiProgress, setAiProgress] = useState<AiProgress>({ processing: false, detail: null, enabled: false });
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
@@ -410,6 +412,11 @@ export function DossierDetail() {
   const [events, setEvents] = useState<EventRow[]>([]);
 
   const ownerId = dossier?.user_id ?? null;
+  // Dossier d'un autre compte ouvert par un collaborateur : son rôle décide des actions proposées
+  // (la base applique les mêmes règles). Le journal et les échéances restent ceux du titulaire.
+  const isMember = Boolean(dossier && user && !isAdmin && dossier.user_id !== user.id);
+  const canWrite = !isMember || canWriteShared(shared);
+  const journalUser = isMember && dossier ? dossier.user_id : (user?.id ?? "");
 
   useEffect(() => {
     if (!id) {
@@ -451,6 +458,9 @@ export function DossierDetail() {
       setDossier(row);
       if (!active) return;
       setIsAdmin(admin);
+      const mine = row && !admin && user && row.user_id !== user.id ? await loadMemberships(user.id, true) : null;
+      if (!active) return;
+      setShared(row ? sharedAccess(mine ?? [], row.user_id) : null);
       // Dossier d'un client ouvert par l'administration : il quitte « Nouveau ».
       if (admin && row && row.user_id !== user?.id && quotaAware && !row.admin_seen_at) {
         void supabase.from("dossiers").update({ admin_seen_at: new Date().toISOString() }).eq("id", row.id);
@@ -583,7 +593,7 @@ export function DossierDetail() {
       // Nouveau chemin : l'ancien état de lien (« à réimporter ») ne vaut plus.
       setLinks((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== doc.id)));
       await refreshDocs();
-      void logDossierEvent(dossier.id, user.id, "document_reimporte", `« ${doc.file_name} »`).then(
+      void logDossierEvent(dossier.id, journalUser, "document_reimporte", `« ${doc.file_name} »`).then(
         refreshEvents,
       );
     } catch (e) {
@@ -735,7 +745,7 @@ export function DossierDetail() {
     }
     setDossier({ ...dossier, title: value });
     setRenaming(false);
-    void logDossierEvent(dossier.id, user.id, "dossier_renomme", `« ${value} »`).then(refreshEvents);
+    void logDossierEvent(dossier.id, journalUser, "dossier_renomme", `« ${value} »`).then(refreshEvents);
   }
 
   // Dépôt en file d'attente : 3 fichiers en parallèle au plus, un nouvel essai par fichier
@@ -836,7 +846,7 @@ export function DossierDetail() {
       return;
     }
     await refreshDocs();
-    void logDossierEvent(dossier.id, user.id, "document_renomme", `« ${next} »`).then(refreshEvents);
+    void logDossierEvent(dossier.id, journalUser, "document_renomme", `« ${next} »`).then(refreshEvents);
   }
 
   async function handleRecategorize(doc: DocumentRow, cat: string) {
@@ -854,7 +864,7 @@ export function DossierDetail() {
     await refreshDocs();
     void logDossierEvent(
       dossier.id,
-      user.id,
+      journalUser,
       "document_reclasse",
       `« ${doc.file_name} » → ${CATEGORY_LABELS[cat]}`,
     ).then(refreshEvents);
@@ -880,7 +890,7 @@ export function DossierDetail() {
       return n;
     });
     await refreshDocs();
-    void logDossierEvent(dossier.id, user.id, "document_corbeille", `« ${doc.file_name} »`).then(
+    void logDossierEvent(dossier.id, journalUser, "document_corbeille", `« ${doc.file_name} »`).then(
       refreshEvents,
     );
   }
@@ -898,7 +908,7 @@ export function DossierDetail() {
       return;
     }
     await refreshDocs();
-    void logDossierEvent(dossier.id, user.id, "document_restaure", `« ${doc.file_name} »`).then(
+    void logDossierEvent(dossier.id, journalUser, "document_restaure", `« ${doc.file_name} »`).then(
       refreshEvents,
     );
   }
@@ -916,7 +926,7 @@ export function DossierDetail() {
       const del = await supabase.from("dossier_documents").delete().eq("id", doc.id);
       if (del.error) throw del.error;
       await refreshDocs();
-      void logDossierEvent(dossier.id, user.id, "document_supprime", `« ${doc.file_name} »`).then(
+      void logDossierEvent(dossier.id, journalUser, "document_supprime", `« ${doc.file_name} »`).then(
         refreshEvents,
       );
     } catch {
@@ -971,7 +981,7 @@ export function DossierDetail() {
       a.remove();
       URL.revokeObjectURL(url);
       if (dossier && user)
-        void logDossierEvent(dossier.id, user.id, "telechargement_groupe", `${docs.length} pièce(s)`).then(
+        void logDossierEvent(dossier.id, journalUser, "telechargement_groupe", `${docs.length} pièce(s)`).then(
           refreshEvents,
         );
     } finally {
@@ -1052,7 +1062,7 @@ export function DossierDetail() {
       : await supabase.from("dossier_deadlines").insert({
           ...payload,
           dossier_id: dossier.id,
-          user_id: user.id,
+          user_id: journalUser,
         });
     setDlSaving(false);
     if (res.error) {
@@ -1062,7 +1072,7 @@ export function DossierDetail() {
     await reloadDeadlines(dossier.id, setDeadlines);
     void logDossierEvent(
       dossier.id,
-      user.id,
+      journalUser,
       dlEditing ? "echeance_modifiee" : "echeance_creee",
       `« ${payload.title} » (${fmtShort(dlDate)})`,
     ).then(refreshEvents);
@@ -1081,7 +1091,7 @@ export function DossierDetail() {
     }
     await reloadDeadlines(dossier.id, setDeadlines);
     if (!d.done)
-      void logDossierEvent(dossier.id, user.id, "echeance_terminee", `« ${d.title} »`).then(
+      void logDossierEvent(dossier.id, journalUser, "echeance_terminee", `« ${d.title} »`).then(
         refreshEvents,
       );
   }
@@ -1095,7 +1105,7 @@ export function DossierDetail() {
       return;
     }
     await reloadDeadlines(dossier.id, setDeadlines);
-    void logDossierEvent(dossier.id, user.id, "echeance_supprimee", `« ${d.title} »`).then(
+    void logDossierEvent(dossier.id, journalUser, "echeance_supprimee", `« ${d.title} »`).then(
       refreshEvents,
     );
   }
@@ -1237,6 +1247,11 @@ export function DossierDetail() {
                       Propriétaire · {ownerEmail ?? `${dossier.user_id.slice(0, 8)}…`}
                     </p>
                   )}
+                  {shared && (
+                    <p className="mt-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
+                      {sharedLabel(shared)} · {ROLE_LABELS[shared.role]}
+                    </p>
+                  )}
                   <p className="mt-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
                     Créé le {fmtDate(dossier.created_at)}
                     {lastActivity && lastActivity !== dossier.created_at
@@ -1244,7 +1259,7 @@ export function DossierDetail() {
                       : ""}
                   </p>
 
-                  {!renaming && (
+                  {!renaming && canWrite && (
                     <div className="mt-2 flex flex-wrap items-center gap-3">
                       <button
                         type="button"
@@ -1380,7 +1395,7 @@ export function DossierDetail() {
                       onClick={() => setActiveTab("pieces")}
                       className="mt-5 inline-flex items-center gap-2 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800"
                     >
-                      Ajouter des pièces
+                      {canWrite ? "Ajouter des pièces" : "Voir les pièces"}
                       <ArrowRightIcon width={14} height={14} strokeWidth={2} />
                     </button>
                   </div>
@@ -1430,6 +1445,7 @@ export function DossierDetail() {
                           {zipping ? "Préparation…" : "Tout télécharger (.zip)"}
                         </button>
                       )}
+                      {canWrite && (
                       <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
                         {uploading
                           ? uploadProgress
@@ -1449,6 +1465,7 @@ export function DossierDetail() {
                           }}
                         />
                       </label>
+                      )}
                     </div>
                   </div>
 
@@ -1538,7 +1555,7 @@ export function DossierDetail() {
                       >
                         Télécharger la sélection
                       </button>
-                      {docExtras && (
+                      {docExtras && canWrite && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -1599,7 +1616,7 @@ export function DossierDetail() {
                                 doc={doc}
                                 link={links[doc.id]}
                                 onRefreshLink={() => refreshLink(doc)}
-                                onReimport={(f) => void handleReimport(doc, f)}
+                                onReimport={canWrite ? (f) => void handleReimport(doc, f) : undefined}
                                 selected={selectedIds.has(doc.id)}
                                 onToggleSelect={() =>
                                   setSelectedIds((s) => {
@@ -1609,12 +1626,12 @@ export function DossierDetail() {
                                     return n;
                                   })
                                 }
-                                onRename={docExtras ? () => handleRenameDoc(doc) : undefined}
+                                onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
                                 onRecategorize={
-                                  docExtras ? (c) => handleRecategorize(doc, c) : undefined
+                                  docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined
                                 }
-                                onTrash={docExtras ? () => handleTrash(doc) : undefined}
-                                onDelete={!docExtras ? () => handleLegacyDelete(doc) : undefined}
+                                onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
+                                onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                                 busy={busyId === doc.id}
                                 showCategory={false}
                               />
@@ -1636,7 +1653,7 @@ export function DossierDetail() {
                             doc={doc}
                             link={links[doc.id]}
                             onRefreshLink={() => refreshLink(doc)}
-                            onReimport={(f) => void handleReimport(doc, f)}
+                            onReimport={canWrite ? (f) => void handleReimport(doc, f) : undefined}
                             selected={selectedIds.has(doc.id)}
                             onToggleSelect={() =>
                               setSelectedIds((s) => {
@@ -1646,10 +1663,10 @@ export function DossierDetail() {
                                 return n;
                               })
                             }
-                            onRename={docExtras ? () => handleRenameDoc(doc) : undefined}
-                            onRecategorize={docExtras ? (c) => handleRecategorize(doc, c) : undefined}
-                            onTrash={docExtras ? () => handleTrash(doc) : undefined}
-                            onDelete={!docExtras ? () => handleLegacyDelete(doc) : undefined}
+                            onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
+                            onRecategorize={docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined}
+                            onTrash={docExtras && canWrite ? () => handleTrash(doc) : undefined}
+                            onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                             busy={busyId === doc.id}
                           />
                         ))
@@ -1673,7 +1690,7 @@ export function DossierDetail() {
                   )}
 
                   {/* Corbeille (restaurable) — visible seulement si non vide. */}
-                  {docExtras && trashed.length > 0 && (
+                  {docExtras && canWrite && trashed.length > 0 && (
                     <details
                       className="group mt-6 rounded-xl border hairline bg-cream-50"
                       open={trashOpen}
@@ -1708,6 +1725,7 @@ export function DossierDetail() {
                               >
                                 Restaurer
                               </button>
+                              {!isMember && (
                               <button
                                 type="button"
                                 onClick={() => handleHardDelete(doc)}
@@ -1716,6 +1734,7 @@ export function DossierDetail() {
                               >
                                 Supprimer définitivement
                               </button>
+                              )}
                             </div>
                           </li>
                         ))}
@@ -1881,6 +1900,7 @@ export function DossierDetail() {
                   {deadlinesOn ? (
                     <>
                       {/* Ajout / modification d'une échéance. */}
+                      {canWrite && (
                       <form
                         className="mt-5 grid gap-3 rounded-xl bg-cream-50 p-5 sm:grid-cols-2"
                         onSubmit={(e) => {
@@ -1996,6 +2016,7 @@ export function DossierDetail() {
                           )}
                         </div>
                       </form>
+                      )}
 
                       {deadlines.length === 0 ? (
                         <p className="mt-5 text-sm leading-relaxed text-slate-500">
@@ -2051,6 +2072,7 @@ export function DossierDetail() {
                                         {d.description ? ` · ${d.description}` : ""}
                                       </p>
                                     </div>
+                                    {canWrite && (
                                     <div className="flex shrink-0 items-center gap-3">
                                       <button
                                         type="button"
@@ -2083,6 +2105,7 @@ export function DossierDetail() {
                                         Supprimer
                                       </button>
                                     </div>
+                                    )}
                                   </li>
                                 ))}
                               </ul>
