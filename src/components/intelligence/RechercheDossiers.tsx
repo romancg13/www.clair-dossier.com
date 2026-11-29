@@ -6,7 +6,7 @@
 // appel à un modèle, aucune analyse lancée, rien n'est décompté de l'offre.
 import { useCallback, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { lireCorpus } from "../../lib/recherche-dossiers";
+import { RECHERCHE_PARTIELLE, lireCorpus } from "../../lib/recherche-dossiers";
 import { searchPortfolio, type PortfolioEntry, type PortfolioHit } from "../../../supabase/functions/_shared/intelligence/core.ts";
 
 /**
@@ -39,6 +39,6 @@ export function useRechercheDossiers(actif: boolean) {
     [corpus],
   );
 
-  // partiel : le compte dépasse la limite de lecture, la recherche de contenu ne couvre pas tout.
-  return { preparer, chercher, partiel };
+  // mention : le compte dépasse la limite de lecture, la recherche de contenu ne couvre pas tout — on le dit.
+  return { preparer, chercher, mention: partiel ? RECHERCHE_PARTIELLE : null };
 }

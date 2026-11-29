@@ -483,6 +483,7 @@ export function Account() {
                 )}
                 <div aria-live="polite">
                   {q && trouves.length === 0 && passages.length === 0 && <p className="mt-4 text-sm text-slate-600">Aucun dossier ne correspond.</p>}
+                  {q.length >= 3 && recherche.mention && <p className="mt-2 text-xs text-slate-500">{recherche.mention}</p>}
                   {passages.length > 0 && (
                     <>
                       <h3 className="mt-5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Dans vos documents</h3>

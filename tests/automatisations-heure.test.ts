@@ -161,6 +161,7 @@ test('corpus : borne de 4000 lignes atteinte → recherche annoncée partielle ;
   assert.deepEqual([coupe.lignes.length, coupe.partiel], [1000, true], 'suite manquante : partiel, jamais « rien trouvé »');
   const ecran = readFileSync(new URL('../src/components/intelligence/RechercheDossiers.tsx', import.meta.url), 'utf8');
   assert.match(ecran, /\.rpc\("my_dossiers_search_corpus", \{\}, \{ count: "exact" \}\)\.order\("ordre"\)\.range\(debut, fin\)/);
-  assert.match(ecran, /corpus\.partiel \? RECHERCHE_PARTIELLE :/);
+  assert.match(ecran, /partiel \? RECHERCHE_PARTIELLE :/);
+  assert.match(readFileSync(new URL('../src/pages/Account.tsx', import.meta.url), 'utf8'), /recherche\.mention/, 'la mention de recherche partielle est affichée dans Mon compte');
   assert.match(RECHERCHE_PARTIELLE, /Recherche partielle/);
 });
