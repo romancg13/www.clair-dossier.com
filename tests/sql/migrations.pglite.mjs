@@ -5811,5 +5811,230 @@ console.log('\nMax — mémoire privée, journal sans contenu, actions réservé
   });
 }
 
+console.log('\nTesteurs : recette hébergée privée (20261203130000)');
+{
+  const { createHash } = await import('node:crypto');
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261203130000_testeurs.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261203130000_testeurs.down.sql'), 'utf8');
+  const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+  // Le vrai auth.users porte raw_app_meta_data (non modifiable par l'utilisateur) : colonne ajoutée au bouchon.
+  await asSuperuser();
+  await db.exec(`alter table auth.users add column if not exists raw_app_meta_data jsonb not null default '{}'::jsonb`);
+  const inviter = async (email, days = 7) => {
+    await asSuperuser();
+    return (await q('select * from public.tester_invitation_create($1, $2)', [email, days]))[0];
+  };
+  // Compte créé PAR l'invitation (comme essai-acces : app_metadata.testeur_invitation = id).
+  const compteDe = async (inv, email) => {
+    await asSuperuser();
+    const [u] = await q(`insert into auth.users (email, email_confirmed_at, raw_app_meta_data) values ($1, now(), $2) returning id`,
+      [email, JSON.stringify({ testeur_invitation: inv.invitation_id })]);
+    return u.id;
+  };
+  const supprimerCompte = async (where, params) => {
+    await asSuperuser();
+    await q(`delete from auth.users where ${where}`, params);
+  };
+  const entrer = async (jeton, consent = true) => {
+    await asService();
+    const [{ tester_redeem: r }] = await q('select public.tester_redeem($1)', [sha(jeton)]);
+    const [{ tester_activate: u }] = await q('select public.tester_activate($1, $2)', [r.id, consent]);
+    return u;
+  };
+  const derogationsActives = async (u) => {
+    await asSuperuser();
+    return (await q('select count(*)::int as n from public.entitlement_overrides where user_id = $1 and active', [u]))[0].n;
+  };
+  let invA;
+  let TA;
+  let TB;
+
+  await test('création : jeton de 256 bits rendu une fois, seule son empreinte sha256 est stockée', async () => {
+    invA = await inviter('  Testeur-A@Exemple.fr ', 7);
+    assert.match(invA.jeton, /^[0-9a-f]{64}$/);
+    const [r] = await q('select token_hash, email, status, dossier_limit, ai_pages_month, ai_actions_month, budget_cents, expires_at from public.tester_invitations where id = $1', [invA.invitation_id]);
+    assert.equal(r.token_hash, sha(invA.jeton), 'empreinte identique à celle calculée par la fonction Edge');
+    assert.notEqual(r.token_hash, invA.jeton);
+    assert.deepEqual([r.email, r.status, r.dossier_limit, r.ai_pages_month, r.ai_actions_month, r.budget_cents], ['testeur-a@exemple.fr', 'active', 1, 60, 30, 500]);
+    const jours = (new Date(r.expires_at) - Date.now()) / 86400000;
+    assert.ok(jours > 6.99 && jours <= 7, `expiration à 7 jours (${jours})`);
+    await rejects(inviter('testeur-a@exemple.fr'), /TESTEUR_DEJA_INVITE/);
+    await rejects(inviter('pas-une-adresse'), /TESTEUR_EMAIL_INVALIDE/);
+    await rejects(inviter('autre@exemple.fr', 8), /TESTEUR_DUREE_INVALIDE/);
+    await rejects(inviter('prestige.seller@icloud.com'), /TESTEUR_ADRESSE_ADMIN/);
+  });
+
+  await test('RPC réservées : création et révocation refusées à un client, à un anonyme ; internes fermées', async () => {
+    await asUser(A);
+    await rejects(q(`select * from public.admin_create_tester_invitation('x@exemple.fr')`), /TESTEUR_RESERVE_ADMIN/);
+    await rejects(q('select public.admin_revoke_tester_invitation($1)', [invA.invitation_id]), /TESTEUR_RESERVE_ADMIN/);
+    for (const sql of [`select * from public.tester_invitation_create('x@exemple.fr')`, `select public.tester_redeem('${'0'.repeat(64)}')`,
+      `select public.tester_activate('${invA.invitation_id}', true)`, 'select * from public.tester_purge_candidates()', 'select public.tester_purge_call()',
+      `select public.tester_mark_erased('${invA.invitation_id}')`]) {
+      await asUser(A);
+      await rejects(q(sql), /permission denied/);
+    }
+    await asUser(A);
+    assert.equal((await q('select id from public.tester_invitations')).length, 0, 'invitations illisibles par un client');
+    await asAnon();
+    await rejects(q(`select * from public.admin_create_tester_invitation('x@exemple.fr')`), /permission denied/);
+    await rejects(q('select id from public.tester_invitations'), /permission denied/);
+    // L'administration crée, lit et révoque.
+    await asUser(ADMIN);
+    const [c] = await q(`select * from public.admin_create_tester_invitation('par-console@exemple.fr', 3)`);
+    assert.match(c.jeton, /^[0-9a-f]{64}$/);
+    const [r] = await q('select created_by, email from public.tester_invitations where id = $1', [c.invitation_id]);
+    assert.deepEqual([r.created_by, r.email], [ADMIN, 'par-console@exemple.fr']);
+    assert.equal((await q('select public.admin_revoke_tester_invitation($1) as ok', [c.invitation_id]))[0].ok, true);
+  });
+
+  await test('entrée : jeton inconnu refusé ; accord exigé ; compte préexistant jamais rattaché', async () => {
+    await asService();
+    await rejects(q('select public.tester_redeem($1)', [sha('jeton-inconnu')]), /TESTEUR_JETON_INVALIDE/);
+    const [{ tester_redeem: r }] = await q('select public.tester_redeem($1)', [sha(invA.jeton)]);
+    assert.equal(r.consent_at, null);
+    assert.equal(r.token_hash, sha(invA.jeton));
+    // Une adresse déjà inscrite sans lien avec l'invitation n'est jamais rattachée.
+    await asSuperuser();
+    await q(`insert into auth.users (email, email_confirmed_at) values ('testeur-a@exemple.fr', now())`);
+    await asService();
+    await rejects(q('select public.tester_activate($1, true)', [r.id]), /TESTEUR_COMPTE_EXISTANT/);
+    await supprimerCompte(`email = 'testeur-a@exemple.fr'`);
+    TA = await compteDe(invA, 'testeur-a@exemple.fr');
+    await asService();
+    await rejects(q('select public.tester_activate($1, false)', [r.id]), /TESTEUR_ACCORD_REQUIS/);
+  });
+
+  await test('dérogation : 1 dossier, 60 pages, 30 questions, échéance = expiration ; aucun droit d’administration', async () => {
+    assert.equal(await entrer(invA.jeton, true), TA);
+    await asSuperuser();
+    const [e] = await q('select dossier_limit, override_mode from public.dossier_entitlement($1)', [TA]);
+    assert.deepEqual([e.dossier_limit, e.override_mode], [1, 'custom_limit']);
+    const [qa] = await q('select pages_limit, actions_limit from public.ai_quota_state($1)', [TA]);
+    assert.deepEqual([qa.pages_limit, qa.actions_limit], [60, 30]);
+    const [o] = await q('select o.expires_at, t.expires_at as fin, t.uses, t.consent_at from public.entitlement_overrides o join public.tester_invitations t on t.override_id = o.id where t.id = $1', [invA.invitation_id]);
+    assert.equal(new Date(o.expires_at).getTime(), new Date(o.fin).getTime());
+    assert.equal(o.uses, 1);
+    assert.notEqual(o.consent_at, null);
+    assert.equal((await q('select public.client_subscription_active($1) as ok', [TA]))[0].ok, true, 'espace client ouvert par la dérogation');
+    await asUser(TA);
+    assert.equal((await q('select public.is_admin() as a'))[0].a, false);
+    assert.equal((await q('select public.is_active_tester() as t'))[0].t, true);
+    const [s] = await q('select * from public.my_tester_status()');
+    assert.deepEqual([s.status, s.dossier_limit, s.ai_pages_month, s.ai_actions_month, s.budget_cents], ['active', 1, 60, 30, 500]);
+    assert.equal(Object.hasOwn(s, 'token_hash'), false, 'jamais l’empreinte côté testeur');
+    // Seconde entrée (autre appareil) : même compte, une seule dérogation.
+    assert.equal(await entrer(invA.jeton, false), TA);
+    assert.equal(await derogationsActives(TA), 1);
+  });
+
+  await test('isolation : un testeur ne voit ni l’invitation, ni les avis, ni les dossiers d’un autre', async () => {
+    const invB = await inviter('testeur-b@exemple.fr');
+    TB = await compteDe(invB, 'testeur-b@exemple.fr');
+    assert.equal(await entrer(invB.jeton), TB);
+    const dA = await insertDossier(TA, { status: 'brouillon', title: 'Essai A' });
+    await asUser(TA);
+    await q(`insert into public.tester_feedback (note, message) values (4, 'Clair et rapide.')`);
+    await rejects(q(`insert into public.tester_feedback (user_id, message) values ($1, 'usurpé')`, [TB]), /row-level security/);
+    await rejects(q(`insert into public.tester_feedback (message) values ('   ')`), /check constraint/);
+    await asUser(TB);
+    assert.equal((await q('select id from public.tester_feedback')).length, 0);
+    assert.equal((await q('select id from public.dossiers where id = $1', [dA])).length, 0);
+    assert.equal((await q('select id from public.tester_invitations')).length, 0);
+    assert.equal((await q('select * from public.my_tester_status()'))[0].budget_cents, 500);
+    // Un client ordinaire n'a pas de statut de testeur et ne peut pas laisser d'avis.
+    await asUser(A);
+    assert.equal((await q('select * from public.my_tester_status()')).length, 0);
+    await rejects(q(`insert into public.tester_feedback (message) values ('hors essai')`), /row-level security/);
+    await asUser(ADMIN);
+    assert.ok((await q('select id from public.tester_feedback')).length >= 1, 'l’administration lit les avis');
+  });
+
+  await test('révocation : entrée refusée, dérogation coupée, effacement programmé', async () => {
+    await asUser(ADMIN);
+    const [inv] = await q(`select id, token_hash from public.tester_invitations where email = 'testeur-b@exemple.fr'`);
+    assert.equal((await q('select public.admin_revoke_tester_invitation($1) as ok', [inv.id]))[0].ok, true);
+    await asService();
+    await rejects(q('select public.tester_redeem($1)', [inv.token_hash]), /TESTEUR_REVOQUE/);
+    assert.equal(await derogationsActives(TB), 0);
+    const [e] = await q('select override_mode from public.dossier_entitlement($1)', [TB]);
+    assert.equal(e.override_mode, null);
+    await asUser(TB);
+    assert.equal((await q('select public.is_active_tester() as t'))[0].t, false);
+    await asService();
+    assert.ok((await q('select invitation_id, user_id from public.tester_purge_candidates()')).some((c) => c.user_id === TB));
+  });
+
+  await test('expiration et effacement : refus clair, comptes listés, invitation vidée après suppression', async () => {
+    await asSuperuser();
+    await q(`update public.tester_invitations set expires_at = now() - interval '1 minute' where user_id = $1`, [TA]);
+    await asService();
+    await rejects(q('select public.tester_redeem($1)', [sha(invA.jeton)]), /TESTEUR_EXPIRE/);
+    const cands = await q('select invitation_id, user_id from public.tester_purge_candidates()');
+    assert.ok(cands.some((c) => c.user_id === TA) && cands.some((c) => c.user_id === TB));
+    await asSuperuser();
+    assert.equal((await q('select status from public.tester_invitations where id = $1', [invA.invitation_id]))[0].status, 'expiree');
+    assert.equal(await derogationsActives(TA), 0);
+    // Tant que le compte existe, l'invitation n'est pas marquée effacée.
+    await asService();
+    assert.equal((await q('select public.tester_mark_erased($1) as ok', [invA.invitation_id]))[0].ok, false);
+    // essai-acces supprime fichiers puis compte (eraseAccount) ; ici, la suppression du compte.
+    await supprimerCompte('id = $1', [TA]);
+    await asService();
+    assert.equal((await q('select public.tester_mark_erased($1) as ok', [invA.invitation_id]))[0].ok, true);
+    await asSuperuser();
+    const [r] = await q('select status, email, user_id from public.tester_invitations where id = $1', [invA.invitation_id]);
+    assert.deepEqual([r.status, r.email, r.user_id], ['effacee', null, null]);
+    assert.equal((await q(`select user_id from public.tester_feedback where message = 'Clair et rapide.'`))[0].user_id, null, 'avis conservé sans lien avec le compte');
+    await asService();
+    await rejects(q('select public.tester_redeem($1)', [sha(invA.jeton)]), /TESTEUR_DONNEES_SUPPRIMEES/);
+  });
+
+  await test('suppression par le testeur lui-même : le lien ne recrée jamais de compte', async () => {
+    const inv = await inviter('testeur-d@exemple.fr');
+    const TD = await compteDe(inv, 'testeur-d@exemple.fr');
+    await entrer(inv.jeton);
+    await supprimerCompte('id = $1', [TD]); // delete-account
+    await asService();
+    await rejects(q('select public.tester_redeem($1)', [sha(inv.jeton)]), /TESTEUR_DONNEES_SUPPRIMEES/);
+  });
+
+  await test('appel quotidien : aucun appel sans l’adresse des fonctions dans le coffre ; appel unique sinon', async () => {
+    await asSuperuser();
+    const appels = async () => (await q(`select count(*)::int as n from net.calls where url like '%/essai-acces'`))[0].n;
+    const avant = await appels();
+    assert.ok((await q('select public.tester_purge_call() as n'))[0].n >= 1);
+    assert.equal(await appels(), avant, 'production : pas de coffre ni d’adresse → aucun appel');
+    await db.exec(`create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);`);
+    await q(`insert into vault.decrypted_secrets values ('clairdossier_functions_url', 'https://recette-exemple.supabase.co/functions/v1'), ('clairdossier_ai_worker_token', 'jeton-serveur')`);
+    await q('select public.tester_purge_call()');
+    const [c] = await q(`select url, body from net.calls where url like '%/essai-acces' order by id desc limit 1`);
+    assert.deepEqual([c.url, c.body], ['https://recette-exemple.supabase.co/functions/v1/essai-acces', { action: 'purge' }]);
+    await q(`update vault.decrypted_secrets set decrypted_secret = 'https://recette-exemple.supabase.co/x' where name = 'clairdossier_functions_url'`);
+    const n = await appels();
+    await q('select public.tester_purge_call()');
+    assert.equal(await appels(), n, 'adresse mal formée : aucun appel');
+    await q(`update vault.decrypted_secrets set decrypted_secret = null`);
+  });
+
+  await test('retour arrière : tables et fonctions retirées, dérogations coupées ; réinstallation rejouable', async () => {
+    const invC = await inviter('testeur-c@exemple.fr');
+    const TC = await compteDe(invC, 'testeur-c@exemple.fr');
+    await entrer(invC.jeton);
+    await asSuperuser();
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regclass('public.tester_invitations') as t, to_regclass('public.tester_feedback') as f,
+        to_regprocedure('public.tester_activate(uuid, boolean)') as a, to_regprocedure('public.admin_create_tester_invitation(text, integer)') as c`);
+    assert.deepEqual([r.t, r.f, r.a, r.c], [null, null, null, null]);
+    assert.equal(await derogationsActives(TC), 0);
+    await asSuperuser();
+    await db.exec(RETOUR);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    const inv = await inviter('testeur-c@exemple.fr');
+    assert.match(inv.jeton, /^[0-9a-f]{64}$/);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);
