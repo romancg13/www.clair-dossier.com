@@ -64,7 +64,7 @@ export function DossierCardMenu({
         aria-controls={open ? menuId : undefined}
         aria-label={`Actions pour le dossier « ${dossierLabel} »`}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full border hairline-strong bg-white text-navy-900 transition-colors hover:border-gold-500 hover:bg-cream-100"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-full border hairline-strong bg-white text-navy-900 transition-colors hover:border-gold-500 hover:bg-cream-100"
       >
         <span aria-hidden="true" className="text-lg font-semibold leading-none tracking-[0.08em]">
           …
