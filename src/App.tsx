@@ -163,12 +163,28 @@ const DemoDossier =
     ? lazy(() => import('./pages/DemoDossier').then((m) => ({ default: m.DemoDossier })))
     : null;
 
+// Démonstration isolée : écran d'entrée « un profil = un clic », seulement dans un build VITE_DEMO_BACKEND=1.
+const DemoEntree =
+  import.meta.env.VITE_DEMO_BACKEND === '1'
+    ? lazy(() => import('./demo/ui/Entree').then((m) => ({ default: m.Entree })))
+    : null;
+
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         {import.meta.env.VITE_RECETTE === '1' && recetteRoutes()}
         <Route index element={<Home />} />
+        {DemoEntree && (
+          <Route
+            path="demonstration"
+            element={
+              <Suspense fallback={<RouteFallback />}>
+                <DemoEntree />
+              </Suspense>
+            }
+          />
+        )}
         {DemoDossier && (
           <Route
             path="demo"

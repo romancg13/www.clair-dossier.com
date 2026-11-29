@@ -10,6 +10,7 @@
     "check:routes": "node scripts/check-routes.mjs",
     "prerender": "NODE_ENV=production tsx scripts/prerender.ts",
     "build": "npm run gen:md && npm run gen:sitemap && tsc -p tsconfig.json && vite build && npm run prerender",
+    "build:demo": "node --import tsx scripts/demo/build.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test tests/*.test.ts",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.1.0",
+    "@electric-sql/pglite": "^0.6.1",
     "@pdf-lib/fontkit": "1.1.1",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
