@@ -1686,3 +1686,6 @@ directive_finale: >
 
   EXÉCUTE MAINTENANT.
 ```
+
+| 29/11/2026 | Démo isolée déployée : https://clairdossier-demo-aeme9nzdk-clair-dossier.vercel.app/demonstration (projet Vercel `clairdossier-demo`, prévisualisation, sans domaine, noindex) — build `npm run build:demo` du commit `dd6b6fc` ; base embarquée dans le navigateur (43 migrations réelles), aucune requête vers Supabase de production (compteur de refus = 0), 0 lien de paiement LIVE. Vérifié dans le navigateur déployé : entrée par profil (Mon compte en 0,5 s), urgence affichée en tête, création de dossier avec 3 pièces → premiers résultats 3,5 s, six documents publiés 9,6 s ; catalogue sur devis, collaborateur, console d'administration, assistant (règles) vérifiés sur le serveur local du même build. | DÉMO |
+| 29/11/2026 | Production NON modifiée : `main` = `62f010e`, aucune migration, aucun secret, aucune fusion. État : DEMO_PRETE_A_VALIDER. | PRODUCTION RÉELLE (inchangée) |
