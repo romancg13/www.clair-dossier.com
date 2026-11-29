@@ -8,7 +8,6 @@ import {
   ETATS,
   correspond,
   elementsAttention,
-  entreeActive,
   etatDossier,
   joursRestants,
   lireDernierDossier,
@@ -116,53 +115,38 @@ test('dépôt rapide : réserve en mémoire, vidée à la lecture', () => {
   assert.doesNotMatch(lire('src/lib/depot-rapide.ts'), /localStorage|sessionStorage|indexedDB/i);
 });
 
-test('navigation du client : quatre entrées au plus, la bonne est active', () => {
-  assert.equal(entreeActive('/compte', ''), 'accueil');
-  assert.equal(entreeActive('/compte', '#dossiers'), 'dossiers');
-  assert.equal(entreeActive('/compte/dossier/abc', ''), 'dossiers');
-  assert.equal(entreeActive('/dossier/nouveau', ''), 'dossiers');
-  assert.equal(entreeActive('/compte', '#assistant'), 'assistant');
-  assert.equal(entreeActive('/compte', '#parametres'), 'compte');
-  assert.equal(entreeActive('/compte', '#installer'), 'compte');
-  assert.equal(entreeActive('/compte', '#main'), 'accueil', 'lien d’évitement : pas une ancre de la page');
-  assert.equal(entreeActive('/tarifs', ''), null);
-  const nav = lire('src/components/account/ClientNav.tsx');
-  assert.equal((nav.match(/cle: '/g) ?? []).length, 4);
-  assert.match(nav, /safe-area-inset-bottom/);
-  assert.match(nav, /aria-current/);
-  // Un seul menu : la même liste sert à l'en-tête (ordinateur) et à la barre basse (mobile).
-  assert.equal((nav.match(/<nav\b/g) ?? []).length, 1);
+test('navigation historique : la même barre pour tous, aucune navigation propre à l’espace client', () => {
   const layout = lire('src/components/Layout.tsx');
-  assert.match(layout, /<ClientNav \/>/);
-  assert.match(layout, /<Nav \/>/, 'la navigation publique reste pour les visiteurs');
+  assert.match(layout, /<Nav \/>/);
+  assert.doesNotMatch(layout, /ClientNav|estInstallee/);
 });
 
-test('Mon compte : les dossiers d’abord, ordre imposé des blocs', () => {
+test('Mon compte ORIGINAL : ordre historique des blocs, apports V20 discrets et à un seul endroit', () => {
   const page = lire('src/pages/Account.tsx');
-  const ordre = ['<CreerDossier', 'id="dossiers"', '<Attention', 'id="assistant"', '<PersonalizeSpace', 'id="parametres"'];
-  const positions = ordre.map((repere) => page.indexOf(repere, page.indexOf('return (')));
+  const corps = page.slice(page.indexOf('return ('));
+  // Ordre de la page d'origine (production 62f010e) : profil, options, application, analyse, abonnement, brouillons, dossiers.
+  const ordre = ['<ProfilePanel', '<MailConnect', '<PersonalizeSpace', '<InstallApp', '<AiAccountPanel', '<SubscriptionPanel', '<DraftsPanel', 'Vos dossiers'];
+  const positions = ordre.map((repere) => corps.indexOf(repere));
   positions.forEach((p, i) => assert.ok(p > 0, `repère absent : ${ordre[i]}`));
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'ordre : créer, dossiers, attention, assistant, personnaliser, paramètres');
-  // Second niveau : rien de ce qui suit n'est monté avant l'ouverture des paramètres ou de l'assistant.
-  const parametres = page.slice(page.indexOf('id="parametres"'));
-  for (const bloc of ['<ProfilePanel', '<MailConnect', '{!paidPlan && abonnement}', '<Collaborators', '<AiAccountPanel', '<PushToggle', '<InstallApp', '<DeleteAccount', 'Se déconnecter']) {
-    assert.ok(parametres.includes(bloc), `${bloc} reste accessible dans les paramètres`);
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'ordre historique');
+  // Apports V20, montés une seule fois et invisibles tant qu'ils ne servent pas (composants vides sans migration).
+  for (const bloc of ['<PersonalizeSpace', '<PushToggle', '<Collaborators', '<DeleteAccount', '<InstallApp', '<EspaceIntelligence']) {
+    assert.equal(corps.split(bloc).length, 2, `${bloc} : un seul endroit`);
   }
-  assert.match(page, /useState\(false\);\n[^]*assistantOuvert && <EspaceIntelligence\b/, 'assistant : jamais ouvert d’office');
-  assert.match(page, /parametresMontes && \(/, 'paramètres : montés à la première ouverture seulement');
-  // Abonnement (panneau gelé, inchangé) : dans les paramètres, ou en tête au retour d'un paiement.
-  assert.match(page, /const abonnement = \([^]*?<SubscriptionPanel paidReturn=\{Boolean\(paidPlan\)\} \/>/);
-  assert.match(page, /\{paidPlan && abonnement\}/);
-  assert.match(page, /Reprendre/);
-  assert.match(page, /Archives et corbeille/);
-  assert.match(page, /<DraftsPanel \/>/);
-  // Un seul champ de recherche : titres et contenu de tous les dossiers.
+  // Une seule ligne d'urgence, seulement si une échéance est dépassée.
+  assert.match(corps, /lateCount > 0 && \(/);
+  assert.match(page, /\.lt\('due_date', today\)/);
+  // Un seul champ de recherche : titres, et contenu de tous les dossiers dans le build ClairDossier IA.
   assert.equal((page.match(/type="search"/g) ?? []).length, 1);
-  assert.match(page, /useRechercheDossiers\(/);
-  assert.doesNotMatch(lire('src/components/intelligence/EspaceIntelligence.tsx'), /À décider maintenant|Depuis votre dernière visite/, 'réunis dans le bloc d’attention');
-  // Les libellés d'état viennent de la logique testée, pas d'un texte recopié dans la page.
-  assert.match(page, /ETATS\[/);
-  assert.match(page, /rpc\('my_dossiers_state'\)|useAttention\(/);
+  assert.match(page, /useRechercheDossiers\(INTELLIGENCE\)/);
+  // Dernier dossier ouvert retenu ; dépôt rapide conservé (fichiers glissés sur « Vos dossiers »), sans bouton de plus.
+  assert.match(page, /memoriserDernierDossier\(d\.id\)/);
+  assert.match(page, /deposerPourCreation\(files\)/);
+  assert.equal((corps.match(/Créer un dossier/g) ?? []).length, 1, 'un seul bouton « Créer un dossier »');
+  // Ancres utilisées ailleurs (quota, invitation, installation) : toujours présentes.
+  for (const ancre of ['profil', 'abonnement', 'collaborateurs', 'personnaliser', 'dossiers']) assert.match(corps, new RegExp(`id="${ancre}"`), ancre);
+  // Rien de la refonte écartée par le fondateur.
+  assert.doesNotMatch(page, /CreerDossier|<Attention\b|Paramètres du compte|Archives et corbeille/);
 });
 
 test('attention : « documents prêts » une seule fois par dossier, au nom du dossier', () => {

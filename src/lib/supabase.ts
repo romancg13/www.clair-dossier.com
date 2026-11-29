@@ -15,12 +15,6 @@ if (!isSupabaseConfigured && import.meta.env.DEV) {
   );
 }
 
-// Démonstration isolée (build VITE_DEMO_BACKEND=1 uniquement, docs/recette/DEMO.md) : les requêtes du
-// client sont servies dans le navigateur, sans aucun serveur. Hors de ce build, la branche est éliminée
-// à la compilation : ni src/demo ni PGlite ne partent en production (tests/demo-build.test.ts).
-const demoFetch: typeof fetch | undefined =
-  import.meta.env.VITE_DEMO_BACKEND === '1' ? (input, init) => import('../demo/fetch').then((m) => m.demoFetch(input, init)) : undefined;
-
 // Client unique partagé. Les pages marketing fonctionnent même sans config
 // (isSupabaseConfigured permet de dégrader proprement les écrans de compte).
 export const supabase = createClient(url || 'https://placeholder.supabase.co', anonKey || 'placeholder', {
@@ -30,5 +24,4 @@ export const supabase = createClient(url || 'https://placeholder.supabase.co', a
     detectSessionInUrl: true,
     storageKey: 'clairdossier-auth',
   },
-  ...(demoFetch ? { global: { fetch: demoFetch } } : {}),
 });

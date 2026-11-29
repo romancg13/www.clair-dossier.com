@@ -269,7 +269,7 @@ export const features: Feature[] = [
     benefit:
       "Vos dates clés restent visibles à côté des pièces, là où vous suivez le dossier.",
     example:
-      "Vous indiquez l'« Échéance de paiement » en créant un dossier « Facture / paiement » : elle apparaît dans le suivi du dossier, sous « Dates renseignées à la création ».",
+      "Vous indiquez l'« Échéance de paiement » en créant un dossier « Facture / paiement » : elle apparaît dans l'onglet « Échéances » du dossier, sous « Dates renseignées à la création ».",
     limit:
       "Aucun rappel n'est envoyé à votre place aujourd'hui : cette possibilité est à l'étude.",
   },

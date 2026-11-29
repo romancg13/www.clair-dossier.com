@@ -10,7 +10,6 @@
     "check:routes": "node scripts/check-routes.mjs",
     "prerender": "NODE_ENV=production tsx scripts/prerender.ts",
     "build": "npm run gen:md && npm run gen:sitemap && tsc -p tsconfig.json && vite build && npm run prerender",
-    "build:demo": "node --import tsx scripts/demo/build.mjs",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test tests/*.test.ts",

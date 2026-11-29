@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { zipSync } from "fflate";
 import { safeEntryName } from "../lib/deliverables-zip";
 import { pendantDepot } from "../lib/pwa";
@@ -63,7 +63,7 @@ import {
   type LinkState,
 } from "../lib/document-links";
 import { libelleAvancement } from "../lib/depot-reprenable";
-import { destinationOnglet, etatDossier, titrePropose, titreProvisoire, type EtatDossier, type Onglet } from "../lib/espace-dossier";
+import { etatDossier, titrePropose, titreProvisoire, type EtatDossier } from "../lib/espace-dossier";
 import { readVisit } from "../lib/last-visit";
 import { CLE_TITRE_PROVISOIRE } from "../lib/dossier-auto";
 import { memoriserDernierDossier } from "../lib/compte-accueil";
@@ -75,7 +75,7 @@ import { memoriserDernierDossier } from "../lib/compte-accueil";
  * VITE_AI_ENGINE=1 (voir docs/MOTEUR_IA.md).
  */
 const AI_ENGINE = import.meta.env.VITE_AI_ENGINE === "1";
-// ClairDossier IA (un seul bouton, dans l'en-tête du dossier) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
+// ClairDossier IA à droite de « Vos résultats » : build VITE_INTELLIGENCE=1 + migration 20261126120000.
 const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === "1";
 
 type DossierRow = {
@@ -137,21 +137,14 @@ const PIECES_PAGE = 50;
 /** Nombre de fichiers nommés dans un message de dépôt (au-delà : « … »). */
 const UPLOAD_NOTES_SHOWN = 5;
 
-/** Titre provisoire : repère « déjà proposé » sur cet appareil, si le dossier n'a pas pu être mis à jour. */
-const TITRE_PROPOSE = "clairdossier_titre_propose:";
+type TabId = "apercu" | "pieces" | "echeances" | "dashboard" | "activite";
 
-// Boutons de la page : cibles de 44 px au moins sur mobile, mouvement coupé si l'appareil le demande.
-const BTN_PRIMARY =
-  "sheen inline-flex min-h-11 items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5 disabled:opacity-70 motion-reduce:transition-none motion-reduce:hover:translate-y-0";
-const BTN_SECONDARY =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border hairline-strong bg-white px-5 py-2.5 text-sm font-semibold text-navy-900 transition-colors hover:bg-cream-100 disabled:opacity-60";
-const BTN_SMALL =
-  "inline-flex min-h-11 items-center rounded-full border hairline-strong bg-white px-4 py-2 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100 disabled:opacity-60 sm:min-h-0";
-const LINK_SMALL =
-  "inline-flex min-h-11 items-center text-xs font-medium text-navy-900 underline decoration-gold-500 underline-offset-4 transition-colors hover:text-gold-700 disabled:opacity-50 sm:min-h-0";
+/** Titre provisoire déjà proposé sur cet appareil (repère local, si l'écriture du dossier est refusée). */
+const TITRE_PROPOSE = "clairdossier_titre_propose:";
+/** Pastille de la ligne d'état réel (affichée seulement quand le moteur a quelque chose à dire). */
 const TON_DOT: Record<EtatDossier["ton"], string> = {
   travail: "bg-gold-500 motion-safe:animate-pulse",
-  pret: "bg-navy-900",
+  pret: "bg-emerald-600",
   attention: "bg-amber-500",
   neutre: "bg-slate-400",
 };
@@ -252,7 +245,7 @@ function DocRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => void openFresh(e, false)}
-                className="inline-flex min-h-11 items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700"
+                className="inline-flex min-h-[40px] items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700"
               >
                 Visualiser
               </a>
@@ -260,7 +253,7 @@ function DocRow({
                 href={dlHref ?? "#"}
                 download={dlName}
                 onClick={(e) => void openFresh(e, true)}
-                className="inline-flex min-h-11 items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700"
+                className="inline-flex min-h-[40px] items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700"
               >
                 Télécharger
               </a>
@@ -269,7 +262,7 @@ function DocRow({
             <>
               <span className="text-xs font-medium text-gold-700">Fichier à réimporter</span>
               {onReimport && (
-                <label className="inline-flex min-h-11 cursor-pointer items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700">
+                <label className="inline-flex min-h-[40px] cursor-pointer items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700">
                   Réimporter
                   <input
                     type="file"
@@ -296,7 +289,7 @@ function DocRow({
                     await onRefreshLink();
                     setRetrying(false);
                   }}
-                  className="inline-flex min-h-11 items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700 disabled:opacity-60"
+                  className="inline-flex min-h-[40px] items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700 disabled:opacity-60"
                 >
                   {retrying ? "…" : "Réessayer"}
                 </button>
@@ -317,7 +310,7 @@ function DocRow({
               aria-expanded={menuOpen}
               aria-label={`Autres actions pour ${doc.file_name}`}
               disabled={busy}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full px-2 font-semibold text-slate-500 transition-colors hover:bg-cream-100 hover:text-navy-900 disabled:opacity-50"
+              className="grid min-h-[40px] min-w-[40px] place-items-center rounded-full px-2 font-semibold text-slate-500 transition-colors hover:bg-cream-100 hover:text-navy-900 disabled:opacity-50"
             >
               •••
             </button>
@@ -333,7 +326,7 @@ function DocRow({
                 setMenuOpen(false);
                 onRename();
               }}
-              className="min-h-11 rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100 sm:min-h-0"
+              className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100"
             >
               Renommer
             </button>
@@ -347,7 +340,7 @@ function DocRow({
                   setMenuOpen(false);
                   onRecategorize(e.target.value);
                 }}
-                className="min-h-11 rounded-lg border hairline-strong bg-white px-2 py-1.5 text-xs text-navy-900 sm:min-h-0"
+                className="rounded-lg border hairline-strong bg-white px-2 py-1.5 text-xs text-navy-900"
               >
                 {PIECE_CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -364,7 +357,7 @@ function DocRow({
                 setMenuOpen(false);
                 onTrash();
               }}
-              className="min-h-11 rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100 sm:min-h-0"
+              className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100"
             >
               Mettre à la corbeille
             </button>
@@ -376,7 +369,7 @@ function DocRow({
                 setMenuOpen(false);
                 onDelete();
               }}
-              className="min-h-11 rounded-full px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 sm:min-h-0"
+              className="rounded-full px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
             >
               Supprimer définitivement
             </button>
@@ -391,9 +384,6 @@ export function DossierDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  // Anciens liens (cinq onglets : « ?onglet=pieces », « #echeances »…) : menés au bon endroit des trois nouveaux.
-  const destination = useMemo(() => destinationOnglet(location.search, location.hash), [location.search, location.hash]);
   const [dossier, setDossier] = useState<DossierRow | null>(null);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const [links, setLinks] = useState<Record<string, LinkState>>({});
@@ -407,16 +397,12 @@ export function DossierDetail() {
   const [aiProgress, setAiProgress] = useState<AiProgress>(AI_IDLE);
   // Nombre de points à vérifier (0 sans analyse) : rapporté par le bloc d'attention.
   const [verifier, setVerifier] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(false);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [delivering, setDelivering] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [zipping, setZipping] = useState(false);
-  const [activeTab, setActiveTab] = useState<Onglet>(destination.onglet);
-  const [activityOpen, setActivityOpen] = useState(destination.ancre === "activite");
-  const [prevOpen, setPrevOpen] = useState(false);
-  const [dlFormOpen, setDlFormOpen] = useState(false);
-  // Confirmation du dernier dépôt (« 3 pièces déposées. ») : un fait, affiché là où le dépôt a été lancé.
-  const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>("apercu");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Capacités (migration gestion documentaire appliquée ou non).
@@ -468,21 +454,19 @@ export function DossierDetail() {
     }
   }, [id]);
 
-  // Adresse changée (notification, ancien lien) : l'onglet suit ; puis la section demandée est amenée à l'écran.
-  useEffect(() => {
-    setActiveTab(destination.onglet);
-    if (destination.ancre === "activite") setActivityOpen(true);
-  }, [destination]);
-  useEffect(() => {
-    if (!loading && destination.ancre) document.getElementById(destination.ancre)?.scrollIntoView({ block: "start" });
-  }, [loading, destination]);
-
   const ownerId = dossier?.user_id ?? null;
   // Dossier d'un autre compte ouvert par un collaborateur : son rôle décide des actions proposées
   // (la base applique les mêmes règles). Le journal et les échéances restent ceux du titulaire.
   const isMember = Boolean(dossier && user && !isAdmin && dossier.user_id !== user.id);
   // Commandes rapides : seulement pour le titulaire, et seulement quand l'assistant est affiché.
-  const askIa = INTELLIGENCE && user && dossier?.user_id === user.id ? setIaDraft : undefined;
+  // Une commande lancée d'un autre onglet ouvre l'UNIQUE assistant, à droite de « Vos résultats ».
+  const askIa =
+    INTELLIGENCE && user && dossier?.user_id === user.id
+      ? (texte: string) => {
+          setActiveTab("dashboard");
+          setIaDraft(texte);
+        }
+      : undefined;
   const canWrite = !isMember || canWriteShared(shared);
   const journalUser = isMember && dossier ? dossier.user_id : (user?.id ?? "");
   // Corbeille et remplacement du fichier d'une pièce : titulaire (ou équipe) seulement. La base les
@@ -528,8 +512,7 @@ export function DossierDetail() {
       if (row?.deleted_at && !admin) row = null;
       setDossier(row);
       if (!active) return;
-      // « Reprendre » de Mon compte : le dernier dossier réellement ouvert, quelle que soit la porte d'entrée
-      // (création, notification, lien direct, recherche).
+      // « Mon compte » retient le dernier dossier réellement ouvert, quelle que soit la porte d'entrée.
       if (row) memoriserDernierDossier(row.id);
       setIsAdmin(admin);
       const mine = row && !admin && user && row.user_id !== user.id ? await loadMemberships(user.id, true) : null;
@@ -682,9 +665,9 @@ export function DossierDetail() {
   }
 
   const answers = dossier?.answers ?? {};
-  const answerEntries = Object.entries(answers).filter(([, v]) => typeof v === "string" && v.trim());
+  const answerEntries = Object.entries(answers).filter(([, v]) => v?.trim());
   const dateEntries = answerEntries.filter(([k]) => isDateKey(k));
-  const situation = typeof answers.situation === "string" ? answers.situation.trim() : "";
+  const situation = answers.situation?.trim();
   const pieces = documents.filter((d) => d.kind !== "deliverable" && !d.deleted_at);
   const trashed = documents.filter((d) => d.kind !== "deliverable" && Boolean(d.deleted_at));
   const deliverables = documents.filter((d) => d.kind === "deliverable" && !d.deleted_at);
@@ -846,7 +829,6 @@ export function DossierDetail() {
   async function handleUpload(input: File[]) {
     if (input.length === 0 || !dossier || !user || !ownerId) return;
     setActionError(null);
-    setUploadNote(null);
     setFailedUploads([]);
     // Archive ZIP (même renommée) : ouverte ici, ses fichiers sont déposés un par un.
     const { files, skipped } = await expandArchives(input);
@@ -904,6 +886,7 @@ export function DossierDetail() {
         { onProgress: (done) => setUploadProgress({ done, total }) },
       ));
       await refreshDocs();
+      if (ok.length) setActiveTab("pieces");
       setFailedUploads(failed.map((f) => f.item));
       if (failed.length) {
         const named = failed
@@ -916,7 +899,6 @@ export function DossierDetail() {
         notes.unshift(`${ok.length} / ${total} déposées.`);
       }
       setActionError(notes.length ? notes.join(" ") : null);
-      if (ok.length && !notes.length) setUploadNote(`${ok.length} pièce${ok.length > 1 ? "s" : ""} déposée${ok.length > 1 ? "s" : ""}.`);
     } finally {
       setUploading(false);
       setUploadProgress(null);
@@ -1195,7 +1177,6 @@ export function DossierDetail() {
       `« ${payload.title} » (${fmtShort(dlDate)})`,
     ).then(refreshEvents);
     resetDeadlineForm();
-    setDlFormOpen(false);
   }
 
   async function handleToggleDeadline(d: DeadlineRow) {
@@ -1270,16 +1251,17 @@ export function DossierDetail() {
     analyseEnCours: aiProgress.processing,
     reprise: aiProgress.retrying,
     pause: aiProgress.paused,
-    resultats: deliverables.length > 0,
+    resultats: aiDeliverables.length > 0,
     // Publiés depuis la dernière visite sur cet appareil (ou première visite) : « prêts » ; sinon « à jour ».
     nouveaux: !lastVisit || lastResultAt > Date.parse(lastVisit.at),
     aVerifier: verifier,
     lues: aiProgress.read,
     deposees: aiProgress.enabled ? pieces.length : 0,
-    sansAnalyse: aiProgress.unavailable,
     repli: TIMELINE[step - 1],
-    conseil: STEP_NEXT_ACTIONS[step],
   });
+  // Ligne d'état affichée seulement quand l'analyse automatique a quelque chose à dire : sans elle, l'en-tête
+  // historique (étape du suivi) et « Ce que vous devez faire maintenant » disent déjà tout.
+  const etatVisible = aiActive && etat.ton !== "neutre";
 
   // Titre provisoire (création rapide) : « type de dossier — partie principale » tiré de l'analyse publiée.
   const proposition =
@@ -1287,309 +1269,19 @@ export function DossierDetail() {
       ? titrePropose(TYPOLOGY_LABELS[dossier.typology], aiProgress.party, dossier.title)
       : null;
 
-  const TABS: { id: Onglet; label: string }[] = [
+  const TABS: { id: TabId; label: string }[] = [
     { id: "apercu", label: "Vue d'ensemble" },
-    { id: "documents", label: "Documents" },
-    { id: "suivi", label: `Suivi${deadlinesOn && openDeadlines.length ? ` (${openDeadlines.length})` : ""}` },
+    { id: "pieces", label: `Pièces${pieces.length ? ` (${pieces.length})` : ""}` },
+    {
+      id: "echeances",
+      label: `Échéances${deadlinesOn && openDeadlines.length ? ` (${openDeadlines.length})` : ""}`,
+    },
+    {
+      id: "dashboard",
+      label: `Tableau de bord${deliverables.length ? ` (${deliverables.length})` : ""}`,
+    },
+    { id: "activite", label: "Activité" },
   ];
-
-  /** Change d'onglet puis amène la section demandée à l'écran. */
-  const allerA = (onglet: Onglet, ancre?: string) => {
-    setActiveTab(onglet);
-    if (ancre) requestAnimationFrame(() => document.getElementById(ancre)?.scrollIntoView({ block: "start" }));
-  };
-
-  const isOwner = Boolean(dossier && dossier.user_id === user?.id);
-  const lateDeadline = Boolean(nextDeadline && deadlineStatus(nextDeadline.due_date, false) === "retard");
-
-  // Un seul sélecteur de fichiers pour toute la page : « Ajouter des pièces » l'ouvre en un clic,
-  // depuis la vue d'ensemble comme depuis Documents.
-  const addPieces = canWrite && (
-    <button type="button" disabled={uploading} onClick={() => fileInputRef.current?.click()} className={BTN_PRIMARY}>
-      {uploading
-        ? uploadProgress
-          ? `Dépôt en cours… ${uploadProgress.done} / ${uploadProgress.total} déposées`
-          : "Dépôt en cours…"
-        : "Ajouter des pièces"}
-    </button>
-  );
-
-  // Suivi réel du dépôt (jamais une estimation) : avancement des gros fichiers, confirmation, fichiers à reprendre.
-  const depotSuivi = (
-    <>
-      {uploading && libelleAvancement(bigProgress) && (
-        <p role="status" aria-live="polite" className="rounded-xl bg-cream-100 px-4 py-3 text-sm text-navy-900">
-          Envoi en cours : {libelleAvancement(bigProgress)}. En cas de coupure, l'envoi reprend tout seul.
-        </p>
-      )}
-      {uploadNote && !uploading && (
-        <p role="status" className="text-sm font-medium text-navy-900">
-          {uploadNote}
-        </p>
-      )}
-      {failedUploads.length > 0 && !uploading && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
-          <span className="font-medium text-navy-900">
-            {failedUploads.length} fichier{failedUploads.length > 1 ? "s" : ""} non déposé
-            {failedUploads.length > 1 ? "s" : ""}
-          </span>
-          <button type="button" onClick={() => void handleUpload(failedUploads)} className={BTN_SMALL}>
-            Réessayer
-          </button>
-          <button type="button" onClick={() => setFailedUploads([])} className="min-h-11 px-2 text-xs font-medium text-slate-500 hover:text-navy-900 sm:min-h-0">
-            Abandonner
-          </button>
-        </div>
-      )}
-    </>
-  );
-
-  // Échéances : rendues dans le suivi, après la chronologie (place tenue par le panneau d'analyse quand il existe).
-  const echeancesBloc = activeTab === "suivi" && dossier && (
-    <div id="echeances" className="scroll-mt-24 rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">Échéances</p>
-        {deadlinesOn && canWrite && !dlFormOpen && !dlEditing && (
-          <button type="button" onClick={() => setDlFormOpen(true)} className={BTN_SMALL}>
-            Ajouter une échéance
-          </button>
-        )}
-      </div>
-
-      {deadlinesOn ? (
-        <>
-          {/* Ajout / modification d'une échéance : formulaire ouvert à la demande. */}
-          {canWrite && (dlFormOpen || dlEditing) && (
-            <form
-              className="mt-5 grid gap-3 rounded-xl bg-cream-50 p-5 sm:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSaveDeadline();
-              }}
-            >
-              <div className="sm:col-span-2">
-                <label htmlFor="dl-title" className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
-                  {dlEditing ? "Modifier l'échéance" : "Ajouter une échéance"}
-                </label>
-                <input
-                  id="dl-title"
-                  value={dlTitle}
-                  onChange={(e) => setDlTitle(e.target.value)}
-                  placeholder="Ex. Échéance de paiement, audience, fin de préavis…"
-                  required
-                  autoFocus
-                  maxLength={140}
-                  className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900 placeholder:text-slate-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="dl-date" className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
-                  Date
-                </label>
-                <input
-                  id="dl-date"
-                  type="date"
-                  value={dlDate}
-                  onChange={(e) => setDlDate(e.target.value)}
-                  required
-                  className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="dl-time" className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
-                    Heure (option)
-                  </label>
-                  <input
-                    id="dl-time"
-                    type="time"
-                    value={dlTime}
-                    onChange={(e) => setDlTime(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-3 py-2.5 text-sm text-navy-900"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="dl-priority" className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
-                    Priorité
-                  </label>
-                  <select
-                    id="dl-priority"
-                    value={dlPriority}
-                    onChange={(e) => setDlPriority(e.target.value as DeadlineRow["priority"])}
-                    className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-3 py-2.5 text-sm text-navy-900"
-                  >
-                    <option value="haute">Haute</option>
-                    <option value="normale">Normale</option>
-                    <option value="basse">Basse</option>
-                  </select>
-                </div>
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="dl-desc" className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
-                  Description (option)
-                </label>
-                <input
-                  id="dl-desc"
-                  value={dlDescription}
-                  onChange={(e) => setDlDescription(e.target.value)}
-                  maxLength={300}
-                  className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900"
-                />
-              </div>
-              <div className="flex items-center gap-3 sm:col-span-2">
-                <button
-                  type="submit"
-                  disabled={dlSaving || !dlTitle.trim() || !dlDate}
-                  className="min-h-11 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
-                >
-                  {dlSaving ? "Enregistrement…" : dlEditing ? "Enregistrer la modification" : "Ajouter l'échéance"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetDeadlineForm();
-                    setDlFormOpen(false);
-                  }}
-                  className="min-h-11 px-2 text-xs font-medium text-slate-500 hover:text-navy-900"
-                >
-                  Annuler
-                </button>
-              </div>
-            </form>
-          )}
-
-          {deadlines.length === 0 ? (
-            <p className="mt-5 text-sm leading-relaxed text-slate-500">Aucune échéance enregistrée.</p>
-          ) : (
-            (["retard", "a-venir", "terminee"] as const).map((bucket) => {
-              const items = deadlines.filter((d) => deadlineStatus(d.due_date, d.done) === bucket);
-              if (items.length === 0) return null;
-              const titles = {
-                retard: "En retard",
-                "a-venir": "À venir",
-                terminee: "Terminées",
-              } as const;
-              return (
-                <div key={bucket} className="mt-6">
-                  <p
-                    className={`font-mono text-[0.65rem] uppercase tracking-[0.16em] ${
-                      bucket === "retard" ? "text-red-600" : "text-slate-500"
-                    }`}
-                  >
-                    {titles[bucket]} ({items.length})
-                  </p>
-                  <ul className="mt-2 space-y-2">
-                    {items.map((d) => (
-                      <li
-                        key={d.id}
-                        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
-                          bucket === "retard" ? "border-red-200 bg-red-50" : "hairline bg-cream-50"
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className={`font-medium ${d.done ? "text-slate-500 line-through" : "text-navy-900"}`}>
-                            {d.title}
-                            {d.priority === "haute" && !d.done && (
-                              <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-red-700">
-                                Haute
-                              </span>
-                            )}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
-                            {fmtShort(`${d.due_date}T00:00:00`)}
-                            {d.due_time ? ` · ${d.due_time.slice(0, 5)}` : ""}
-                            {d.description ? ` · ${d.description}` : ""}
-                          </p>
-                        </div>
-                        {askIa && !d.done && (
-                          <CommandesRapides
-                            commandes={commandesEcheance(d, new Date().toLocaleDateString("fr-CA"))}
-                            sujet={d.title}
-                            onChoose={askIa}
-                          />
-                        )}
-                        {canWrite && (
-                          <div className="flex shrink-0 items-center gap-4">
-                            <button type="button" onClick={() => handleToggleDeadline(d)} className={LINK_SMALL}>
-                              {d.done ? "Rouvrir" : "Terminer"}
-                            </button>
-                            {!d.done && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDlEditing(d.id);
-                                  setDlTitle(d.title);
-                                  setDlDate(d.due_date);
-                                  setDlTime(d.due_time?.slice(0, 5) ?? "");
-                                  setDlPriority(d.priority);
-                                  setDlDescription(d.description ?? "");
-                                }}
-                                className={LINK_SMALL}
-                              >
-                                Modifier
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDeadline(d)}
-                              className="min-h-11 text-xs font-medium text-red-600 hover:text-red-700 sm:min-h-0"
-                            >
-                              Supprimer
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })
-          )}
-
-          {/* Vrai seulement sans analyse automatique ni automatisations : sinon des échéances sont proposées depuis vos pièces. */}
-          {!aiActive && !INTELLIGENCE && (
-            <p className="mt-6 text-xs leading-relaxed text-slate-500">
-              Rappels automatiques : à l'étude — aucune échéance n'est créée automatiquement à votre place.
-            </p>
-          )}
-        </>
-      ) : null}
-
-      {/* Dates renseignées à la création (toujours affichées). */}
-      {dateEntries.length > 0 && (
-        <div className={deadlinesOn ? "mt-6 border-t hairline pt-5" : "mt-5"}>
-          <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-slate-500">
-            Dates renseignées à la création
-          </p>
-          <dl className="mt-2 divide-y hairline border-y hairline">
-            {dateEntries.map(([key, value]) => (
-              <div key={key} className="flex flex-col gap-1 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-                <dt className="text-sm font-medium text-slate-500">{labelFor(key)}</dt>
-                <dd className="max-w-md text-sm text-navy-900 sm:text-right">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
-
-      {!deadlinesOn && dateEntries.length === 0 && (
-        <p className="mt-4 text-sm leading-relaxed text-slate-500">Aucune échéance renseignée sur ce dossier.</p>
-      )}
-
-      {situation && (
-        <div className="mt-6 rounded-xl bg-cream-100 p-5">
-          <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Situation</p>
-          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-navy-900">{situation}</p>
-        </div>
-      )}
-
-      {dossier.legal_review_requested && (
-        <p className="mt-6 inline-flex items-center gap-2 rounded-full border hairline-gold bg-gold-500/10 px-4 py-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
-          Préavis juridique demandé
-        </p>
-      )}
-    </div>
-  );
 
   return (
     <>
@@ -1602,32 +1294,12 @@ export function DossierDetail() {
 
       <section className="bg-cream-50">
         <div className="mx-auto max-w-4xl px-5 py-16 sm:px-8 lg:px-12">
-          {/* Retour, et l'accès UNIQUE à l'assistant : discret, visible depuis les trois onglets, jamais ouvert d'office. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              to="/compte"
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-navy-900"
-            >
-              ← Retour à mes dossiers
-            </Link>
-            {INTELLIGENCE && !loading && dossier && (
-              <SectionBoundary>
-                <DossierIntelligence
-                  dossierId={dossier.id}
-                  ownerId={dossier.user_id}
-                  title={dossier.title || "Dossier"}
-                  isOwner={isOwner}
-                  pieces={pieces.map((d) => ({ id: d.id, file_name: d.file_name }))}
-                  available={[...new Set(deliverableFiles.map((f) => f.key))]}
-                  deadlines={deadlines}
-                  onFile={(k) => void deliverableFiles.find((f) => f.key === k)?.download()}
-                  onChanged={() => void reloadDeadlines(dossier.id, setDeadlines)}
-                  draft={iaDraft}
-                  onDraftDone={() => setIaDraft(null)}
-                />
-              </SectionBoundary>
-            )}
-          </div>
+          <Link
+            to="/compte"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-navy-900"
+          >
+            ← Retour à mes dossiers
+          </Link>
 
           {loading ? (
             <p className="mt-10 text-sm text-slate-500">Chargement…</p>
@@ -1649,157 +1321,160 @@ export function DossierDetail() {
             </div>
           ) : (
             <>
-              {/* ── En-tête : nom du dossier, état réel sur une ligne ─── */}
-              <div className="mt-6 min-w-0">
-                {renaming ? (
-                  <form
-                    className="flex flex-wrap items-center gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void handleRenameDossier();
-                    }}
-                  >
-                    <label htmlFor="rename-dossier" className="sr-only">
-                      Nom du dossier
-                    </label>
-                    <input
-                      id="rename-dossier"
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      autoFocus
-                      maxLength={120}
-                      className="w-72 max-w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 font-display text-xl font-semibold text-navy-900"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-11 rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800"
-                    >
-                      Enregistrer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRenaming(false)}
-                      className="min-h-11 px-2 text-xs font-medium text-slate-500 hover:text-navy-900"
-                    >
-                      Annuler
-                    </button>
-                  </form>
-                ) : (
-                  <h1 className="font-display text-3xl font-semibold leading-[1.05] text-navy-900 sm:text-4xl">
-                    {displayTitle}
-                  </h1>
-                )}
-
-                {/* Titre provisoire : intitulé tiré de l'analyse publiée, proposé une seule fois — jamais appliqué d'office. */}
-                {proposition && !renaming && (
-                  <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
-                    Renommer en « {proposition} » ?
-                    <button type="button" onClick={() => void handleRenameDossier(proposition)} className={LINK_SMALL}>
-                      Oui
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void finTitreProvisoire(dossier)}
-                      className="min-h-11 text-xs font-medium text-slate-500 hover:text-navy-900 sm:min-h-0"
-                    >
-                      Garder
-                    </button>
-                  </p>
-                )}
-
-                {/* État réel : le libellé seul est annoncé ; le décompte (pièces lues / déposées) change sans être relu. */}
-                <p className="mt-4 flex items-center gap-2.5 text-base font-semibold text-navy-900">
-                  <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${TON_DOT[etat.ton]}`} />
-                  <span role="status">{etat.libelle}</span>
-                </p>
-                {etat.detail && <p className="mt-1 text-sm leading-relaxed text-slate-600">{etat.detail}</p>}
-
-                {isAdmin && (
-                  <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
-                    Propriétaire · {ownerEmail ?? `${dossier.user_id.slice(0, 8)}…`}
-                  </p>
-                )}
-                {shared && (
-                  <p className="mt-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
-                    {sharedLabel(shared)} · {ROLE_LABELS[shared.role]}
-                  </p>
-                )}
-
-                {!renaming && canWrite && (
-                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenameValue(genericTitle ? "" : (dossier.title ?? ""));
-                        setRenaming(true);
+              {/* ── En-tête : titre ≠ catégorie ───────────────────────── */}
+              <div className="mt-8 flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  {renaming ? (
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleRenameDossier();
                       }}
-                      className={LINK_SMALL}
                     >
-                      Renommer
-                    </button>
-                    {genericTitle && !proposition && (
-                      <span className="text-xs text-slate-500">
-                        Donnez-lui un nom parlant, ex. « Recouvrement — Société X ».
-                      </span>
-                    )}
-                    {isAdmin && trashCap && !dossier.deleted_at && (
+                      <label htmlFor="rename-dossier" className="sr-only">
+                        Nom du dossier
+                      </label>
+                      <input
+                        id="rename-dossier"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        autoFocus
+                        maxLength={120}
+                        className="w-72 max-w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 font-display text-xl font-semibold text-navy-900"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800"
+                      >
+                        Enregistrer
+                      </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          const reason = window.prompt(
-                            `Mettre le dossier « ${displayTitle} » à la corbeille de la console ?\nMotif (visible dans l'audit) :`,
-                            "",
-                          );
-                          if (reason === null) return;
-                          setActionError(null);
-                          // Champ re-lu : la corbeille d'un dossier de tiers est réservée au
-                          // super admin (déclencheur + RLS) — jamais de faux succès.
-                          const { data: rows, error } = await supabase
-                            .from("dossiers")
-                            .update({
-                              deleted_at: new Date().toISOString(),
-                              deleted_by: user?.id,
-                              delete_reason: reason || null,
-                            })
-                            .eq("id", dossier.id)
-                            .select("id,deleted_at");
-                          if (error || !(rows as { deleted_at: string | null }[] | null)?.[0]?.deleted_at) {
-                            setActionError(
-                              "Mise à la corbeille refusée par le serveur (action réservée au super administrateur) : rien n'a été modifié.",
-                            );
-                            return;
-                          }
-                          void logAudit("dossier_corbeille", "dossier", dossier.id, dossier.user_id, {
-                            motif: reason || "",
-                            depuis: "detail",
-                          });
-                          navigate("/admin");
-                        }}
-                        className="min-h-11 text-xs font-medium text-red-600 hover:text-red-700 sm:min-h-0"
+                        onClick={() => setRenaming(false)}
+                        className="text-xs font-medium text-slate-500 hover:text-navy-900"
                       >
-                        Mettre à la corbeille (console)
+                        Annuler
                       </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                    </form>
+                  ) : (
+                    <h1 className="font-display text-4xl font-semibold leading-[1.05] text-navy-900">
+                      {displayTitle}
+                    </h1>
+                  )}
 
-              {canWrite && (
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept={`${ACCEPT_ATTR},.zip`}
-                  className="hidden"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    void handleUpload(Array.from(e.target.files ?? []));
-                    e.currentTarget.value = "";
-                  }}
-                />
-              )}
+                  {/* Titre provisoire : intitulé tiré de l'analyse publiée, proposé une seule fois — jamais appliqué d'office. */}
+                  {proposition && !renaming && (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                      Renommer en « {proposition} » ?
+                      <button
+                        type="button"
+                        onClick={() => void handleRenameDossier(proposition)}
+                        className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 transition-colors hover:text-gold-700"
+                      >
+                        Oui
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void finTitreProvisoire(dossier)}
+                        className="text-xs font-medium text-slate-500 hover:text-navy-900"
+                      >
+                        Garder
+                      </button>
+                    </p>
+                  )}
+
+                  <p className="mt-3 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
+                    {TYPOLOGY_LABELS[dossier.typology] ?? dossier.typology}
+                    {" · "}Étape {step}/{TIMELINE.length} · {TIMELINE[step - 1]}
+                  </p>
+                  {/* État réel : le libellé seul est annoncé ; le décompte (pièces lues / déposées) change sans être relu. */}
+                  {etatVisible && (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-navy-900">
+                      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${TON_DOT[etat.ton]}`} />
+                      <span role="status" className="font-medium">{etat.libelle}</span>
+                      {etat.detail && <span className="text-slate-500">{etat.detail}</span>}
+                    </p>
+                  )}
+                  {isAdmin && (
+                    <p className="mt-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
+                      Propriétaire · {ownerEmail ?? `${dossier.user_id.slice(0, 8)}…`}
+                    </p>
+                  )}
+                  {shared && (
+                    <p className="mt-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
+                      {sharedLabel(shared)} · {ROLE_LABELS[shared.role]}
+                    </p>
+                  )}
+                  <p className="mt-1 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
+                    Créé le {fmtDate(dossier.created_at)}
+                    {lastActivity && lastActivity !== dossier.created_at
+                      ? ` · Dernière activité le ${fmtDate(lastActivity)}`
+                      : ""}
+                  </p>
+
+                  {!renaming && canWrite && (
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenameValue(genericTitle ? "" : (dossier.title ?? ""));
+                          setRenaming(true);
+                        }}
+                        className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 transition-colors hover:text-gold-700"
+                      >
+                        Renommer le dossier
+                      </button>
+                      {genericTitle && !proposition && (
+                        <span className="text-xs text-slate-500">
+                          Donnez-lui un nom parlant, ex. « Recouvrement — Société X ».
+                        </span>
+                      )}
+                      {isAdmin && trashCap && !dossier.deleted_at && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const reason = window.prompt(
+                              `Mettre le dossier « ${displayTitle} » à la corbeille de la console ?\nMotif (visible dans l'audit) :`,
+                              "",
+                            );
+                            if (reason === null) return;
+                            setActionError(null);
+                            // Champ re-lu : la corbeille d'un dossier de tiers est réservée au
+                            // super admin (déclencheur + RLS) — jamais de faux succès.
+                            const { data: rows, error } = await supabase
+                              .from("dossiers")
+                              .update({
+                                deleted_at: new Date().toISOString(),
+                                deleted_by: user?.id,
+                                delete_reason: reason || null,
+                              })
+                              .eq("id", dossier.id)
+                              .select("id,deleted_at");
+                            if (error || !(rows as { deleted_at: string | null }[] | null)?.[0]?.deleted_at) {
+                              setActionError(
+                                "Mise à la corbeille refusée par le serveur (action réservée au super administrateur) : rien n'a été modifié.",
+                              );
+                              return;
+                            }
+                            void logAudit("dossier_corbeille", "dossier", dossier.id, dossier.user_id, {
+                              motif: reason || "",
+                              depuis: "detail",
+                            });
+                            navigate("/admin");
+                          }}
+                          className="text-xs font-medium text-red-600 hover:text-red-700"
+                        >
+                          Mettre à la corbeille (console)
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <span className="rounded-full bg-gold-500/12 px-3 py-1.5 font-mono text-[0.7rem] font-medium text-navy-900 border hairline-gold">
+                  {STATUS_LABELS[dossier.status] ?? dossier.status}
+                </span>
+              </div>
 
               {actionError && (
                 <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -1817,24 +1492,33 @@ export function DossierDetail() {
                     type="button"
                     disabled={lifecycleBusy}
                     onClick={() => void handleValidate()}
-                    className="min-h-11 rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
+                    className="rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
                   >
                     Valider ce dossier
                   </button>
                 </div>
               )}
 
-              {/* ── Trois onglets (boutons de section : aria-pressed, pattern du
+              {/* Boîte d'attention (règles fixes, sans IA) : n'apparaît que si une analyse existe. */}
+              {AI_ENGINE && (
+                <div className="mt-6 empty:hidden">
+                  <SectionBoundary>
+                    <DossierAttention dossierId={dossier.id} documents={[...pieces, ...deliverables]} deadlines={deadlines} refreshKey={deliverables.length} onCount={setVerifier} />
+                  </SectionBoundary>
+                </div>
+              )}
+
+              {/* ── Onglets (boutons de section : aria-pressed, pattern du
                      filtre de src/pages/Account.tsx — pas de role="tab" sans
                      tabpanel associé) ─────────────────────────────────── */}
-              <div className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b hairline">
+              <div className="mt-8 flex gap-1 overflow-x-auto whitespace-nowrap border-b hairline">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     aria-pressed={activeTab === t.id}
                     onClick={() => setActiveTab(t.id)}
-                    className={`-mb-px min-h-11 shrink-0 rounded-t-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                    className={`-mb-px shrink-0 rounded-t-lg px-4 py-2.5 text-sm font-medium transition-colors ${
                       activeTab === t.id
                         ? "border-b-2 border-gold-500 text-navy-900"
                         : "text-slate-500 hover:text-navy-900"
@@ -1845,398 +1529,259 @@ export function DossierDetail() {
                 ))}
               </div>
 
-              <div className="mt-6 space-y-6">
-                {/* ── Vue d'ensemble : deux actions, pas plus ─────────── */}
-                {activeTab === "apercu" && (
-                  <div className="flex flex-wrap items-center gap-3 empty:hidden">
-                    {addPieces}
-                    {deliverables.length > 0 ? (
-                      <button type="button" onClick={() => allerA("documents")} className={canWrite ? BTN_SECONDARY : BTN_PRIMARY}>
-                        Consulter les résultats
-                      </button>
-                    ) : pieces.length > 0 ? (
-                      <button type="button" onClick={() => allerA("documents", "pieces")} className={BTN_SECONDARY}>
-                        Voir mes pièces
-                      </button>
-                    ) : null}
-                    {closed && eventsOn && (isAdmin || isOwner) && (
-                      <button type="button" disabled={lifecycleBusy} onClick={() => void toggleClosed()} className={BTN_SECONDARY}>
-                        Rouvrir le dossier
-                      </button>
+              {activeTab === "apercu" && (
+                <>
+                  {/* Résumé express (statut et étape : déjà dans l'en-tête). */}
+                  <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                    {[
+                      { k: "Pièces", v: `${pieces.length} déposée${pieces.length > 1 ? "s" : ""}` },
+                      {
+                        k: "Prochaine échéance",
+                        v: nextDeadline
+                          ? `${fmtShort(`${nextDeadline.due_date}T00:00:00`)} · ${nextDeadline.title}`
+                          : dateEntries[0]?.[1] ?? "Aucune",
+                      },
+                    ].map((c) => (
+                      <div key={c.k} className="rounded-xl border hairline bg-white p-4">
+                        <p className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
+                          {c.k}
+                        </p>
+                        <p className="mt-1.5 truncate text-sm font-medium text-navy-900" title={c.v}>
+                          {c.v}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Ce que vous devez faire maintenant + CTA contextuel. */}
+                  <div className="mt-6 rounded-2xl border hairline-gold bg-gold-500/10 p-7 shadow-card sm:p-9">
+                    <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                      Ce que vous devez faire maintenant
+                    </p>
+                    <p className="mt-3 text-sm leading-relaxed text-navy-900">
+                      {STEP_NEXT_ACTIONS[step]}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("pieces")}
+                      className="mt-5 inline-flex items-center gap-2 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800"
+                    >
+                      {canWrite ? "Ajouter des pièces" : "Voir les pièces"}
+                      <ArrowRightIcon width={14} height={14} strokeWidth={2} />
+                    </button>
+                  </div>
+
+                  {/* Suivi du dossier : 4 étapes fondées sur les événements réels. */}
+                  <div className="mt-6">
+                    <DossierTracker
+                      step={step}
+                      detail={aiProgress.detail}
+                      updating={aiProgress.processing && aiDeliverables.length > 0}
+                    />
+                    {eventsOn && (isAdmin || dossier.user_id === user?.id) && (
+                      <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
+                        {!closed && (
+                          <p className="text-xs text-slate-500">Vous pourrez rouvrir le dossier à tout moment.</p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={lifecycleBusy}
+                          onClick={() => void toggleClosed()}
+                          className="rounded-full border hairline-strong px-4 py-2 text-xs font-semibold text-navy-900 transition-colors hover:bg-cream-100 disabled:opacity-60"
+                        >
+                          {closed ? "Rouvrir le dossier" : "Clôturer le dossier"}
+                        </button>
+                      </div>
                     )}
                   </div>
-                )}
-                {activeTab === "apercu" && depotSuivi}
+                </>
+              )}
 
-                {/* Analyse : une seule instance, montée quel que soit l'onglet (l'état et l'actualisation continuent).
-                    Vue d'ensemble : premiers résultats et résumé court. Documents : pièces non lues.
-                    Suivi : chronologie, échéances (bloc ci-dessus), relances préparées, réglages repliés.
-                    Une erreur de ce bloc ne bloque jamais le dossier. */}
-                {AI_ENGINE ? (
-                  <SectionBoundary
-                    fallback={
-                      <>
-                        <p className="rounded-2xl border hairline bg-cream-50/60 p-4 text-sm text-slate-600">
-                          Le suivi du traitement est momentanément indisponible. Vos pièces et vos documents restent accessibles.
-                        </p>
-                        {echeancesBloc}
-                      </>
-                    }
-                  >
-                    <AiPanel
-                      view={activeTab}
-                      dossierId={dossier.id}
-                      ownerId={dossier.user_id}
-                      canManage={isAdmin || dossier.user_id === user?.id}
-                      isAdmin={isAdmin}
-                      closed={closed}
-                      pieceCount={pieces.length}
-                      documentNames={Object.fromEntries(documents.map((d) => [d.id, d.file_name]))}
-                      onProgress={setAiProgress}
-                      onPublished={() => {
-                        void refreshDocs();
-                        void reloadDeadlines(dossier.id, setDeadlines);
-                      }}
-                    >
-                      {echeancesBloc}
-                    </AiPanel>
-                  </SectionBoundary>
-                ) : (
-                  echeancesBloc
-                )}
-
-                {activeTab === "apercu" && (nextDeadline || dateEntries[0]) && (
-                  <button
-                    type="button"
-                    onClick={() => allerA("suivi", "echeances")}
-                    className="flex min-h-11 w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-2xl border hairline bg-white px-5 py-4 text-left shadow-card transition-colors hover:bg-cream-50"
-                  >
-                    <span className={`font-mono text-[0.62rem] uppercase tracking-[0.14em] ${lateDeadline ? "text-red-600" : "text-slate-500"}`}>
-                      {lateDeadline ? "Échéance dépassée" : "Prochaine échéance"}
-                    </span>
-                    <span className="text-sm font-medium text-navy-900">
-                      {nextDeadline
-                        ? `${fmtShort(`${nextDeadline.due_date}T00:00:00`)} · ${nextDeadline.title}`
-                        : dateEntries[0][1]}
-                    </span>
-                  </button>
-                )}
-
-                {/* Points à vérifier (règles fixes, sans IA) : n'apparaît que si une analyse existe et qu'il y a
-                    quelque chose à dire. Monté en permanence : le repère de la dernière visite reste celui de l'arrivée. */}
-                {AI_ENGINE && (
-                  <div hidden={activeTab !== "apercu"} className="empty:hidden">
-                    <SectionBoundary>
-                      <DossierAttention
-                        dossierId={dossier.id}
-                        documents={[...pieces, ...deliverables]}
-                        deadlines={deadlines}
-                        refreshKey={deliverables.length}
-                        onCount={setVerifier}
-                      />
-                    </SectionBoundary>
-                  </div>
-                )}
-
-                {/* ── Documents : d'abord les résultats, puis les pièces d'origine ── */}
-                {activeTab === "documents" && (
-                  <>
-                    <div id="resultats" className="scroll-mt-24 rounded-2xl border hairline bg-white p-6 shadow-card sm:p-8">
-                      <DeliverablesGrid
-                        files={deliverableFiles}
-                        caption={aiDeliverables.length ? `Dernière version publiée le ${fmtDate(aiDeliverables[aiDeliverables.length - 1].created_at)}` : null}
-                        emptyLabel={aiProgress.processing ? "En préparation…" : "Pas encore disponibles."}
-                        catalogHint={aiActive}
-                        rowAction={
-                          askIa
-                            ? (d) => <CommandesRapides commandes={commandesDocument(d.label)} sujet={d.label} onChoose={askIa} />
-                            : undefined
-                        }
-                        busy={zipping}
-                        onDownloadAll={() => downloadZip(deliverables, `documents-${dossier.title || dossier.id}.zip`)}
-                      />
-
-                      {/* Versions précédentes des documents générés : conservées, montrées sur demande seulement. */}
-                      {previousVersions.length > 0 && (
-                        <details className="mt-3" open={prevOpen} onToggle={(e) => setPrevOpen(e.currentTarget.open)}>
-                          <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-slate-500 hover:text-navy-900 sm:min-h-0">
-                            Versions précédentes ({previousVersions.length})
-                          </summary>
-                          {prevOpen && (
-                            <ul className="mt-2 space-y-2">
-                              {/* ponytail: les PIECES_PAGE fichiers les plus récents ; pagination si des dossiers en accumulent davantage. */}
-                              {previousVersions.slice(0, PIECES_PAGE).map((doc) => (
-                                <DocRow
-                                  key={doc.id}
-                                  doc={doc}
-                                  link={links[doc.id]}
-                                  onRefreshLink={() => refreshLink(doc)}
-                                  showCategory={false}
-                                />
-                              ))}
-                            </ul>
-                          )}
-                        </details>
+              {activeTab === "pieces" && (
+                <div className="mt-6 rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                      Pièces du dossier
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {pieces.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadZip(pieces, `pieces-${dossier.title || dossier.id}.zip`)
+                          }
+                          disabled={zipping}
+                          className="shrink-0 rounded-full border hairline-strong bg-white px-4 py-2 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100 disabled:opacity-60"
+                        >
+                          {zipping ? "Préparation…" : "Tout télécharger (.zip)"}
+                        </button>
                       )}
-
-                      {otherGenerated.length > 0 && (
-                        <div className="mt-8 border-t hairline pt-6">
-                          <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                            Autres documents
-                          </p>
-                          <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                            Documents générés pour ce dossier dont l'intitulé ne correspond pas au
-                            catalogue ci-dessus — conservés tels quels.
-                          </p>
-                          <ul className="mt-4 space-y-2">
-                            {otherGenerated.map((doc) => (
-                              <DocRow
-                                key={doc.id}
-                                doc={doc}
-                                link={links[doc.id]}
-                                onRefreshLink={() => refreshLink(doc)}
-                                onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
-                                onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
-                                busy={busyId === doc.id}
-                                onAsk={askIa}
-                                showCategory={false}
-                              />
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {/* Le client ne voit ce bloc que s'il contient un document (aucune section vide) ; l'administration y dépose. */}
-                      {(isAdmin || manualDeliverables.length > 0) && (
-                        <div className="mt-8 border-t hairline pt-6">
-                          <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                            {aiActive ? "Autres documents" : "Documents déposés par l'équipe ClairDossier"}
-                          </p>
-
-                          {manualDeliverables.length === 0 ? (
-                            <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                              Aucun document déposé manuellement. Vous pouvez en ajouter ci-dessous : le client y accédera depuis son espace.
-                            </p>
-                          ) : (
-                            <ul className="mt-5 space-y-2">
-                              {manualDeliverables.map((doc) => (
-                                <DocRow
-                                  key={doc.id}
-                                  doc={doc}
-                                  link={links[doc.id]}
-                                  onRefreshLink={() => refreshLink(doc)}
-                                  onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
-                                  onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
-                                  busy={busyId === doc.id}
-                                  onAsk={askIa}
-                                  showCategory={false}
-                                />
-                              ))}
-                            </ul>
-                          )}
-
-                          {isAdmin && (
-                            <div className="mt-6 border-t hairline pt-5">
-                              <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
-                                {delivering ? "Envoi…" : "Déposer un document pour le client"}
-                                {!delivering && <ArrowRightIcon width={14} height={14} strokeWidth={2} />}
-                                <input
-                                  type="file"
-                                  multiple
-                                  className="hidden"
-                                  disabled={delivering}
-                                  onChange={(e) => {
-                                    void handleDeliver(e.target.files);
-                                    e.currentTarget.value = "";
-                                  }}
-                                />
-                              </label>
-                              <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                                Les fichiers déposés ici sont visibles et téléchargeables par le client
-                                depuis son espace.
-                              </p>
-                            </div>
-                          )}
-                        </div>
+                      {canWrite && (
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
+                        {uploading
+                          ? uploadProgress
+                            ? `Dépôt en cours… ${uploadProgress.done} / ${uploadProgress.total} déposées`
+                            : "Dépôt en cours…"
+                          : "Ajouter des pièces"}
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          accept={`${ACCEPT_ATTR},.zip`}
+                          className="hidden"
+                          disabled={uploading}
+                          onChange={(e) => {
+                            void handleUpload(Array.from(e.target.files ?? []));
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
                       )}
                     </div>
+                  </div>
 
-                    <div id="pieces" className="scroll-mt-24 rounded-2xl border hairline bg-white p-6 shadow-card sm:p-8">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <h3 className="font-display text-xl text-navy-900">
-                          Vos pièces{pieces.length ? ` (${pieces.length})` : ""}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {pieces.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => downloadZip(pieces, `pieces-${dossier.title || dossier.id}.zip`)}
-                              disabled={zipping}
-                              className={BTN_SMALL}
+                  {uploading && libelleAvancement(bigProgress) && (
+                    <p role="status" aria-live="polite" className="mt-4 rounded-xl bg-cream-100 px-4 py-3 text-sm text-navy-900">
+                      Envoi en cours : {libelleAvancement(bigProgress)}. En cas de coupure, l'envoi reprend tout seul.
+                    </p>
+                  )}
+
+                  {failedUploads.length > 0 && !uploading && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
+                      <span className="font-medium text-navy-900">
+                        {failedUploads.length} fichier{failedUploads.length > 1 ? "s" : ""} non déposé
+                        {failedUploads.length > 1 ? "s" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleUpload(failedUploads)}
+                        className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50"
+                      >
+                        Réessayer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFailedUploads([])}
+                        className="text-xs font-medium text-slate-500 hover:text-navy-900"
+                      >
+                        Abandonner
+                      </button>
+                    </div>
+                  )}
+
+                  {pieces.length > 0 && (
+                    <div className="mt-5 flex flex-wrap items-center gap-2">
+                      <label htmlFor="piece-search" className="sr-only">
+                        Rechercher un document
+                      </label>
+                      <input
+                        id="piece-search"
+                        type="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Rechercher un document…"
+                        className="w-full sm:w-64 rounded-full border hairline-strong bg-cream-50 px-4 py-2 text-sm text-navy-900 placeholder:text-slate-500"
+                      />
+                      <label htmlFor="piece-sort" className="sr-only">
+                        Trier les documents
+                      </label>
+                      <select
+                        id="piece-sort"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                        className="rounded-full border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
+                      >
+                        <option value="recent">Plus récentes</option>
+                        <option value="ancien">Plus anciennes</option>
+                        <option value="nom">Nom (A → Z)</option>
+                      </select>
+                      <select
+                        aria-label="Filtrer par catégorie"
+                        value={catFilter}
+                        onChange={(e) => setCatFilter(e.target.value)}
+                        className="rounded-full border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
+                      >
+                        <option value="tous">Toutes les catégories</option>
+                        {PIECE_CATEGORIES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {selectedDocs.length > 0 && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
+                      <span className="font-medium text-navy-900">
+                        {selectedDocs.length} sélectionnée{selectedDocs.length > 1 ? "s" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadZip(selectedDocs, `selection-${dossier.title || dossier.id}.zip`)
+                        }
+                        disabled={zipping}
+                        className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50 disabled:opacity-60"
+                      >
+                        Télécharger la sélection
+                      </button>
+                      {docExtras && canManage && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (
+                              !window.confirm(
+                                `Mettre ${selectedDocs.length} pièce(s) à la corbeille ?`,
+                              )
+                            )
+                              return;
+                            for (const d of selectedDocs) {
+                              await supabase
+                                .from("dossier_documents")
+                                .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id })
+                                .eq("id", d.id);
+                            }
+                            setSelectedIds(new Set());
+                            await refreshDocs();
+                          }}
+                          className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50"
+                        >
+                          Mettre à la corbeille
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIds(new Set())}
+                        className="text-xs font-medium text-slate-500 hover:text-navy-900"
+                      >
+                        Tout désélectionner
+                      </button>
+                    </div>
+                  )}
+
+                  {pieces.length === 0 ? (
+                    <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                      Aucune pièce n'a encore été déposée sur ce dossier. Déposez vos premiers
+                      documents avec « Ajouter des pièces ».
+                    </p>
+                  ) : grouping ? (
+                    <div className="mt-5 space-y-3">
+                      {groupedPieces.map((g) => (
+                        <details key={g.id} open className="group rounded-xl border hairline">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-cream-50">
+                            <span className="text-sm font-medium text-navy-900">
+                              {g.label} ({g.docs.length < g.total ? `${g.docs.length} sur ${g.total}` : g.total})
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="text-slate-500 transition-transform group-open:rotate-90"
                             >
-                              {zipping ? "Préparation…" : "Télécharger les pièces (.zip)"}
-                            </button>
-                          )}
-                          {addPieces}
-                        </div>
-                      </div>
-
-                      <div className="mt-4 space-y-3 empty:hidden">{depotSuivi}</div>
-
-                      {/* Recherche, tri et filtre : second niveau, replié. */}
-                      {pieces.length > 0 && (
-                        <details className="mt-4">
-                          <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-slate-500 hover:text-navy-900 sm:min-h-0">
-                            Rechercher, trier, filtrer
+                              ›
+                            </span>
                           </summary>
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <label htmlFor="piece-search" className="sr-only">
-                              Rechercher un document
-                            </label>
-                            <input
-                              id="piece-search"
-                              type="search"
-                              value={search}
-                              onChange={(e) => setSearch(e.target.value)}
-                              placeholder="Rechercher un document…"
-                              className="min-h-11 w-full rounded-full border hairline-strong bg-cream-50 px-4 py-2 text-sm text-navy-900 placeholder:text-slate-500 sm:w-64"
-                            />
-                            <label htmlFor="piece-sort" className="sr-only">
-                              Trier les documents
-                            </label>
-                            <select
-                              id="piece-sort"
-                              value={sortBy}
-                              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                              className="min-h-11 rounded-full border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
-                            >
-                              <option value="recent">Plus récentes</option>
-                              <option value="ancien">Plus anciennes</option>
-                              <option value="nom">Nom (A → Z)</option>
-                            </select>
-                            <select
-                              aria-label="Filtrer par catégorie"
-                              value={catFilter}
-                              onChange={(e) => setCatFilter(e.target.value)}
-                              className="min-h-11 rounded-full border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
-                            >
-                              <option value="tous">Toutes les catégories</option>
-                              {PIECE_CATEGORIES.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </details>
-                      )}
-
-                      {selectedDocs.length > 0 && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
-                          <span className="font-medium text-navy-900">
-                            {selectedDocs.length} sélectionnée{selectedDocs.length > 1 ? "s" : ""}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => downloadZip(selectedDocs, `selection-${dossier.title || dossier.id}.zip`)}
-                            disabled={zipping}
-                            className={BTN_SMALL}
-                          >
-                            Télécharger la sélection
-                          </button>
-                          {docExtras && canManage && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (
-                                  !window.confirm(
-                                    `Mettre ${selectedDocs.length} pièce(s) à la corbeille ?`,
-                                  )
-                                )
-                                  return;
-                                for (const d of selectedDocs) {
-                                  await supabase
-                                    .from("dossier_documents")
-                                    .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id })
-                                    .eq("id", d.id);
-                                }
-                                setSelectedIds(new Set());
-                                await refreshDocs();
-                              }}
-                              className={BTN_SMALL}
-                            >
-                              Mettre à la corbeille
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedIds(new Set())}
-                            className="min-h-11 px-2 text-xs font-medium text-slate-500 hover:text-navy-900 sm:min-h-0"
-                          >
-                            Tout désélectionner
-                          </button>
-                        </div>
-                      )}
-
-                      {pieces.length === 0 ? (
-                        <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                          Aucune pièce n'a encore été déposée sur ce dossier.
-                        </p>
-                      ) : grouping ? (
-                        <div className="mt-5 space-y-3">
-                          {groupedPieces.map((g) => (
-                            <details key={g.id} open className="group rounded-xl border hairline">
-                              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-cream-50">
-                                <span className="text-sm font-medium text-navy-900">
-                                  {g.label} ({g.docs.length < g.total ? `${g.docs.length} sur ${g.total}` : g.total})
-                                </span>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-slate-500 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                                >
-                                  ›
-                                </span>
-                              </summary>
-                              <ul className="space-y-2 px-3 pb-3">
-                                {g.docs.map((doc) => (
-                                  <DocRow
-                                    key={doc.id}
-                                    doc={doc}
-                                    link={links[doc.id]}
-                                    onRefreshLink={() => refreshLink(doc)}
-                                    onReimport={canManage ? (f) => void handleReimport(doc, f) : undefined}
-                                    selected={selectedIds.has(doc.id)}
-                                    onToggleSelect={() =>
-                                      setSelectedIds((s) => {
-                                        const n = new Set(s);
-                                        if (n.has(doc.id)) n.delete(doc.id);
-                                        else n.add(doc.id);
-                                        return n;
-                                      })
-                                    }
-                                    onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
-                                    onRecategorize={
-                                      docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined
-                                    }
-                                    onTrash={docExtras && canManage ? () => handleTrash(doc) : undefined}
-                                    onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
-                                    busy={busyId === doc.id}
-                                    onAsk={askIa}
-                                    showCategory={false}
-                                  />
-                                ))}
-                              </ul>
-                            </details>
-                          ))}
-                        </div>
-                      ) : (
-                        <ul className="mt-5 space-y-2">
-                          {filteredPieces.length === 0 ? (
-                            <p className="text-sm text-slate-500">
-                              Aucun document ne correspond à cette recherche.
-                            </p>
-                          ) : (
-                            visiblePieces.map((doc) => (
+                          <ul className="space-y-2 px-3 pb-3">
+                            {g.docs.map((doc) => (
                               <DocRow
                                 key={doc.id}
                                 doc={doc}
@@ -2253,190 +1798,642 @@ export function DossierDetail() {
                                   })
                                 }
                                 onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
-                                onRecategorize={docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined}
+                                onRecategorize={
+                                  docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined
+                                }
                                 onTrash={docExtras && canManage ? () => handleTrash(doc) : undefined}
                                 onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
                                 busy={busyId === doc.id}
                                 onAsk={askIa}
+                                showCategory={false}
                               />
-                            ))
-                          )}
-                        </ul>
-                      )}
-
-                      {hiddenPieces > 0 && (
-                        <div className="mt-4 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setShownPieces((n) => n + PIECES_PAGE)}
-                            className={BTN_SMALL}
-                          >
-                            Afficher les {Math.min(PIECES_PAGE, hiddenPieces)} suivantes
-                          </button>
-                          <p className="text-xs text-slate-500">
-                            {visiblePieces.length} pièces affichées sur {filteredPieces.length}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Corbeille (restaurable) — visible seulement si non vide. */}
-                      {docExtras && canWrite && trashed.length > 0 && (
-                        <details
-                          className="group mt-6 rounded-xl border hairline bg-cream-50"
-                          open={trashOpen}
-                          onToggle={(e) => setTrashOpen(e.currentTarget.open)}
-                        >
-                          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-                            <span className="text-sm font-medium text-slate-500">
-                              Corbeille ({trashed.length})
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className="text-slate-500 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                            >
-                              ›
-                            </span>
-                          </summary>
-                          <ul className="space-y-2 px-3 pb-3">
-                            {trashed.map((doc) => (
-                              <li
-                                key={doc.id}
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-white px-4 py-3 text-sm"
-                              >
-                                <span className="min-w-0 flex-1 truncate text-slate-500">
-                                  {doc.file_name}
-                                </span>
-                                <div className="flex shrink-0 items-center gap-4">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestore(doc)}
-                                    disabled={busyId === doc.id}
-                                    className={LINK_SMALL}
-                                  >
-                                    Restaurer
-                                  </button>
-                                  {!isMember && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleHardDelete(doc)}
-                                      disabled={busyId === doc.id}
-                                      className="min-h-11 text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50 sm:min-h-0"
-                                    >
-                                      Supprimer définitivement
-                                    </button>
-                                  )}
-                                </div>
-                              </li>
                             ))}
                           </ul>
                         </details>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul className="mt-5 space-y-2">
+                      {filteredPieces.length === 0 ? (
+                        <p className="text-sm text-slate-500">
+                          Aucun document ne correspond à cette recherche.
+                        </p>
+                      ) : (
+                        visiblePieces.map((doc) => (
+                          <DocRow
+                            key={doc.id}
+                            doc={doc}
+                            link={links[doc.id]}
+                            onRefreshLink={() => refreshLink(doc)}
+                            onReimport={canManage ? (f) => void handleReimport(doc, f) : undefined}
+                            selected={selectedIds.has(doc.id)}
+                            onToggleSelect={() =>
+                              setSelectedIds((s) => {
+                                const n = new Set(s);
+                                if (n.has(doc.id)) n.delete(doc.id);
+                                else n.add(doc.id);
+                                return n;
+                              })
+                            }
+                            onRename={docExtras && canWrite ? () => handleRenameDoc(doc) : undefined}
+                            onRecategorize={docExtras && canWrite ? (c) => handleRecategorize(doc, c) : undefined}
+                            onTrash={docExtras && canManage ? () => handleTrash(doc) : undefined}
+                            onDelete={!docExtras && !isMember ? () => handleLegacyDelete(doc) : undefined}
+                            busy={busyId === doc.id}
+                            onAsk={askIa}
+                          />
+                        ))
                       )}
+                    </ul>
+                  )}
 
-                      <EmailInbox dossierId={dossier.id} isOwner={isOwner} />
-
-                      <p className="mt-5 border-t hairline pt-4 text-xs leading-relaxed text-slate-500">
-                        Formats acceptés : PDF, JPG, PNG, WEBP, DOC, DOCX, TXT — 25 Mo maximum par
-                        fichier. Le classement par catégorie est déduit du nom du fichier, sans aucune
-                        lecture du contenu ; vous pouvez le corriger à tout moment.
+                  {hiddenPieces > 0 && (
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShownPieces((n) => n + PIECES_PAGE)}
+                        className="rounded-full border hairline-strong bg-white px-4 py-2 text-xs font-medium text-navy-900 transition-colors hover:bg-cream-100"
+                      >
+                        Afficher les {Math.min(PIECES_PAGE, hiddenPieces)} suivantes
+                      </button>
+                      <p className="text-xs text-slate-500">
+                        {visiblePieces.length} pièces affichées sur {filteredPieces.length}
                       </p>
                     </div>
-                  </>
-                )}
+                  )}
 
-                {/* ── Suivi : l'activité (journal, étapes, clôture) reste repliée par défaut ── */}
-                {activeTab === "suivi" && (
-                  <details
-                    id="activite"
-                    className="group scroll-mt-24 rounded-2xl border hairline bg-white shadow-card"
-                    open={activityOpen}
-                    onToggle={(e) => {
-                      // Seule la bascule de CE bloc compte (les blocs repliés qu'il contient ont la leur).
-                      if (e.target === e.currentTarget) setActivityOpen(e.currentTarget.open);
-                    }}
-                  >
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-7 py-4 sm:px-9">
-                      <span className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                        Activité du dossier
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="text-slate-500 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                      >
-                        ›
-                      </span>
-                    </summary>
-                    {activityOpen && (
-                      <div className="space-y-6 px-7 pb-7 sm:px-9 sm:pb-9">
-                        <p className="font-mono text-[0.7rem] uppercase leading-relaxed tracking-[0.14em] text-slate-500">
-                          {TYPOLOGY_LABELS[dossier.typology] ?? dossier.typology}
-                          {" · "}
-                          {STATUS_LABELS[dossier.status] ?? dossier.status}
-                          {" · "}Étape {step}/{TIMELINE.length}
-                          {" · "}Créé le {fmtDate(dossier.created_at)}
-                          {lastActivity && lastActivity !== dossier.created_at
-                            ? ` · Dernière activité le ${fmtDate(lastActivity)}`
-                            : ""}
-                        </p>
-
-                        {/* Suivi du dossier : 4 étapes fondées sur les événements réels. */}
-                        <div>
-                          <DossierTracker
-                            step={step}
-                            detail={aiProgress.detail}
-                            updating={aiProgress.processing && aiDeliverables.length > 0}
-                          />
-                          {eventsOn && (isAdmin || isOwner) && (
-                            <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-                              {!closed && (
-                                <p className="text-xs text-slate-500">Vous pourrez rouvrir le dossier à tout moment.</p>
-                              )}
+                  {/* Corbeille (restaurable) — visible seulement si non vide. */}
+                  {docExtras && canWrite && trashed.length > 0 && (
+                    <details
+                      className="group mt-6 rounded-xl border hairline bg-cream-50"
+                      open={trashOpen}
+                      onToggle={(e) => setTrashOpen((e.target as HTMLDetailsElement).open)}
+                    >
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+                        <span className="text-sm font-medium text-slate-500">
+                          Corbeille ({trashed.length})
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="text-slate-500 transition-transform group-open:rotate-90"
+                        >
+                          ›
+                        </span>
+                      </summary>
+                      <ul className="space-y-2 px-3 pb-3">
+                        {trashed.map((doc) => (
+                          <li
+                            key={doc.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-white px-4 py-3 text-sm"
+                          >
+                            <span className="min-w-0 flex-1 truncate text-slate-500">
+                              {doc.file_name}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-3">
                               <button
                                 type="button"
-                                disabled={lifecycleBusy}
-                                onClick={() => void toggleClosed()}
-                                className={BTN_SMALL}
+                                onClick={() => handleRestore(doc)}
+                                disabled={busyId === doc.id}
+                                className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700 disabled:opacity-50"
                               >
-                                {closed ? "Rouvrir le dossier" : "Clôturer le dossier"}
+                                Restaurer
                               </button>
+                              {!isMember && (
+                              <button
+                                type="button"
+                                onClick={() => handleHardDelete(doc)}
+                                disabled={busyId === doc.id}
+                                className="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
+                              >
+                                Supprimer définitivement
+                              </button>
+                              )}
                             </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+
+                  <EmailInbox dossierId={dossier.id} isOwner={dossier.user_id === user?.id} />
+
+                  <p className="mt-5 border-t hairline pt-4 text-xs leading-relaxed text-slate-500">
+                    Formats acceptés : PDF, JPG, PNG, WEBP, DOC, DOCX, TXT — 25 Mo maximum par
+                    fichier. Le classement par catégorie est déduit du nom du fichier, sans aucune
+                    lecture du contenu ; vous pouvez le corriger à tout moment.
+                  </p>
+                </div>
+              )}
+
+              {/* Suivi du traitement : monté quel que soit l'onglet (l'état et l'actualisation continuent),
+                  affiché dans le tableau de bord. Une erreur de ce bloc ne bloque jamais le dossier. */}
+              {AI_ENGINE && (
+                <div hidden={activeTab !== "dashboard"} className="mt-6">
+                  <SectionBoundary fallback={<p className="rounded-2xl border hairline bg-cream-50/60 p-4 text-sm text-slate-600">Le suivi du traitement est momentanément indisponible. Vos pièces et vos documents restent accessibles.</p>}>
+                    <AiPanel
+                      dossierId={dossier.id}
+                      ownerId={dossier.user_id}
+                      canManage={isAdmin || dossier.user_id === user?.id}
+                      isAdmin={isAdmin}
+                      closed={closed}
+                      pieceCount={pieces.length}
+                      documentNames={Object.fromEntries(documents.map((d) => [d.id, d.file_name]))}
+                      onProgress={setAiProgress}
+                      onPublished={() => {
+                        void refreshDocs();
+                        void reloadDeadlines(dossier.id, setDeadlines);
+                      }}
+                    />
+                  </SectionBoundary>
+                </div>
+              )}
+
+              {activeTab === "dashboard" && (
+                <div className="mt-6 space-y-6">
+
+                  <div className="rounded-2xl border hairline bg-white p-6 shadow-card sm:p-8">
+                  <DeliverablesGrid
+                    files={deliverableFiles}
+                    caption={aiDeliverables.length ? `Dernière version publiée le ${fmtDate(aiDeliverables[aiDeliverables.length - 1].created_at)}` : null}
+                    emptyLabel={aiProgress.processing ? "En préparation…" : "Pas encore disponibles."}
+                    catalogHint={aiActive}
+                    actions={
+                      INTELLIGENCE ? (
+                        <SectionBoundary>
+                        <DossierIntelligence
+                          dossierId={dossier.id}
+                          ownerId={dossier.user_id}
+                          title={dossier.title || "Dossier"}
+                          isOwner={dossier.user_id === user?.id}
+                          pieces={pieces.map((d) => ({ id: d.id, file_name: d.file_name }))}
+                          available={[...new Set(deliverableFiles.map((f) => f.key))]}
+                          deadlines={deadlines}
+                          onFile={(k) => void deliverableFiles.find((f) => f.key === k)?.download()}
+                          onChanged={() => void reloadDeadlines(dossier.id, setDeadlines)}
+                          draft={iaDraft}
+                          onDraftDone={() => setIaDraft(null)}
+                        />
+                        </SectionBoundary>
+                      ) : undefined
+                    }
+                    rowAction={
+                      askIa
+                        ? (d) => <CommandesRapides commandes={commandesDocument(d.label)} sujet={d.label} onChoose={askIa} />
+                        : undefined
+                    }
+                    busy={zipping}
+                    onDownloadAll={() => downloadZip(deliverables, `documents-${dossier.title || dossier.id}.zip`)}
+                  />
+
+                  {/* Versions précédentes des documents générés : conservées, montrées sur demande seulement. */}
+                  {previousVersions.length > 0 && (
+                    <details className="mt-3" open={prevOpen} onToggle={(e) => setPrevOpen(e.currentTarget.open)}>
+                      <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-navy-900">
+                        Versions précédentes ({previousVersions.length})
+                      </summary>
+                      {prevOpen && (
+                        <ul className="mt-2 space-y-2">
+                          {/* ponytail: les PIECES_PAGE fichiers les plus récents ; pagination si des dossiers en accumulent davantage. */}
+                          {previousVersions.slice(0, PIECES_PAGE).map((doc) => (
+                            <DocRow
+                              key={doc.id}
+                              doc={doc}
+                              link={links[doc.id]}
+                              onRefreshLink={() => refreshLink(doc)}
+                              showCategory={false}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </details>
+                  )}
+
+                  {otherGenerated.length > 0 && (
+                    <div className="mt-8 border-t hairline pt-6">
+                      <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                        Autres documents
+                      </p>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                        Documents générés pour ce dossier dont l'intitulé ne correspond pas au
+                        catalogue ci-dessus — conservés tels quels.
+                      </p>
+                      <ul className="mt-4 space-y-2">
+                        {otherGenerated.map((doc) => (
+                          <DocRow
+                            key={doc.id}
+                            doc={doc}
+                            link={links[doc.id]}
+                            onRefreshLink={() => refreshLink(doc)}
+                            onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
+                            onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
+                            busy={busyId === doc.id}
+                            onAsk={askIa}
+                            showCategory={false}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Analyse automatique active : le client ne voit ce bloc que s'il contient un document (aucune attente d'un dépôt manuel). */}
+                  {(isAdmin || !aiActive || manualDeliverables.length > 0) && (
+                  <div className="mt-8 border-t hairline pt-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                      {aiActive ? "Autres documents" : "Documents déposés par l'équipe ClairDossier"}
+                    </p>
+                  </div>
+
+                  {manualDeliverables.length === 0 ? (
+                    <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                      {isAdmin
+                        ? "Aucun document déposé manuellement. Vous pouvez en ajouter ci-dessous : le client y accédera depuis son espace."
+                        : "Les documents déposés par l'équipe ClairDossier apparaîtront ici."}
+                    </p>
+                  ) : (
+                    <ul className="mt-5 space-y-2">
+                      {manualDeliverables.map((doc) => (
+                        <DocRow
+                          key={doc.id}
+                          doc={doc}
+                          link={links[doc.id]}
+                          onRefreshLink={() => refreshLink(doc)}
+                          onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
+                          onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
+                          busy={busyId === doc.id}
+                          onAsk={askIa}
+                          showCategory={false}
+                        />
+                      ))}
+                    </ul>
+                  )}
+
+                  {isAdmin && (
+                    <div className="mt-6 border-t hairline pt-5">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
+                        {delivering ? "Envoi…" : "Déposer un document pour le client"}
+                        {!delivering && <ArrowRightIcon width={14} height={14} strokeWidth={2} />}
+                        <input
+                          type="file"
+                          multiple
+                          className="hidden"
+                          disabled={delivering}
+                          onChange={(e) => {
+                            void handleDeliver(e.target.files);
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                        Les fichiers déposés ici sont visibles et téléchargeables par le client
+                        depuis son espace.
+                      </p>
+                    </div>
+                  )}
+                  </div>
+                  )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "echeances" && (
+                <div className="mt-6 rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
+                  <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                    Échéances
+                  </p>
+
+                  {deadlinesOn ? (
+                    <>
+                      {/* Ajout / modification d'une échéance. */}
+                      {canWrite && (
+                      <form
+                        className="mt-5 grid gap-3 rounded-xl bg-cream-50 p-5 sm:grid-cols-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleSaveDeadline();
+                        }}
+                      >
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="dl-title"
+                            className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500"
+                          >
+                            {dlEditing ? "Modifier l'échéance" : "Ajouter une échéance"}
+                          </label>
+                          <input
+                            id="dl-title"
+                            value={dlTitle}
+                            onChange={(e) => setDlTitle(e.target.value)}
+                            placeholder="Ex. Échéance de paiement, audience, fin de préavis…"
+                            required
+                            maxLength={140}
+                            className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900 placeholder:text-slate-500"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="dl-date"
+                            className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500"
+                          >
+                            Date
+                          </label>
+                          <input
+                            id="dl-date"
+                            type="date"
+                            value={dlDate}
+                            onChange={(e) => setDlDate(e.target.value)}
+                            required
+                            className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor="dl-time"
+                              className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500"
+                            >
+                              Heure (option)
+                            </label>
+                            <input
+                              id="dl-time"
+                              type="time"
+                              value={dlTime}
+                              onChange={(e) => setDlTime(e.target.value)}
+                              className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-3 py-2.5 text-sm text-navy-900"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="dl-priority"
+                              className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500"
+                            >
+                              Priorité
+                            </label>
+                            <select
+                              id="dl-priority"
+                              value={dlPriority}
+                              onChange={(e) =>
+                                setDlPriority(e.target.value as DeadlineRow["priority"])
+                              }
+                              className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-3 py-2.5 text-sm text-navy-900"
+                            >
+                              <option value="haute">Haute</option>
+                              <option value="normale">Normale</option>
+                              <option value="basse">Basse</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="dl-desc"
+                            className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500"
+                          >
+                            Description (option)
+                          </label>
+                          <input
+                            id="dl-desc"
+                            value={dlDescription}
+                            onChange={(e) => setDlDescription(e.target.value)}
+                            maxLength={300}
+                            className="mt-1.5 w-full rounded-xl border hairline-strong bg-white px-4 py-2.5 text-sm text-navy-900"
+                          />
+                        </div>
+                        <div className="flex items-center gap-3 sm:col-span-2">
+                          <button
+                            type="submit"
+                            disabled={dlSaving || !dlTitle.trim() || !dlDate}
+                            className="rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800 disabled:opacity-60"
+                          >
+                            {dlSaving
+                              ? "Enregistrement…"
+                              : dlEditing
+                                ? "Enregistrer la modification"
+                                : "Ajouter l'échéance"}
+                          </button>
+                          {dlEditing && (
+                            <button
+                              type="button"
+                              onClick={resetDeadlineForm}
+                              className="text-xs font-medium text-slate-500 hover:text-navy-900"
+                            >
+                              Annuler
+                            </button>
                           )}
                         </div>
+                      </form>
+                      )}
 
-                        {activityGroups.map((g) => (
-                          <div key={g.label}>
-                            <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-slate-500">
-                              {g.label}
-                            </p>
-                            <ul className="mt-2 space-y-1.5">
-                              {g.items.map((item) => (
-                                <li key={item.key} className="flex items-baseline gap-3 text-sm">
-                                  <span className="shrink-0 font-mono text-[0.68rem] text-slate-500">
-                                    {new Date(item.at).toLocaleTimeString("fr-FR", {
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                    })}
-                                  </span>
-                                  <span className="text-navy-900">{item.label}</span>
-                                </li>
-                              ))}
-                            </ul>
+                      {deadlines.length === 0 ? (
+                        <p className="mt-5 text-sm leading-relaxed text-slate-500">
+                          Aucune échéance enregistrée. Ajoutez une date importante pour la garder
+                          sous les yeux à chaque consultation du dossier.
+                        </p>
+                      ) : (
+                        (["retard", "a-venir", "terminee"] as const).map((bucket) => {
+                          const items = deadlines.filter(
+                            (d) => deadlineStatus(d.due_date, d.done) === bucket,
+                          );
+                          if (items.length === 0) return null;
+                          const titles = {
+                            retard: "En retard",
+                            "a-venir": "À venir",
+                            terminee: "Terminées",
+                          } as const;
+                          return (
+                            <div key={bucket} className="mt-6">
+                              <p
+                                className={`font-mono text-[0.65rem] uppercase tracking-[0.16em] ${
+                                  bucket === "retard" ? "text-red-600" : "text-slate-500"
+                                }`}
+                              >
+                                {titles[bucket]} ({items.length})
+                              </p>
+                              <ul className="mt-2 space-y-2">
+                                {items.map((d) => (
+                                  <li
+                                    key={d.id}
+                                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+                                      bucket === "retard"
+                                        ? "border-red-200 bg-red-50"
+                                        : "hairline bg-cream-50"
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p
+                                        className={`font-medium ${
+                                          d.done ? "text-slate-500 line-through" : "text-navy-900"
+                                        }`}
+                                      >
+                                        {d.title}
+                                        {d.priority === "haute" && !d.done && (
+                                          <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-[0.1em] text-red-700">
+                                            Haute
+                                          </span>
+                                        )}
+                                      </p>
+                                      <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
+                                        {fmtShort(`${d.due_date}T00:00:00`)}
+                                        {d.due_time ? ` · ${d.due_time.slice(0, 5)}` : ""}
+                                        {d.description ? ` · ${d.description}` : ""}
+                                      </p>
+                                    </div>
+                                    {askIa && !d.done && (
+                                      <CommandesRapides
+                                        commandes={commandesEcheance(d, new Date().toLocaleDateString("fr-CA"))}
+                                        sujet={d.title}
+                                        onChoose={askIa}
+                                      />
+                                    )}
+                                    {canWrite && (
+                                    <div className="flex shrink-0 items-center gap-3">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleDeadline(d)}
+                                        className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700"
+                                      >
+                                        {d.done ? "Rouvrir" : "Terminer"}
+                                      </button>
+                                      {!d.done && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setDlEditing(d.id);
+                                            setDlTitle(d.title);
+                                            setDlDate(d.due_date);
+                                            setDlTime(d.due_time?.slice(0, 5) ?? "");
+                                            setDlPriority(d.priority);
+                                            setDlDescription(d.description ?? "");
+                                          }}
+                                          className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700"
+                                        >
+                                          Modifier
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteDeadline(d)}
+                                        className="text-xs font-medium text-red-600 hover:text-red-700"
+                                      >
+                                        Supprimer
+                                      </button>
+                                    </div>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })
+                      )}
+
+                      <p className="mt-6 text-xs leading-relaxed text-slate-500">
+                        Rappels automatiques : à l'étude — aucune échéance n'est créée
+                        automatiquement à votre place.
+                      </p>
+                    </>
+                  ) : null}
+
+                  {/* Dates renseignées à la création (toujours affichées). */}
+                  {dateEntries.length > 0 && (
+                    <div className={deadlinesOn ? "mt-6 border-t hairline pt-5" : "mt-5"}>
+                      <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-slate-500">
+                        Dates renseignées à la création
+                      </p>
+                      <dl className="mt-2 divide-y hairline border-y hairline">
+                        {dateEntries.map(([key, value]) => (
+                          <div
+                            key={key}
+                            className="flex flex-col gap-1 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
+                          >
+                            <dt className="text-sm font-medium text-slate-500">{labelFor(key)}</dt>
+                            <dd className="max-w-md text-sm text-navy-900 sm:text-right">{value}</dd>
                           </div>
                         ))}
-                      </div>
-                    )}
-                  </details>
-                )}
-              </div>
+                      </dl>
+                    </div>
+                  )}
+
+                  {!deadlinesOn && dateEntries.length === 0 && (
+                    <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                      Aucune échéance renseignée sur ce dossier.
+                    </p>
+                  )}
+
+                  {situation && (
+                    <div className="mt-6 rounded-xl bg-cream-100 p-5">
+                      <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
+                        Situation
+                      </p>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-navy-900">
+                        {situation}
+                      </p>
+                    </div>
+                  )}
+
+                  {dossier.legal_review_requested && (
+                    <p className="mt-6 inline-flex items-center gap-2 rounded-full border hairline-gold bg-gold-500/10 px-4 py-2 font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
+                      Préavis juridique demandé
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "activite" && (
+                <div className="mt-6 rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
+                  <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                    Activité du dossier
+                  </p>
+                  {activityGroups.length === 0 ? (
+                    <p className="mt-4 text-sm text-slate-500">
+                      L'activité du dossier apparaîtra ici.
+                    </p>
+                  ) : (
+                    <div className="mt-5 space-y-6">
+                      {activityGroups.map((g) => (
+                        <div key={g.label}>
+                          <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-slate-500">
+                            {g.label}
+                          </p>
+                          <ul className="mt-2 space-y-1.5">
+                            {g.items.map((item) => (
+                              <li key={item.key} className="flex items-baseline gap-3 text-sm">
+                                <span className="shrink-0 font-mono text-[0.68rem] text-slate-500">
+                                  {new Date(item.at).toLocaleTimeString("fr-FR", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                                <span className="text-navy-900">{item.label}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* ── Garanties : validation humaine + aide à la préparation ── */}
-              <p className="mt-8 text-xs leading-relaxed text-slate-500">
-                <span className="font-medium text-navy-900">
-                  Aucun envoi ne sera effectué sans votre confirmation.
-                </span>{" "}
-                ClairDossier vous aide à préparer et organiser votre dossier. Toute fonction
-                d'ordre juridique reste une aide à la préparation et doit pouvoir être vérifiée ou
-                validée par un professionnel habilité lorsque cela est nécessaire.
-              </p>
+              <div className="mt-6 rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
+                <p className="text-sm leading-relaxed text-slate-500">
+                  <span className="font-medium text-navy-900">
+                    Aucun envoi ne sera effectué sans votre confirmation.
+                  </span>{" "}
+                  ClairDossier vous aide à préparer et organiser votre dossier. Toute fonction
+                  d'ordre juridique reste une aide à la préparation et doit pouvoir être vérifiée ou
+                  validée par un professionnel habilité lorsque cela est nécessaire.
+                </p>
+              </div>
+
+              <div className="mt-8">
+                <Link
+                  to="/compte"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 border-b hairline-gold pb-0.5 transition-colors hover:text-gold-700"
+                >
+                  ← Retour à mes dossiers
+                </Link>
+              </div>
             </>
           )}
         </div>

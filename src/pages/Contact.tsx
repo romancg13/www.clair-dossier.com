@@ -19,12 +19,12 @@ import { trackEvent } from '../lib/analytics';
 
 type Topic = 'demo' | 'commercial' | 'support' | 'presse' | 'partenariat';
 
-const TOPICS: { id: Topic; label: string }[] = [
-  { id: 'demo', label: 'Voir une démonstration' },
-  { id: 'commercial', label: 'Question sur les offres' },
-  { id: 'support', label: 'Aide sur mon compte' },
-  { id: 'presse', label: 'Presse' },
-  { id: 'partenariat', label: 'Devenir partenaire' },
+const TOPICS: { id: Topic; label: string; description: string }[] = [
+  { id: 'demo', label: 'Démo produit', description: '30 minutes pour explorer ClairDossier avec votre équipe.' },
+  { id: 'commercial', label: 'Question commerciale', description: 'Devis Entreprise, contrat-cadre, négociation cabinet.' },
+  { id: 'support', label: 'Support technique', description: 'Compte existant, configuration, intégration API.' },
+  { id: 'presse', label: 'Presse & contenu', description: 'Demande d\'interview, contribution, partenariat éditorial.' },
+  { id: 'partenariat', label: 'Devenir partenaire', description: 'Présentez votre activité et votre projet de collaboration.' },
 ];
 
 /* ── « Devenir partenaire » (chantier 14) ─────────────────────────────────
@@ -258,16 +258,17 @@ export function Contact() {
       <section className="bg-cream-50">
         <div className="mx-auto max-w-7xl px-5 py-14 sm:py-20 lg:py-24 sm:px-8 lg:px-12">
           <div className="grid gap-12 lg:grid-cols-[1fr_1.1fr]">
-            {/* Gauche — trois moyens directs : WhatsApp, téléphone, e-mail */}
+            {/* Left — copy + WhatsApp CTA */}
             <div className="rise-in">
               <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
                 Contact
               </p>
               <h1 className="mt-4 font-display text-5xl font-semibold leading-[1.05] text-navy-900 sm:text-6xl">
-                Contactez-nous
+                Une réponse sur WhatsApp, dans l'heure.
               </h1>
               <p className="mt-5 max-w-md text-base leading-relaxed text-slate-500">
-                Par WhatsApp, par téléphone ou par e-mail. Une personne vous répond.
+                Pas de formulaire en file d'attente, pas de tickets perdus. Vous écrivez,
+                on lit, on répond — directement sur WhatsApp.
               </p>
 
               {/* WhatsApp card */}
@@ -308,16 +309,17 @@ export function Contact() {
                   label="Email"
                   value="contact.clairdossier@icloud.com"
                   href="mailto:contact.clairdossier@icloud.com"
-                  detail="Réponse sous 24 h ouvrées"
+                  detail="Demandes générales, devis, et divulgation responsable de vulnérabilités — réponse sous 24 h ouvrées"
                 />
                 <ContactInfo
                   label="Siège"
                   value="Château-Gombert, 13013 Marseille"
+                  detail="Voir les mentions légales pour les coordonnées complètes"
                 />
               </div>
             </div>
 
-            {/* Droite — formulaire court (prépare le message WhatsApp) */}
+            {/* Right — form (pre-fills WhatsApp message) */}
             <div className="rise-in" style={{ '--rise-delay': '0.1s' } as CSSProperties}>
               <div className="rounded-2xl border hairline bg-white p-7 shadow-card sm:p-9">
                 {isPartner && partner.kind === 'stored' ? (
@@ -351,16 +353,24 @@ export function Contact() {
                   </div>
                 ) : (
                 <>
-                <h2 className="font-display text-2xl font-semibold leading-tight text-navy-900 sm:text-3xl">
-                  Préparer mon message
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-slate-500">
-                  {isPartner
-                    ? prospectCaptureEnabled
-                      ? "Votre demande est transmise à l'équipe. La confirmation s'affiche une fois la demande enregistrée."
-                      : "L'envoi en ligne n'est pas encore activé : votre texte vous sera proposé par e-mail ou WhatsApp, à envoyer vous-même."
-                    : "WhatsApp s'ouvre avec votre message prêt. Vous l'envoyez vous-même."}
+                <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                  Formulaire guidé
                 </p>
+                <h2 className="mt-2 font-display text-2xl font-semibold leading-tight text-navy-900 sm:text-3xl">
+                  Préparez votre message en quelques champs.
+                </h2>
+                {isPartner ? (
+                  <p className="mt-3 text-sm leading-relaxed text-slate-500">
+                    {prospectCaptureEnabled
+                      ? "Au clic sur « Envoyer ma demande », votre demande est transmise à l'équipe. La confirmation ne s'affiche qu'une fois l'enregistrement confirmé par notre serveur."
+                      : "L'envoi en ligne n'est pas encore activé : votre texte vous sera proposé par e-mail ou WhatsApp, à envoyer vous-même — ou appelez-nous."}
+                  </p>
+                ) : (
+                <p className="mt-3 text-sm leading-relaxed text-slate-500">
+                  Au clic sur « Continuer sur WhatsApp », votre message est composé et
+                  WhatsApp s'ouvre prêt à être envoyé. Vous restez maître du dernier clic.
+                </p>
+                )}
 
                 <form onSubmit={onSubmit} className="mt-7 space-y-6" noValidate aria-busy={partner.kind === 'sending'}>
                   {/* Champ leurre anti-robot : invisible, doit rester vide. */}
@@ -370,29 +380,38 @@ export function Contact() {
                       <input type="text" name="website" tabIndex={-1} autoComplete="off" />
                     </label>
                   </div>
-                  <label className="block">
+                  <div>
                     <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
-                      Sujet
+                      Nature de la demande
                     </span>
-                    <select
-                      value={topic}
-                      onChange={(e) => setTopic(e.target.value as Topic)}
-                      className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
-                    >
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2" role="group" aria-label="Nature de la demande">
                       {TOPICS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label}
-                        </option>
+                        <button
+                          type="button"
+                          key={t.id}
+                          onClick={() => setTopic(t.id)}
+                          aria-pressed={topic === t.id}
+                          className={`rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 ${
+                            t.id === 'partenariat' ? 'sm:col-span-2 ' : ''
+                          }${
+                            topic === t.id
+                              ? 'border-gold-500 bg-cream-50'
+                              : 'hairline bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <span className="block font-medium text-navy-900">{t.label}</span>
+                          <span className="mt-1 block text-xs text-slate-500">{t.description}</span>
+                        </button>
                       ))}
-                    </select>
-                  </label>
+                    </div>
+                  </div>
 
-                  <Field id="name" label="Nom" required placeholder="Nom et prénom" autoComplete="name" error={isPartner ? partnerErrors.name : undefined} />
-                  <Field id="email" type="email" label="E-mail" required placeholder="vous@exemple.fr" autoComplete="email" error={isPartner ? partnerErrors.email : undefined} />
+                  <Field id="name" label="Nom complet" required placeholder="Nom et prénom" error={isPartner ? partnerErrors.name : undefined} />
+                  <Field id="email" type="email" label="Email professionnel" required placeholder="vous@cabinet.fr" error={isPartner ? partnerErrors.email : undefined} />
+                  <Field id="organization" label="Structure" placeholder="Cabinet, entreprise, ou « particulier »" error={isPartner ? partnerErrors.organization : undefined} />
 
                   {isPartner && (
                     <>
-                      <Field id="organization" label="Structure (facultatif)" autoComplete="organization" error={partnerErrors.organization} />
                       <label className="block">
                         <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
                           Type de partenariat<span className="ml-1 text-gold-700">*</span>
@@ -437,7 +456,7 @@ export function Contact() {
                       placeholder={
                         isPartner
                           ? 'Votre activité, vos clients, la collaboration envisagée. Aucune pièce ni information confidentielle.'
-                          : 'Quelques lignes suffisent.'
+                          : 'Quelques lignes suffisent — on vous recontacte pour creuser.'
                       }
                       className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                     />
@@ -448,20 +467,21 @@ export function Contact() {
                     )}
                   </label>
 
-                  <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+                  <label className="flex items-start gap-3 text-sm">
                     <input
                       type="checkbox"
                       required
-                      className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 accent-gold-500"
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-gold-700 focus:ring-gold-500"
                     />
                     <span className="text-slate-500 leading-relaxed">
                       J'accepte que ClairDossier traite ma demande selon la{' '}
                       <a href="/politique-confidentialite" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
                         politique de confidentialité
                       </a>
-                      .
-                      {isPartner &&
-                        " Votre demande sert uniquement à l'examen du partenariat ; aucune inscription à une lettre d'information."}
+                      .{' '}
+                      {isPartner
+                        ? "Votre demande sert uniquement à l'examen du partenariat ; aucune inscription à une lettre d'information."
+                        : 'Le message sera envoyé via WhatsApp.'}
                     </span>
                   </label>
 
@@ -519,11 +539,11 @@ export function Contact() {
                       Continuer sur WhatsApp
                     </button>
                   )}
-                  {isPartner && (
-                    <p className="text-center text-xs text-slate-500">
-                      Pas de pièce jointe ni d'information confidentielle. L'envoi ne vaut ni acceptation ni engagement.
-                    </p>
-                  )}
+                  <p className="text-center text-xs text-slate-500">
+                    {isPartner
+                      ? "Pas de pièce jointe ni d'information confidentielle. L'envoi ne vaut ni acceptation ni engagement."
+                      : 'On vous recontacte sur le numéro WhatsApp depuis lequel vous écrivez.'}
+                  </p>
                 </form>
                 </>
                 )}
@@ -542,7 +562,6 @@ function Field({
   type = 'text',
   required,
   placeholder,
-  autoComplete,
   error,
 }: {
   id: string;
@@ -550,7 +569,6 @@ function Field({
   type?: string;
   required?: boolean;
   placeholder?: string;
-  autoComplete?: string;
   error?: string;
 }) {
   return (
@@ -565,7 +583,6 @@ function Field({
         type={type}
         required={required}
         placeholder={placeholder}
-        autoComplete={autoComplete}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-erreur` : undefined}
         className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"

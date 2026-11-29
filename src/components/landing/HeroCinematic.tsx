@@ -15,7 +15,7 @@ import { newDossierHref } from '../../lib/cta';
 import { BUSINESS_STEPS, DEMO } from './demo-dossier';
 import { DocumentGlyph } from './DocumentGlyph';
 import { DemoBadge } from './Stage';
-import { STORY_ANCHOR } from './TroisTemps';
+import { STORY_ANCHOR } from './StoryScene';
 // Phase 4b — couche 3D (progressive enhancement, client-only, hors chemin critique).
 import { CinematicGate } from './cinematics/CinematicGate';
 import { CINEMATIC_SCENES } from './cinematics/scenes';
@@ -111,7 +111,7 @@ export function HeroCinematic() {
             style={{ '--rise-delay': '0.25s' } as CSSProperties}
           >
             <span className="h-1 w-1 rounded-full bg-gold-500" aria-hidden="true" />
-            Indépendants, PME, associations
+            Entreprises, indépendants et cabinets
           </p>
 
           <h1 className="mt-6 font-display text-[clamp(2.75rem,6.2vw,5.75rem)] font-semibold leading-[0.94] tracking-[-0.02em] text-navy-900">
@@ -134,7 +134,8 @@ export function HeroCinematic() {
             className="rise-in mt-7 max-w-xl text-[1.05rem] leading-[1.65] text-slate-500 sm:text-lg"
             style={{ '--rise-delay': '0.9s' } as CSSProperties}
           >
-            Déposez vos documents. ClairDossier les analyse, les organise et les suit.
+            Centralisez vos documents, retrouvez vos dossiers et suivez vos échéances au même
+            endroit.
           </p>
 
           <div
@@ -158,9 +159,9 @@ export function HeroCinematic() {
             <a
               href={`#${STORY_ANCHOR}`}
               onClick={scrollToStory}
-              className="group inline-flex min-h-11 items-center gap-2 px-2 text-sm font-medium text-navy-900 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 transition-colors hover:text-gold-700"
+              className="group inline-flex items-center gap-2 rounded-full border hairline-strong bg-white/60 px-6 py-3.5 text-sm font-medium text-navy-900 transition-colors hover:border-navy-900 hover:bg-white"
             >
-              Voir comment ça marche
+              Voir comment ça fonctionne
               <span aria-hidden="true" className="text-slate-400 transition-transform group-hover:translate-y-0.5">
                 ↓
               </span>
@@ -171,7 +172,7 @@ export function HeroCinematic() {
             className="rise-in mt-5 text-[0.8rem] text-slate-500"
             style={{ '--rise-delay': '1.25s' } as CSSProperties}
           >
-            Compte gratuit · Sans engagement · Analyse avec votre accord
+            Compte gratuit · Sans engagement
           </p>
         </div>
 

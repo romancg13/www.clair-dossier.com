@@ -11,7 +11,7 @@ import symbole141 from '../assets/brand/logo-symbole-clair-141.webp';
 // Symbole seul sous 300 px de large. Kit complet et méthode d'extraction : docs/marque/.
 export function Logo() {
   return (
-    <Link to="/" aria-label="ClairDossier, accueil" className="inline-flex min-h-11 shrink-0 items-center rounded-sm">
+    <Link to="/" aria-label="ClairDossier, accueil" className="inline-flex shrink-0 rounded-sm">
       <picture>
         <source
           media="(max-width: 299px)"

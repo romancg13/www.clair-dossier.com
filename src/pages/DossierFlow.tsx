@@ -44,7 +44,8 @@ import {
   reponsesDuDossier,
   type DossierExistant,
 } from "../lib/dossier-auto";
-import { EtapeCreation, EtapeDepot, RenvoiFichiers, type ChoixProche } from "../components/dossier/CreationEtapes";
+import { ChoixModeCreation, EtapeCreation, EtapeDepot, MODE_DETAILLE, RenvoiFichiers, type ChoixProche } from "../components/dossier/CreationEtapes";
+import { DossierFlowDetaille } from "./DossierFlowDetaille";
 
 const ECHEC = "Votre dossier n’a pas pu être enregistré. Vérifiez votre connexion puis réessayez.";
 const RIEN_PERDU = "Votre dossier est gardé en brouillon sur cet appareil. Vos documents restent sur cette page tant qu’elle est ouverte.";
@@ -70,6 +71,12 @@ async function controler(recus: File[]): Promise<{ ok: File[]; message: string |
  * Les contrôles restent ceux du serveur : droits, plafond de l'offre, idempotence (client_request_id).
  */
 export function DossierFlow() {
+  const [params] = useSearchParams();
+  // « Renseigner moi-même » : le parcours historique en cinq étapes, intact ; sinon la création rapide.
+  return params.get("mode") === MODE_DETAILLE ? <DossierFlowDetaille /> : <DossierFlowRapide />;
+}
+
+function DossierFlowRapide() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -375,6 +382,7 @@ export function DossierFlow() {
 
       <section className="bg-cream-50">
         <div className="mx-auto max-w-4xl px-5 py-12 sm:px-8 sm:py-16 lg:px-12">
+          {!aRenvoyer && <ChoixModeCreation detaille={false} />}
           <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
             Création dossier · {aRenvoyer ? "enregistré" : `${etape} / 2`}
           </p>

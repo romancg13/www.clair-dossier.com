@@ -2,7 +2,7 @@
 // 1. « Déposez vos documents » — 2. « Créer mon dossier ».
 // Les questions de l'ancien parcours restent disponibles, repliées sous « Préciser (facultatif) ».
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRightIcon, CheckIcon } from "../icons";
 import { ACCEPT_ATTR, formatBytes } from "../../lib/dossier-workspace";
 import { CATEGORIES, PROFILS, fieldsFor, type Category, type Profil } from "../../../packages/core/src/index";
@@ -59,6 +59,40 @@ export function ListeFichiers({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Paramètre d'adresse du parcours détaillé (cinq étapes) : /dossier/nouveau?mode=detaille. */
+export const MODE_DETAILLE = "detaille";
+
+/**
+ * Le choix unique en tête de la création : « Déposer mes documents » (rapide, par défaut) ou « Renseigner
+ * moi-même » (parcours historique en cinq étapes). Les autres paramètres (?profil, ?type, ?brouillon) suivent.
+ */
+export function ChoixModeCreation({ detaille }: { detaille: boolean }) {
+  const { search } = useLocation();
+  const vers = (d: boolean) => {
+    const q = new URLSearchParams(search);
+    if (d) q.set("mode", MODE_DETAILLE);
+    else q.delete("mode");
+    const s = q.toString();
+    return `/dossier/nouveau${s ? `?${s}` : ""}`;
+  };
+  const option = (actif: boolean, libelle: string, to: string) =>
+    actif ? (
+      <span aria-current="page" className="whitespace-nowrap rounded-full bg-navy-900 px-3 py-2 text-center font-semibold text-cream-50 sm:px-4">
+        {libelle}
+      </span>
+    ) : (
+      <Link to={to} replace className="whitespace-nowrap rounded-full px-3 py-2 text-center font-medium text-navy-900 transition-colors hover:bg-cream-100 sm:px-4">
+        {libelle}
+      </Link>
+    );
+  return (
+    <nav aria-label="Façon de créer le dossier" className="mb-6 grid grid-cols-2 gap-1 rounded-full border hairline-strong bg-white p-1 text-[13px] sm:inline-grid sm:text-sm">
+      {option(!detaille, "Déposer mes documents", vers(false))}
+      {option(detaille, "Renseigner moi-même", vers(true))}
+    </nav>
   );
 }
 

@@ -113,7 +113,7 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
                   <p className="text-xs text-slate-500">{src(e)}</p>
                 </div>
                 {full && canEdit && editing !== e.key && (
-                  <button type="button" onClick={() => start(e)} className="min-h-11 rounded-full border hairline-strong px-3 py-1 text-xs font-semibold text-navy-900 hover:bg-cream-100 sm:min-h-0">
+                  <button type="button" onClick={() => start(e)} className="rounded-full border hairline-strong px-3 py-1 text-xs font-semibold text-navy-900 hover:bg-cream-100">
                     Corriger
                   </button>
                 )}
@@ -162,7 +162,7 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
         {list.length === 0 && <li className="py-3 text-sm text-slate-500">{full ? "Aucun événement pour ce filtre." : "Aucun événement daté pour le moment."}</li>}
       </ol>
       {events.length > 0 && (
-        <button type="button" onClick={() => setFull((v) => !v)} aria-expanded={full} className="mt-3 min-h-11 rounded-full border hairline-strong px-4 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100 sm:min-h-0">
+        <button type="button" onClick={() => setFull((v) => !v)} aria-expanded={full} className="mt-3 rounded-full border hairline-strong px-4 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100">
           {full ? "Revenir aux jalons essentiels" : `Voir toute la chronologie (${events.length})${canEdit ? " et corriger une date" : ""}`}
         </button>
       )}

@@ -1,14 +1,8 @@
-// Espace dossier en trois onglets : état réel (libellés imposés), anciens liens, résumé court,
-// intitulé proposé, priorités visibles, auteur d'une correction — et branchement de la page.
+// Espace dossier : état réel (libellés imposés), anciens liens, résumé court, intitulé proposé, priorités visibles,
+// auteur d'une correction — et leur branchement DISCRET dans la page dossier ORIGINALE à cinq onglets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { AttentionBox } from '../src/components/dossier/AttentionBox.tsx';
-import { AnalysisView } from '../src/components/dossier/AnalysisView.tsx';
-import type { AttentionItem } from '../supabase/functions/_shared/attention.ts';
-import type { AnalysisData } from '../supabase/functions/_shared/analysis-model.ts';
 import {
   ETATS,
   auteurCorrection,
@@ -151,79 +145,57 @@ test('chronologie : l’auteur d’une correction distingue titulaire, collabora
   assert.match(panneau, /author: auteurCorrection\(o\.author_role\)/);
 });
 
-test('page dossier : trois onglets, un seul accès à l’assistant, aucun téléchargement ne relance d’analyse', () => {
+test('page dossier ORIGINALE : les cinq onglets historiques, un seul assistant à droite de « Vos résultats »', () => {
   const page = lire('../src/pages/DossierDetail.tsx');
-  assert.deepEqual([...page.matchAll(/\{ id: "(\w+)", label: [`"]([^`"$(]+)/g)].map((m) => [m[1], m[2].trim()]), [
+  assert.deepEqual([...page.matchAll(/id: "(\w+)",\s*label: [`"]([^`"$(]+)/g)].map((m) => [m[1], m[2].trim()]), [
     ['apercu', "Vue d'ensemble"],
-    ['documents', 'Documents'],
-    ['suivi', 'Suivi'],
+    ['pieces', 'Pièces'],
+    ['echeances', 'Échéances'],
+    ['dashboard', 'Tableau de bord'],
+    ['activite', 'Activité'],
   ]);
-  // Un seul assistant, dans l'en-tête ; plus de seconde instance sans bouton.
+  // Un seul assistant, dans la barre des résultats (actions de DeliverablesGrid) ; aucune seconde instance.
   assert.equal(page.split('<DossierIntelligence').length, 2);
-  assert.ok(page.indexOf('<DossierIntelligence') < page.indexOf('TABS.map('), 'assistant dans l’en-tête, avant les onglets');
+  assert.ok(page.indexOf('<DossierIntelligence') > page.indexOf('<DeliverablesGrid'), 'à droite de « Vos résultats »');
   assert.doesNotMatch(page, /\bbare\b/);
-  assert.doesNotMatch(lire('../src/components/intelligence/IntelligencePanel.tsx'), /hideButton/);
-  // Le panneau ne s'ouvre que sur un clic ou une commande rapide choisie.
-  assert.match(lire('../src/components/intelligence/IntelligencePanel.tsx'), /const \[open, setOpen\] = useState\(false\);/);
+  // Une commande rapide lancée d'un autre onglet ouvre CET assistant : une icône par ligne, aucune rangée de boutons.
+  assert.match(page, /setActiveTab\("dashboard"\);\s*setIaDraft\(texte\);/);
+  assert.match(page, /rowAction=\{/);
+  assert.doesNotMatch(page, /Expliquer avec ClairDossier IA :/);
   // Télécharger ou ouvrir un document : un lien signé, rien d'autre (aucun appel de fonction serveur).
   const liens = page.slice(page.indexOf('const deliverableFiles'), page.indexOf('const openDeadlines'));
   assert.match(liens, /signDocument\(/);
   assert.doesNotMatch(liens, /\.rpc\(|functions\.invoke|\.insert\(|\.update\(/);
   const zip = page.slice(page.indexOf('async function downloadZip'), page.indexOf('async function handleValidate'));
   assert.doesNotMatch(zip, /\.rpc\(|functions\.invoke|enable_ai_processing/);
-  // État : libellés imposés seulement, tirés de la logique testée ci-dessus.
-  assert.match(page, /etatDossier\(\{/);
-  for (const libelle of Object.values(ETATS)) assert.ok(!page.includes(libelle), `libellé écrit en dur dans la page : ${libelle}`);
-  // Anciens liens : onglet lu dans l'adresse.
-  assert.match(page, /destinationOnglet\(location\.search, location\.hash\)/);
 });
 
-test('analyse : aucun bouton de lancement dans la vue d’ensemble quand le compte a accepté ; suivi qui s’arrête', () => {
+test('page dossier : ligne d’état réel, titre provisoire, dernier dossier, versions précédentes — invisibles sans objet', () => {
+  const page = lire('../src/pages/DossierDetail.tsx');
+  // État : libellés imposés seulement, tirés de la logique testée ci-dessus ; affiché quand l'analyse a quelque chose à dire.
+  assert.match(page, /etatDossier\(\{/);
+  for (const libelle of Object.values(ETATS)) assert.ok(!page.includes(libelle), `libellé écrit en dur dans la page : ${libelle}`);
+  assert.match(page, /const etatVisible = aiActive && etat\.ton !== "neutre";/);
+  assert.match(page, /\{etatVisible && \(/);
+  assert.match(page, /onCount=\{setVerifier\}/);
+  // Titre provisoire : proposé une seule fois, jamais appliqué d'office.
+  assert.match(page, /Renommer en « \{proposition\} » \?/);
+  assert.match(page, /titrePropose\(TYPOLOGY_LABELS\[dossier\.typology\], aiProgress\.party, dossier\.title\)/);
+  assert.match(page, /if \(row\) memoriserDernierDossier\(row\.id\);/);
+  // Versions précédentes : repliées dans le tableau de bord, montées à l'ouverture seulement.
+  const tableau = page.slice(page.indexOf('{activeTab === "dashboard" && ('));
+  assert.match(tableau, /<details[^>]*open=\{prevOpen\}[\s\S]*Versions précédentes \(\{previousVersions\.length\}\)[\s\S]*\{prevOpen && \(/);
+});
+
+test('analyse : actualisation automatique seulement tant que des travaux sont ouverts ; aucun bouton « Actualiser »', () => {
   const panneau = lire('../src/components/dossier/AiPanel.tsx');
-  // Actualisation automatique : uniquement tant que des travaux sont ouverts.
   assert.match(panneau, /if \(!hasOpen\) return;\s*const id = setInterval\(\(\) => void load\(\), POLL_MS\);\s*return \(\) => clearInterval\(id\);/);
   assert.doesNotMatch(panneau, /Actualiser|Rafraîchir/i);
   assert.doesNotMatch(lire('../src/pages/DossierDetail.tsx'), /Actualiser|Rafraîchir|Lancer l'analyse/i);
-  // Vue d'ensemble : la seule demande proposée concerne les pièces déposées AVANT l'accord du compte, et elle est repliée.
-  const apercu = panneau.slice(panneau.indexOf('if (view === "apercu")'), panneau.indexOf('if (view === "documents")'));
-  assert.match(apercu, /\{activation && account\?\.enabled && pieceCount > 0 && !analysis && \(\s*<details/);
-  assert.equal(apercu.split('{activation').length, 3, 'une seule demande, dans son bloc replié');
-  assert.doesNotMatch(apercu, /Désactiver|Activer le traitement/);
-  // L'activation dossier par dossier reste un second niveau : réglages repliés du suivi.
-  const suivi = panneau.slice(panneau.indexOf('Réglages : second niveau, replié'));
-  assert.match(suivi, /<details[\s\S]*Analyse automatique[\s\S]*\{activation && /);
-});
-
-/* ── Rendu des blocs de la vue d'ensemble (aucun bloc vide) ─────────────── */
-
-const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const point = (id: string, level: AttentionItem['level']): AttentionItem =>
-  ({ id, level, category: 'hypothese', nature: 'hypothesis', title: `Point ${id}`, source: 'Pièce A', evidence: [], consequence: 'Conséquence.', action: 'Action.' }) as AttentionItem;
-
-test('bloc « à vérifier » : rien sans contenu ; titre imposé ; le reste derrière « Voir tout »', () => {
-  assert.equal(renderToStaticMarkup(createElement(AttentionBox, { attention: { items: [], more: [], total: 0 } })), '');
-  const un = html(createElement(AttentionBox, { attention: { items: [point('a', 'important')], more: [], total: 1 } }));
-  assert.match(un, /^Une information est à vérifier Important Point a/);
-  assert.doesNotMatch(un, /Voir tout/);
-  const cinq = html(createElement(AttentionBox, { attention: { items: ['a', 'b', 'c', 'd', 'e'].map((i) => point(i, 'a_confirmer')), more: [], total: 5 } }));
-  assert.match(cinq, /^5 informations sont à vérifier/);
-  assert.ok(cinq.indexOf('Point c') < cinq.indexOf('Voir tout (5)') && cinq.indexOf('Voir tout (5)') < cinq.indexOf('Point d'), cinq);
-});
-
-test('résumé de la vue d’ensemble : quatre phrases, pas de doublon d’échéance, détail replié complet', () => {
-  const analysis = {
-    summary_short: 'Un. Deux. Trois. Quatre. Cinq.', summary_long: '', parties: [], facts: [],
-    deadlines: [{ title: 'Répondre au bailleur', date: '2027-01-10', kind: 'mentioned', basis: '', priority: 'haute', evidence: [] }],
-    contradictions: [], missing_items: [], attention_points: [], next_actions: ['Première action', 'Seconde action'], reminder_drafts: [], events: [],
-  } as unknown as AnalysisData;
-  const props = { analysis, coverage: { total: 2, extracted: 2, unsupported: 0, failed: 0, pending: 0, complete: true }, revision: 3, createdAt: '2026-11-28T10:00:00Z', documentNames: {} };
-  const bref = html(createElement(AnalysisView, { ...props, brief: true }));
-  assert.match(bref, /^Un\. Deux\. Trois\. Quatre\. Voir le détail de l’analyse/);
-  assert.doesNotMatch(bref, /Cinq\.|La situation|Prochaine échéance|Prochaine action/);
-  assert.match(bref, /Actions proposées Première action Seconde action/);
-  assert.match(bref, /Révision 3 .* ne constitue pas un conseil juridique/);
-  // Hors vue d'ensemble (démonstration) : présentation d'origine inchangée.
-  const complet = html(createElement(AnalysisView, props));
-  assert.match(complet, /^La situation .* Un\. Deux\. Trois\. Quatre\. Cinq\. Prochaine échéance .* Prochaine action Première action/);
-  assert.match(complet, /Actions proposées ensuite Seconde action/);
+  // Faits réels transmis à l'état de la page : lues = réellement lues ; pause seulement après un refus non suivi d'un succès.
+  assert.match(panneau, /\.eq\("dossier_id", dossierId\)\.eq\("status", "ok"\)/);
+  assert.match(panneau, /const budgetPaused = budgetAt !== "" && budgetAt > latest\(/);
+  // Sans abonnement actif : dit en clair, aucune case à cocher ni bouton inutilisable.
+  assert.match(panneau, /gateAllows && sansDroit && \(/);
+  assert.match(panneau, /gateAllows && !sansDroit && \(/);
 });

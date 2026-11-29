@@ -24,9 +24,7 @@ export function ProfessionnelsImmobilier() {
 /**
  * Page de parcours métier (Vague 1 — 5.1). Même système graphique que le
  * reste du site, sobriété identique. Preuves vérifiables uniquement, un seul
- * appel à l'action : la démonstration. Les garanties se lisent d'un regard
- * (cinq titres) ; leur détail et l'endroit où les vérifier sont repliés,
- * présents dans le HTML pré-rendu (2026-11-29).
+ * appel à l'action : la démonstration.
  */
 export function SegmentPage({ data }: { data: SegmentPageData }) {
   const others = segmentPages.filter((s) => s.slug !== data.slug);
@@ -115,35 +113,24 @@ export function SegmentPage({ data }: { data: SegmentPageData }) {
           <h2 className="mt-3 max-w-2xl font-display text-3xl font-semibold leading-tight sm:text-4xl">
             Chaque garantie indique où elle se vérifie.
           </h2>
-          <ul className="mt-8 grid gap-3 lg:grid-cols-2 lg:items-start">
+          <div className="mt-10 grid gap-4 lg:grid-cols-2">
             {data.proofs.map((p) => (
-              <li key={p.title}>
-                <details className="group rounded-2xl border border-cream-50/15 bg-navy-800/60">
-                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-3 rounded-2xl px-5 py-4 [&::-webkit-details-marker]:hidden">
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold-500/15 text-gold-500">
-                      <CheckIcon width={13} height={13} strokeWidth={2.4} />
-                    </span>
-                    <h3 className="flex-1 font-display text-lg font-semibold leading-snug">{p.title}</h3>
-                    <span
-                      aria-hidden="true"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-cream-50/20 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none"
-                    >
-                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6">
-                        <line x1="6" y1="1" x2="6" y2="11" />
-                        <line x1="1" y1="6" x2="11" y2="6" />
-                      </svg>
-                    </span>
-                  </summary>
-                  <div className="px-5 pb-5 pl-14">
-                    <p className="text-sm leading-relaxed text-cream-50/80">{p.body}</p>
+              <div key={p.title} className="rounded-2xl border border-cream-50/15 bg-navy-800/60 p-6">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold-500/15 text-gold-500">
+                    <CheckIcon width={13} height={13} strokeWidth={2.4} />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-lg font-semibold leading-snug">{p.title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-cream-50/80">{p.body}</p>
                     <p className="mt-3 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-gold-500/90">
                       {p.verification}
                     </p>
                   </div>
-                </details>
-              </li>
+                </div>
+              </div>
             ))}
-          </ul>
+          </div>
         </div>
       </Reveal>
 
