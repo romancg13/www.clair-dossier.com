@@ -6,14 +6,17 @@ import { STUBS, applyMigrations } from '../../tests/sql/stubs.mjs';
 import { DEMO_EXTRAS, memoryFiles } from '../../src/demo/server/index.ts';
 import { seedDemo } from '../../src/demo/seed/index.ts';
 
-/** @returns {Promise<{ db: import('@electric-sql/pglite').PGlite, files: import('../../src/demo/server/core.ts').DemoFiles, ctx: import('../../src/demo/seed/index.ts').SeedCtx, migrations: string[] }>} */
-export async function buildBase() {
+/**
+ * @param {import('../../src/demo/seed/index.ts').SeedStep[]} [steps] étapes du jeu de données (défaut : celles de la démonstration)
+ * @returns {Promise<{ db: import('@electric-sql/pglite').PGlite, files: import('../../src/demo/server/core.ts').DemoFiles, ctx: import('../../src/demo/seed/index.ts').SeedCtx, migrations: string[] }>}
+ */
+export async function buildBase(steps) {
   const db = new PGlite();
   await db.exec(STUBS);
   const migrations = await applyMigrations(db);
   await db.exec(DEMO_EXTRAS);
   const files = memoryFiles();
-  const ctx = await seedDemo(db, files);
+  const ctx = await seedDemo(db, files, steps);
   await db.query(`insert into demo.meta (key, value) values ('base', $1::jsonb) on conflict (key) do update set value = excluded.value`, [
     JSON.stringify({ migrations: migrations.length, derniere: migrations.at(-1), construit_le: new Date().toISOString() }),
   ]);

@@ -14,7 +14,7 @@
  *      statique de prévisualisation laisse la place au bandeau de la démonstration (un seul bandeau).
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_ANON_KEY, DEMO_URL } from '../../src/demo/server/core.ts';
@@ -68,9 +68,25 @@ export function autoriserWasm(html) {
 }
 const BANDEAU_STATIQUE = /<div role="note" style="position:fixed;[^"]*">Prévisualisation privée[^<]*<\/div>/;
 
+/**
+ * Copies parasites du système de fichiers (« index 2.html », « sitemap 4.xml »… : dossier synchronisé du poste
+ * de travail). Jamais produites par le build : retirées de la sortie, pour qu'elles ne soient ni contrôlées ni publiées.
+ */
+export const estParasite = (chemin) => / \d+(\.[A-Za-z0-9]+)?$/.test(chemin);
+function retirerParasites() {
+  let n = 0;
+  for (const f of [...fichiers(dist)]) {
+    if (!estParasite(f)) continue;
+    rmSync(f, { force: true });
+    n++;
+  }
+  if (n) console.log(`build:demo : ${n} copie(s) parasite(s) retirée(s) de dist/`);
+}
+
 async function main() {
   const env = demoEnv();
   lancer('npm', ['run', 'build'], env);
+  retirerParasites();
 
   const fuites = [...fichiers(dist)].filter((f) => /\.(html|js|mjs|css|json|txt|xml|webmanifest)$/.test(f) && readFileSync(f, 'utf8').includes(PROJET_PRODUCTION));
   if (fuites.length) {
@@ -104,6 +120,7 @@ async function main() {
     writeFileSync(manifeste, JSON.stringify({ ...m, start_url: '/demonstration?source=application' }, null, 2));
   }
 
+  retirerParasites();
   console.log(`build:demo : ${pages} page(s) ajustée(s) (WebAssembly autorisé, bandeau unique). Essayer : node scripts/demo/servir.mjs, puis ouvrir http://localhost:4317/demonstration`);
 }
 

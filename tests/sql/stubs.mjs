@@ -58,9 +58,12 @@ export const STUBS = `
   end $$;
 `;
 
-/** Migrations du dépôt, dans l'ordre d'application (tri par nom = tri par date). */
+/**
+ * Migrations du dépôt, dans l'ordre d'application (tri par nom = tri par date).
+ * Les copies parasites du système de fichiers (« nom 2.sql », « nom 3.sql », jamais suivies par Git) sont écartées.
+ */
 export function migrationFiles() {
-  return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+  return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql') && !/ \d+\.sql$/.test(f)).sort();
 }
 
 /** Texte d'une migration, prêt pour PGlite : pg_net n'y existe pas, le bouchon net.http_post le remplace. */

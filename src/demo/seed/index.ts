@@ -3,11 +3,14 @@
 // Tout est fictif. Chaque écriture « client » passe par le rôle du compte concerné (asUser) :
 // les déclencheurs, plafonds et règles d'accès réels de la base s'appliquent aussi au jeu de données.
 //
-// POUR COMPLÉTER (dossiers fictifs, pièces, analyses…) : écrire une étape `async (ctx) => { … }`
-// et l'ajouter à SEED_STEPS, après les étapes de base. `ctx.deposer` dépose une vraie pièce.
+// Les dossiers fictifs sont lus et publiés par le moteur de démonstration (src/demo/engine), ici même.
+// POUR COMPLÉTER : écrire une étape `async (ctx) => { … }` et l'ajouter à SEED_STEPS. `ctx.deposer` dépose une vraie pièce.
 import { plans } from '../../data/pricing';
+import { AI_ACCOUNT_TERMS_VERSION } from '../../lib/ai-account-model';
+import { accesMoteur } from '../acces-moteur';
 import { DEMO_COMPTES, DEMO_PASSWORD, type DemoCompte } from '../comptes';
-import { createDemoServer, createUser, DEMO_URL, makeJwt, userClaims, type Db, type DemoFiles, type DemoServer } from '../server';
+import { createDemoServer, createUser, DEMO_EMAIL_DOMAIN, DEMO_URL, makeJwt, userClaims, type Db, type DemoFiles, type DemoServer } from '../server';
+import { calendrier, fabriquer, seedDossiers } from './dossiers';
 
 export interface SeedCtx {
   db: Db;
@@ -52,36 +55,77 @@ const abonnements: SeedStep = async ({ server, ids }) => {
   }
 };
 
-/** Le compte PME invite le collaborateur, qui accepte : par les fonctions réelles de la base. */
+/** Le compte PME invite le collaborateur, qui accepte : par les fonctions réelles de la base. Une seconde invitation reste en attente. */
 const collaborateur: SeedStep = async ({ server, ids }) => {
   const email = DEMO_COMPTES.find((c) => c.cle === 'collaborateur')!.email;
   const invitation = await server.asUser(ids.pme, async (tx) => (await tx.query<{ id: string }>(`select public.invite_account_member($1, 'editeur') as id`, [email])).rows[0].id);
   await server.asUser(ids.collaborateur, (tx) => tx.query('select public.accept_account_invitation($1)', [invitation]));
+  await server.asUser(ids.pme, (tx) => tx.query(`select public.invite_account_member($1, 'lecteur')`, [`comptable@${DEMO_EMAIL_DOMAIN}`]));
 };
 
-/** Quelques dossiers pour que chaque profil ait de quoi être essayé, même sans autre jeu de données. */
-const dossiersDeBase: SeedStep = async (ctx) => {
-  const chantier = await ctx.creerDossier('artisan', { title: 'Chantier Dupont — facture impayée', typology: 'impaye-precontentieux' });
-  await ctx.creerDossier('artisan', { title: 'Assurance décennale — renouvellement', typology: 'administratif' });
-  await ctx.creerDossier('artisan', { title: 'Devis cuisine — Mme Leroy', typology: 'dossier-client' });
-  await ctx.deposer(
-    'artisan',
-    chantier,
-    'relance-facture-2026-014.txt',
-    'Document fictif de démonstration.\n\nFacture n° 2026-014 du 3 octobre 2026 — 4 860,00 € TTC — chantier Dupont.\nRelance amiable envoyée le 4 novembre 2026. Sans réponse à ce jour.\n',
-    'text/plain',
-  );
-  await ctx.server.asUser(ctx.ids.artisan, (tx) =>
-    tx.query(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date, priority) values ($1, $2, 'Relancer le client Dupont', current_date + 7, 'haute')`, [chantier, ctx.ids.artisan]),
-  );
-  await ctx.creerDossier('pme', { title: 'Fournisseur Alvéo — contrat de maintenance', typology: 'dossier-client' });
-  await ctx.creerDossier('pme', { title: 'Factures du trimestre', typology: 'facture-paiement' });
-  await ctx.creerDossier('avocat', { title: 'Dossier Martin — bail commercial', typology: 'dossier-client' });
-  await ctx.creerDossier('avocat', { title: 'Société Orion — recouvrement', typology: 'impaye-precontentieux' });
+/** Interrupteur général de l'analyse sur « ouvert » : la base de démonstration met en file chaque pièce déposée. */
+const interrupteur: SeedStep = async ({ server }) => {
+  await server.asOwner((tx) => tx.query(`update public.ai_auto_gate set mode = 'ouvert', updated_at = now() where id = 1`));
 };
+
+/**
+ * Les 13 dossiers fictifs (src/demo/seed/dossiers) : pièces composées ici, puis lues, synthétisées et publiées
+ * PAR LE MOTEUR de démonstration — aucun résultat écrit à la main. Dates relatives au jour de la construction.
+ */
+const dossiersFictifs: SeedStep = async ({ server, files, ids }) => {
+  await seedDossiers({ ...accesMoteur(server, files), comptes: { artisan: ids.artisan, pme: ids.pme, cabinet: ids.avocat } });
+  // Ces résultats datent de visites passées : leurs notifications sont lues (l'état « Vos résultats sont prêts. » reste, lui, exact).
+  await server.asOwner((tx) => tx.query(`update public.client_notifications set read_at = now() where kind = 'documents'`));
+};
+
+/** Compte sans abonnement : un dossier et sa pièce, sans analyse (aucun travail n'est mis en file sans offre active). */
+const sansAbonnement: SeedStep = async (ctx) => {
+  const c = calendrier(new Date());
+  const dossier = await ctx.creerDossier('sans-abonnement', { title: 'Garage Exemple — facture de réparation', typology: 'facture-paiement' });
+  const piece = await fabriquer(
+    {
+      nom: 'Facture-garage-G-0112.txt',
+      depot: -3,
+      contenu: ['Garage Exemple SARL — 4 rue du Test, 00000 Ville-Fictive.', 'Facture n° G-0112', `Fait à Ville-Fictive, le ${c.long(-3)}`, 'Remplacement des plaquettes de frein : 186,00 € TTC.', `À régler au plus tard le ${c.long(12)}.`].join('\n'),
+    },
+    c,
+  );
+  await ctx.deposer('sans-abonnement', dossier, piece.nom, new Blob([piece.octets as BlobPart], { type: piece.mime }), piece.mime);
+};
+
+/** Artisan, PME et Cabinet ont accepté l'analyse automatique (fonction réelle, conditions publiées). « Nouveau client » : rien d'accepté. */
+const accordAnalyse: SeedStep = async ({ server, ids }) => {
+  for (const cle of ['artisan', 'pme', 'avocat'] as const) await server.asUser(ids[cle], (tx) => tx.query('select public.accept_ai_account($1)', [AI_ACCOUNT_TERMS_VERSION]));
+};
+
+/**
+ * PME : une automatisation « bilan chaque lundi à 8 h » créée par le compte, sa dernière exécution (lundi passé)
+ * faite par la fonction que pg_cron appelle en production — la notification vient d'elle —, et une demande de devis envoyée.
+ */
+const suiviPme: SeedStep = async ({ server, ids }) => {
+  await server.asUser(ids.pme, (tx) => tx.query(`select public.create_client_automation('bilan_dossiers', 'hebdo', 1::smallint, 8::smallint)`));
+  await server.asOwner(async (tx) => {
+    await tx.query(
+      `update public.client_automations
+          set created_at = now() - interval '21 days', next_run_at = public.client_automation_next(frequence, jour, heure, now() - interval '7 days')
+        where user_id = $1`,
+      [ids.pme],
+    );
+    await tx.query('select public.run_client_automations()');
+  });
+  await server.asUser(ids.pme, (tx) =>
+    tx.query(`select public.create_quote_request($1::text[], $2, 'reguliere')`, [
+      ['bilans-multidossiers', 'accompagnement-prise-en-main'],
+      'Nous suivons une vingtaine de dossiers fournisseurs. Demande fictive de démonstration.',
+    ]),
+  );
+};
+
+/** Comptes et abonnements seuls : socle des tests du serveur, qui posent ensuite leur propre jeu, petit et stable (tests/helpers/demo-jeu.ts). */
+export const SEED_SOCLE: SeedStep[] = [comptes, abonnements];
 
 /** Étapes dans l'ordre. Ajoutez la vôtre à la fin. */
-export const SEED_STEPS: SeedStep[] = [comptes, abonnements, collaborateur, dossiersDeBase];
+export const SEED_STEPS: SeedStep[] = [comptes, abonnements, collaborateur, interrupteur, dossiersFictifs, sansAbonnement, accordAnalyse, suiviPme];
 
 export async function seedDemo(db: Db, files: DemoFiles, steps: SeedStep[] = SEED_STEPS): Promise<SeedCtx> {
   const server = createDemoServer({ db, files });

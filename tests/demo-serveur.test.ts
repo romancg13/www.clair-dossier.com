@@ -12,8 +12,9 @@ import { createDemoServer, createNetworkGuard, DEMO_ANON_KEY, DEMO_URL, makeJwt,
 import { deposerReprenable } from '../src/lib/depot-reprenable.ts';
 import { streamAssistant } from '../src/lib/assistant-stream.ts';
 import { requeteSuppression } from '../src/lib/suppression-compte.ts';
+import { JEU_ESSAI } from './helpers/demo-jeu.ts';
 
-const { db, files, ctx } = await buildBase();
+const { db, files, ctx } = await buildBase(JEU_ESSAI);
 const notices: string[] = [];
 const server = createDemoServer({ db, files, notify: (m) => notices.push(m) });
 after(() => db.close());

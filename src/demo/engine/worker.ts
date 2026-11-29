@@ -37,8 +37,11 @@ export const DELAIS_DEMO: Delais = { lectureMs: 1500, syntheseMs: 1500, avantSyn
 export interface OptionsWorker {
   sql: Sql;
   fichiers: Fichiers;
-  /** Compte connecté. Fourni : seuls SES travaux sont traités, et rien sans connexion. Absent : toute la file. */
-  utilisateur?: () => string | null | Promise<string | null>;
+  /**
+   * Compte connecté (ou comptes : le sien et ceux dont il est collaborateur). Fourni : seuls LEURS travaux
+   * sont traités, et rien sans connexion. Absent : toute la file.
+   */
+  utilisateur?: () => string | string[] | null | Promise<string | string[] | null>;
   maintenant?: () => Date;
   delais?: Partial<Delais>;
   attendre?: (ms: number) => Promise<void>;
@@ -295,12 +298,12 @@ export function creerWorkerDemo(o: OptionsWorker) {
 
   /** Prend UN travail prêt et le mène à son terme. Renvoie false s'il n'y avait rien à faire. */
   async function passe(): Promise<boolean> {
-    const compte = o.utilisateur ? await o.utilisateur() : undefined;
-    if (o.utilisateur && !compte) return false;
-    if (compte && !(await un(`select 1 as x from public.ai_jobs where user_id = $1 and ((status = 'queued' and run_after <= now()) or (status = 'running' and lease_until < now())) limit 1`, [compte]))) return false;
+    const comptes = o.utilisateur ? [(await o.utilisateur()) ?? []].flat() : null;
+    if (comptes && !comptes.length) return false;
+    if (comptes && !(await un(`select 1 as x from public.ai_jobs where user_id = any($1::uuid[]) and ((status = 'queued' and run_after <= now()) or (status = 'running' and lease_until < now())) limit 1`, [comptes]))) return false;
     const job = await un<Job>('select * from public.ai_claim_jobs($1, 1)', [moi]);
     if (!job) return false;
-    if (compte && job.user_id !== compte) {
+    if (comptes && !comptes.includes(job.user_id)) {
       await remettre(job, 30_000); // travail d'un autre compte de démonstration : il attendra sa propre visite
       return true;
     }

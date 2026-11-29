@@ -5,12 +5,10 @@
 // PGlite n'est pas déclaré dans package.json : absent, ces tests sont ignorés (comme les tests SQL).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { STUBS, applyMigrations } from './sql/stubs.mjs';
 import { creerWorkerDemo, brancherMoteurDemo, MODELE_DEMO, MENTION_DEMO, MENTION_IMAGE, type Fichiers, type Sql } from '../src/demo/engine/index.ts';
 import { seedDossiers, calendrier } from '../src/demo/seed/dossiers/index.ts';
 
-const racine = join(import.meta.dirname, '..');
 const pglite = await import('@electric-sql/pglite').catch(() => null);
 const skip = pglite ? false : 'PGlite absent (npm install --no-save @electric-sql/pglite)';
 
@@ -26,12 +24,9 @@ interface Base {
 
 async function base(): Promise<Base> {
   const db = new pglite!.PGlite();
-  // Bouchons des schémas gérés par Supabase : repris tels quels du banc de tests SQL.
-  const bouchons = /const STUBS = `([\s\S]*?)`;/.exec(readFileSync(join(racine, 'tests/sql/migrations.pglite.mjs'), 'utf8'))![1];
-  await db.exec(bouchons);
-  for (const e of ['prestige.seller@icloud.com', 'j.gomes@avocats-gojuris.fr']) await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now())', [e]);
-  const dir = join(racine, 'supabase/migrations');
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8').replace(/create extension if not exists pg_net;/gi, ''));
+  // Bouchons des schémas gérés par Supabase et migrations : repris tels quels du banc de tests SQL.
+  await db.exec(STUBS);
+  await applyMigrations(db);
   await db.exec(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
   const admin = async (q: string, p?: unknown[]) => (await db.query(q, p)).rows as Lignes;
   // Une requête à la fois : le rôle du service est posé puis rendu autour de chaque appel.
