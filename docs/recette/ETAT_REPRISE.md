@@ -1,11 +1,71 @@
 # État de reprise — recette ClairDossier (V6 → V14)
 
-Mis à jour : 2026-11-25 · PR #70 **fusionnée** (production `85bbb4e`) · travaux V6 : branche `claude/clairdossier-optimization-85z7y5`, PR brouillon #71, NON fusionnée · commit déployé : voir `ETAT_FONCTIONNALITES.md`.
+Mis à jour : 2026-11-29 (section « État de reprise au 29/11/2026 — production GELÉE » ci-dessous ; le reste du fichier est l'historique) · état du 2026-11-25 : PR #70 **fusionnée** (production `85bbb4e`) · travaux V6 : branche `claude/clairdossier-optimization-85z7y5`, PR brouillon #71, NON fusionnée · commit déployé : voir `ETAT_FONCTIONNALITES.md`.
 Source unique de l'état de chaque fonctionnalité : `ETAT_FONCTIONNALITES.md` (122 lignes, synthèse calculée). Sécurité de la production : `SECURITE_ISOLATION.md`.
 Production : site inchangé depuis la fusion ; base : correctif `20261125150000` et supervision `20261125140000` appliqués le 26/11 (section « Production Supabase — 26/11 »). Aucun paiement. Appels d'API payants : recette uniquement (clé installée le 25/11), environ 1,41 € de lecture (plafond 1,50 €) et environ 0,2 USD d'assistant — total ≈ 1,75 USD sur 2 autorisés.
 Décisions du propriétaire (25/11, V12) : budget IA +0,60 USD accordé ; Supabase de recette : rester en local ; correctif de production 20261125150000 : PRÉ-AUTORISÉ s'il manque, après sauvegarde (accès à l'organisation toujours absent) ; Stripe bac à sable : différé.
 
 Légende : VÉRIFIÉ EN LOCAL · VÉRIFIÉ SUR RECETTE HÉBERGÉE · IMPLÉMENTÉ NON TESTÉ · SIMULÉ · BLOQUÉ · DIFFÉRÉ.
+
+## État de reprise au 29/11/2026 — production GELÉE
+
+À lire en premier. Journal daté et niveaux de preuve : `MANDAT_FINAL_V20.md` (lignes du 29/11 et section
+« Interventions humaines obligatoires »). Matrice : `ETAT_FONCTIONNALITES.md` (176 lignes). Mesures avant → après :
+`SIMPLIFICATION_MESURES.md`.
+
+| Point | État au 29/11 |
+|---|---|
+| Production | **gelée par décision du fondateur le 29/11** : commit `62f010e`, migrations jusqu'à `20261130170000`, interrupteur d'analyse « pilote » (deux comptes de test fictifs). Jeton d'accès temporaire à la base révoqué. Aucune fusion, aucune migration, aucun secret modifié depuis. Aucun agent n'a d'accès réseau à Supabase, Stripe ou une API payante |
+| Branche de travail | `feat/v20-suite`, **non poussée, sans PR**. Commit de tête : le lire par `git log -1` (`ee1ab6f` à l'écriture de cette section ; un chantier d'assemblage de la démonstration committe à la suite) |
+| Contenu de la branche | 36 commits depuis `62f010e` : six chantiers V20 (collaborateurs, notifications poussées, pièces identiques et synthèse par lots, recherche et heure des automatisations, dépôt reprenable / partage / suppression de compte, plafonds par offre), corrections de sécurité après quatre relectures adverses, continuité fournisseur, commandes rapides, Mon compte « dossiers d'abord », création en 2 étapes, page dossier en 3 onglets, pages publiques allégées, catalogue sur devis, socle et moteur de démonstration, dossier de conformité |
+| Migrations de la branche | `20261201120000` → `20261201170000` et `20261202110000`, chacune avec son retour arrière dans `supabase/rollback/` ; **installées nulle part** (corrigeables en place) |
+| Tests | 712 unitaires et 255 SQL (PGlite) verts avant l'assemblage de la démonstration ; à relancer sur le commit de tête : `node --import tsx --test tests/*.test.ts`, `npm run typecheck`, `node tests/sql/migrations.pglite.mjs`, `node tests/sql/etat-dossiers.pglite.mjs` |
+| Fichiers parasites | les fichiers non suivis dont le nom contient « 2. » ou « 3. » (copies du système de fichiers) : ne pas les committer |
+
+### Reconstruire la démonstration
+
+Détail : `DEMO.md` (socle) et `DEMO_MOTEUR.md` (moteur). Aucune variable Supabase n'est lue ; l'adresse du
+serveur est `https://demo.invalid`.
+
+```
+npm run build:demo                       # build complet + image de la base embarquée + 17 contrôles (≈ 1 min)
+node scripts/demo/servir.mjs --port=4317 # http://localhost:4317/demonstration
+node --import tsx scripts/demo/verifier.mjs   # recontrôle l'image construite
+git restore public/sitemap.xml           # le build le régénère : ne pas le committer, ni les public/*.md
+```
+
+Dans le bac à sable, le build et le serveur local échouent sur « Operation not permitted » (tube de `tsx`,
+ouverture de port) : les relancer hors bac à sable. `vite preview` ne convient pas (erreur React 418 sur
+`/demonstration`). Hébergement : `scripts/vercel-build.mjs` avec `CLAIRDOSSIER_DEMO_COMPLETE=1` ; **le déploiement
+est fait par l'orchestrateur**, pas par un agent de chantier. Le build de production (sans drapeau) doit rester
+sans trace de `src/demo` ni de PGlite : vérifié par `tests/demo-build.test.ts`.
+
+### Ce qui reste sur la branche
+
+1. Brancher le moteur de démonstration sur le socle (`brancherMoteurDemo`, `seedDossiers` dans
+   `src/demo/extensions.ts` et `src/demo/seed/index.ts`) — en cours le 29/11 dans un autre chantier ; puis rejouer
+   dans un navigateur : dépôt → lecture → six documents, et la lecture d'un PDF.
+2. Rejouer à l'écran, dans la démonstration, ce qui n'a été prouvé que par tests : page dossier en 3 onglets,
+   commandes rapides, collaborateurs, demande de devis (envoi, annulation, console), heure des automatisations.
+3. Défaut lu dans le code (`ee1ab6f`) : la proposition « Renommer en … ? » ne se déclenche pas — la création écrit
+   `titre_provisoire = "oui"` (`src/lib/dossier-auto.ts`), la page dossier attend `true` ou `"true"`
+   (`src/lib/espace-dossier.ts`).
+4. Aligner les textes qui décrivent encore un parcours en 5 étapes ou les anciens onglets (`src/data/faq.ts`,
+   `statuses.ts`, `features.ts`, `product-status.ts`, `workspaces.ts`, `public/*.md` par `npm run gen:md`,
+   `packages/core` `STEP_MESSAGES`, application mobile).
+5. Relancer les suites complètes sur le commit de tête, puis `npm run build` (production) et le contrôle de `dist/`.
+
+### Ce qui attend la validation du fondateur
+
+- Levée du gel, puis exécution de `PLAN_MISE_EN_PRODUCTION.md` avec Gérard : **d'abord le correctif du chemin de
+  fichier** (défaut critique déjà présent en production, non exploitable en « pilote »), sauvegarde avant chaque
+  migration, quinze contrôles avec les deux comptes de test, interrupteur laissé sur « pilote ».
+- Les dix interventions humaines de `MANDAT_FINAL_V20.md` (moyen de paiement du fournisseur d'IA avant le 23/12,
+  impayé de l'hébergeur de prévisualisation, écart de plafond, AIPD et avis du conseil, textes juridiques,
+  « 1 utilisateur », clé Resend, second facteur, opérations Supabase, appareils réels).
+- Le regroupement de la page dossier en 3 onglets (contraire à `docs/MASTER_PROMPT.md` II.7.3 sans son accord).
+- Retour arrière : la branche n'est ni poussée ni fusionnée ; la production n'a pas bougé. Abandonner la branche
+  suffit.
 
 ## V17 — 28/11/2026 (après transfert, exécuté par Claude Code via Chrome)
 

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DEMO_PASSWORD, type DemoCompte } from '../comptes';
 import { reinitialiser } from '../runtime';
+import { MENTIONS, NOTE_GENERALE, noteDePage } from './notes';
 import { libelleEtat, ProfilBoutons, useDemo } from './profils';
 
 // ── Adresse courante, sans le routeur du site (autre racine React) ───────────
@@ -46,6 +47,38 @@ async function connecter(c: DemoCompte): Promise<string | null> {
   return null;
 }
 
+// ── Mentions « démonstration » posées dans la page, à côté du bloc concerné ──
+// La page appartient au site (autre racine React) : la mention est un simple paragraphe ajouté en fin de bloc,
+// reposé s'il disparaît (le site réaffiche ses blocs). Aucun composant du site n'est modifié.
+const MARQUE_MENTION = 'data-demonstration';
+function poserMentions(): void {
+  for (const m of MENTIONS) {
+    for (const bloc of document.querySelectorAll<HTMLElement>(m.dans)) {
+      if (bloc.querySelector(`:scope > [${MARQUE_MENTION}="${m.cle}"]`)) continue;
+      if (m.si && !m.si.test(bloc.textContent ?? '')) continue;
+      const p = document.createElement('p');
+      p.setAttribute(MARQUE_MENTION, m.cle);
+      p.className = 'mx-5 my-4 rounded-xl border hairline-gold bg-gold-500/10 px-4 py-3 text-sm leading-relaxed text-navy-900';
+      p.textContent = m.texte;
+      bloc.appendChild(p);
+    }
+  }
+}
+function suivreMentions(): () => void {
+  let prevu = 0;
+  const passer = () => {
+    cancelAnimationFrame(prevu);
+    prevu = requestAnimationFrame(poserMentions);
+  };
+  const obs = new MutationObserver(passer);
+  obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  passer();
+  return () => {
+    obs.disconnect();
+    cancelAnimationFrame(prevu);
+  };
+}
+
 const lien = 'inline-flex min-h-11 shrink-0 items-center px-2 text-xs font-semibold text-gold-300 underline underline-offset-4 hover:text-white';
 const texte = 'min-w-0 flex-1 py-2 text-[0.6875rem] leading-snug sm:flex-none sm:text-xs';
 
@@ -63,6 +96,8 @@ export function Couche() {
     const ajuster = () => {
       setHauteur(el.offsetHeight);
       document.body.style.paddingBottom = `${el.offsetHeight}px`;
+      // Les éléments fixés en bas du site (barre du client, menu mobile, avis de mise à jour) se posent au-dessus du bandeau.
+      document.documentElement.style.setProperty('--bas-occupe', `${el.offsetHeight}px`);
     };
     ajuster();
     const obs = new ResizeObserver(ajuster);
@@ -70,8 +105,11 @@ export function Couche() {
     return () => {
       obs.disconnect();
       document.body.style.paddingBottom = '';
+      document.documentElement.style.removeProperty('--bas-occupe');
     };
   }, []);
+
+  useEffect(suivreMentions, []);
 
   const statut = libelleEtat(etat);
   const bloque = etat.phase === 'occupe' || etat.phase === 'echec';
@@ -115,7 +153,7 @@ export function Couche() {
         ) : (
           <>
             <p className={texte} role="status" aria-live="polite">
-              {message ?? 'Démonstration — données fictives. Rien n’est envoyé ni facturé.'}
+              {message ?? noteDePage(ici) ?? NOTE_GENERALE}
             </p>
             {ici !== '/demonstration' && (
               <a

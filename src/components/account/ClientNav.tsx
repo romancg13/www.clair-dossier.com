@@ -1,6 +1,7 @@
 // Navigation du client connecté : quatre entrées au plus, UNE seule liste.
 // Petit écran et application installée : barre basse fixe (zones sûres de l'iPhone respectées).
 // Ordinateur : la même liste, dans l'en-tête. La navigation publique (Nav) reste celle des visiteurs.
+// « --bas-occupe » : hauteur d'un bandeau fixe posé tout en bas de l'écran (0 par défaut) ; la barre se pose au-dessus.
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Logo } from '../Logo';
@@ -27,7 +28,7 @@ export function ClientNav() {
         <Logo />
         <nav
           aria-label="Votre espace"
-          className="fixed inset-x-0 bottom-0 z-40 flex border-t hairline bg-cream-50 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:static lg:ml-auto lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0"
+          className="fixed inset-x-0 bottom-[var(--bas-occupe,0px)] z-40 flex border-t hairline bg-cream-50 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:static lg:ml-auto lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0"
         >
           {ENTREES.filter((e) => INTELLIGENCE || e.cle !== 'assistant').map((e) => (
             <Link

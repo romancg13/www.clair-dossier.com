@@ -58,10 +58,13 @@ function quand(j: number): string {
 
 /** Échéance visée par une notification « ech:<identifiant>:<palier> », ou null. */
 const echeanceDe = (n: Note): string | null => /^ech:([^:]+):/.exec(n.dedupe_key ?? '')?.[1] ?? null;
+/** Dossier visé par une notification « docs:<dossier>:<révision> » (documents prêts), ou null. */
+const dossierDe = (n: Note): string | null => /^docs:([^:]+):/.exec(n.dedupe_key ?? '')?.[1] ?? null;
 
 /**
  * Réunit échéances, notifications non lues et points à décider en UNE liste sans doublon :
- * une échéance n'apparaît qu'une fois, même si plusieurs notifications en parlent.
+ * une échéance n'apparaît qu'une fois, même si plusieurs notifications en parlent ; « documents prêts » n'apparaît
+ * qu'une fois par dossier (la plus récente), avec le nom du dossier.
  * Ordre : échéances en retard puis proches, points à décider, notifications, puis échéances plus lointaines.
  */
 export function elementsAttention(input: {
@@ -89,10 +92,11 @@ export function elementsAttention(input: {
     });
   const notes = input.notes
     .filter((n) => {
-      const id = echeanceDe(n);
+      const d = dossierDe(n);
+      const id = echeanceDe(n) ?? (d ? `docs:${d}` : null);
       return !id || (!vues.has(id) && vues.add(id));
     })
-    .map((n): Element => ({ cle: `note:${n.id}`, titre: n.title, detail: n.body, to: n.link || '/compte', niveau: 'attention' }));
+    .map((n): Element => ({ cle: `note:${n.id}`, titre: n.title, detail: input.titres[dossierDe(n) ?? ''] ?? n.body, to: n.link || '/compte', niveau: 'attention' }));
   const autos = input.automatisations.map((a): Element => ({
     cle: `auto:${a.id}`,
     titre: `Automatisation arrêtée : ${a.title}`,

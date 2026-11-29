@@ -22,14 +22,16 @@
     });
     if (!blob) throw new Error('absent');
     const url = URL.createObjectURL(blob);
-    if (!q.has('download')) return location.replace(url);
+    // PDF, image, texte : affichés par le navigateur. Tableur, calendrier, Word… : il ne sait que les télécharger.
+    const affichable = /^(application\/pdf|image\/|text\/plain)/.test(blob.type);
+    if (!q.has('download') && affichable) return location.replace(url);
     const a = document.createElement('a');
     a.href = url;
-    a.download = q.get('download') || cle.split('/').pop() || 'document';
+    a.download = q.get('download') || cle.split('/').pop().replace(/^deliverable-\d+-/, '') || 'document';
     document.body.appendChild(a);
     a.click();
-    dire('Téléchargement lancé.');
-    setTimeout(() => (history.length > 1 ? history.back() : window.close()), 900);
+    dire(q.has('download') ? 'Téléchargement lancé.' : 'Ce format ne s’affiche pas dans le navigateur : le fichier est téléchargé. Vous pouvez fermer cet onglet.');
+    if (q.has('download')) setTimeout(() => (history.length > 1 ? history.back() : window.close()), 900);
   } catch {
     dire('Ce fichier est introuvable dans la démonstration.');
   }

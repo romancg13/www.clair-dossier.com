@@ -197,7 +197,7 @@ export function Account() {
     else if (id === 'archives') setArchivesOuvertes(true);
     else if (id === 'assistant') setAssistantOuvert(true);
     else if (ANCRES_PARAMETRES.includes(id)) ouvrirParametres(true);
-    else return; // ancre étrangère à la page (lien d'évitement « #main ») : rien à ouvrir
+    else if (id !== 'personnaliser') return; // ancre étrangère à la page (lien d'évitement « #main ») : rien à ouvrir
     setAncre({ id, cle: locationKey });
   }, [hash, locationKey, loading]);
   // … puis y amener l'écran, une fois le contenu replié réellement affiché.
@@ -588,8 +588,9 @@ export function Account() {
             </details>
           )}
 
-          {/* 5. Personnaliser mon espace : un seul point d'accès (inerte sans VITE_OPTIONS_PREVIEW=1). */}
-          <div className="mt-4">
+          {/* 5. Personnaliser mon espace : le seul point d'accès aux options de l'espace client (catalogue sur devis ;
+              masquable au build par VITE_OPTIONS_CATALOGUE=0). */}
+          <div id="personnaliser" className="mt-4 scroll-mt-24">
             <PersonalizeSpace />
           </div>
 

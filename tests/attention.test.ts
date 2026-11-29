@@ -81,7 +81,7 @@ test('échéances : dépassée, J-3, hypothèse à confirmer, lointaine ignorée
   const r = buildAttention({ analysis: demoAnalysis(), coverage: cov, today: '2026-11-06', documentNames: names, max: 50 });
   const near = all(r).find((i) => i.category === 'echeance_proche');
   assert.ok(near);
-  assert.match(near.title, /^J-3 — échéance dans 3 jours \(09\/11\/2026\)/);
+  assert.match(near.title, /^Échéance dans 3 jours \(09\/11\/2026\)/);
   assert.equal(near.level, 'important');
   assert.match(near.source, new RegExp(KIND_LABEL.computed));
   const hyp = all(r).find((i) => i.id.startsWith('hypothese:2026-11-16'));
@@ -94,7 +94,7 @@ test('échéances : dépassée, J-3, hypothèse à confirmer, lointaine ignorée
   const j1 = buildAttention({ analysis: demoAnalysis(), coverage: cov, today: '2026-11-08', max: 50 });
   const tomorrow = all(j1).find((i) => i.category === 'echeance_proche' && /09\/11\/2026/.test(i.title));
   assert.equal(tomorrow?.level, 'urgent');
-  assert.match(tomorrow?.title ?? '', /^J-1 — échéance demain/);
+  assert.match(tomorrow?.title ?? '', /^Échéance demain/);
 
   const after = buildAttention({ analysis: demoAnalysis(), coverage: cov, today: '2026-11-20', max: 50 });
   const late = all(after).find((i) => i.category === 'echeance_depassee' && /deuxième relance/.test(i.title));
@@ -121,7 +121,7 @@ test('échéances enregistrées : « faite » retirée, date corrigée retenue, 
   assert.ok(!all(r).some((i) => i.category === 'paiement_a_verifier'), 'échéance marquée comme faite : plus aucun signalement');
   const near = all(r).filter((i) => /deuxième relance/.test(i.title));
   assert.equal(near.length, 1);
-  assert.match(near[0].title, /^J-1 — échéance demain \(07\/11\/2026\)/);
+  assert.match(near[0].title, /^Échéance demain \(07\/11\/2026\)/);
   const manual = all(r).find((i) => /Rendez-vous expert/.test(i.title));
   assert.equal(manual?.category, 'echeance_depassee');
   assert.equal(manual?.nature, 'asserted_by_party');

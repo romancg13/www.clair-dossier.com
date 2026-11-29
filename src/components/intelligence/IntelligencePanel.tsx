@@ -146,7 +146,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
               {note && <p className="mt-1 text-[0.68rem] text-gold-400">{note}</p>}
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-cream-50 hover:bg-white/10" aria-label="Fermer">
+          <button type="button" onClick={onClose} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-cream-50 hover:bg-white/10" aria-label="Fermer">
             Fermer
           </button>
         </header>
@@ -158,7 +158,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
               <ul className="mt-3 space-y-2">
                 {suggestions.map((s) => (
                   <li key={s}>
-                    <button type="button" onClick={() => void send(s)} className="w-full rounded-xl border hairline bg-white px-3.5 py-2.5 text-left text-sm font-medium text-navy-900 hover:border-gold-500/60">
+                    <button type="button" onClick={() => void send(s)} className="min-h-11 w-full rounded-xl border hairline bg-white px-3.5 py-2.5 text-left text-sm font-medium text-navy-900 hover:border-gold-500/60">
                       {s}
                     </button>
                   </li>
@@ -179,7 +179,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
                 {t.reply && t.reply.files.length > 0 && (
                   <p className="mt-2.5 flex flex-wrap gap-2">
                     {t.reply.files.map((f) => (
-                      <button key={f.key} type="button" onClick={() => onFile(f.key)} className="rounded-full bg-gold-500 px-3 py-1.5 text-xs font-semibold text-navy-900 hover:bg-gold-400">
+                      <button key={f.key} type="button" onClick={() => onFile(f.key)} className="inline-flex min-h-11 items-center rounded-full bg-gold-500 px-4 text-xs font-semibold text-navy-900 hover:bg-gold-400">
                         Ouvrir : {f.label}
                       </button>
                     ))}
@@ -192,7 +192,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
                     {t.done?.[a.id] ? (
                       <p className="mt-1.5 text-xs font-medium text-navy-900">{t.done[a.id]}</p>
                     ) : onConfirm ? (
-                      <button type="button" onClick={() => void confirm(i, a)} className="mt-2 rounded-full bg-navy-900 px-3 py-1.5 text-xs font-semibold text-cream-50 hover:bg-navy-800">
+                      <button type="button" onClick={() => void confirm(i, a)} className="mt-2 inline-flex min-h-11 items-center rounded-full bg-navy-900 px-4 text-xs font-semibold text-cream-50 hover:bg-navy-800">
                         Confirmer
                       </button>
                     ) : (
@@ -248,7 +248,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, note, in
               placeholder="Écrivez votre demande…"
               className="min-h-[2.75rem] flex-1 resize-none rounded-xl border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
             />
-            <button type="submit" disabled={busy || !value.trim()} className="rounded-full bg-navy-900 px-4 py-2.5 text-xs font-semibold text-cream-50 hover:bg-navy-800 disabled:opacity-50">
+            <button type="submit" disabled={busy || !value.trim()} className="min-h-11 rounded-full bg-navy-900 px-4 py-2.5 text-xs font-semibold text-cream-50 hover:bg-navy-800 disabled:opacity-50">
               Envoyer
             </button>
           </div>

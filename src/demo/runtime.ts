@@ -30,6 +30,8 @@ export interface WorkerCtx extends DemoRuntime {
 export type DemoWorker = (ctx: WorkerCtx) => Promise<void> | void;
 
 interface Manifeste {
+  /** Jour et heure de construction de l'image : les dates des dossiers fictifs partent de ce jour. */
+  construit_le?: string;
   version: string;
   base: string;
   fichiers: string | null;
@@ -156,6 +158,9 @@ export const fetchReseau: typeof fetch = globalThis.fetch.bind(globalThis);
 const workers = new Set<DemoWorker>();
 const fonctions: [string, DemoFunction][] = [];
 let runtime: DemoRuntime | null = null;
+let construction: string | null = null;
+/** Date de construction de l'image de base (ISO), connue une fois la démonstration prête. */
+export const lireConstruction = (): string | null => construction;
 let pglite: PGlite | null = null;
 let demarrage: Promise<DemoRuntime> | null = null;
 
@@ -208,6 +213,7 @@ async function ouvrir(): Promise<DemoRuntime> {
   }
   const manifeste = JSON.parse(new TextDecoder().decode(await charger('demo/manifeste.json'))) as Manifeste;
   const { version } = manifeste;
+  construction = manifeste.construit_le ?? null;
   let premiere = localStorage.getItem(MARQUE) !== version;
   if (premiere && localStorage.getItem(MARQUE) && localStorage.getItem(SESSION)) {
     // Nouvelle image de base (site redéployé) : la session gardée désigne un compte de l'ancienne base.
@@ -273,6 +279,14 @@ export function demarrer(): Promise<DemoRuntime> {
     });
   }
   return demarrage;
+}
+
+/**
+ * Écrit la base sur le disque du navigateur (IndexedDB) et attend la fin de l'écriture. Appelé après chaque requête
+ * d'écriture du site : sans cela, une page rechargée juste après (invitation acceptée, compte quitté) perdait l'écriture.
+ */
+export async function enregistrer(): Promise<void> {
+  await pglite?.syncToFs().catch((e: unknown) => console.warn('[démonstration] enregistrement', e));
 }
 
 export const demoDb = async (): Promise<Db> => (await demarrer()).db;

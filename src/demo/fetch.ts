@@ -5,7 +5,7 @@
 //   tout le reste           → réseau habituel (fichiers du site, images, blob:).
 // Branché deux fois : option global.fetch du client Supabase (src/lib/supabase.ts) et window.fetch
 // (appels directs du site : dépôt reprenable, assistant, suppression du compte, demande de contact).
-import { compterAttente, demarrer, fetchReseau, kickWorkers } from './runtime';
+import { compterAttente, demarrer, enregistrer, fetchReseau, kickWorkers } from './runtime';
 import { createNetworkGuard, relayTarget, routeOf } from './server';
 
 /** Compteur des requêtes refusées : doit rester à 0 (visible par window.__clairdossierDemo.refusees()). */
@@ -24,7 +24,10 @@ export const demoFetch: typeof fetch = async (input, init) => {
     const res = await rt.server.handle(req);
     // Trace des refus (console du navigateur, niveau « debug ») : utile pour comprendre un message affiché par le site.
     if (res.status >= 400) console.debug(`[démonstration] ${req.method} ${new URL(req.url).pathname} → ${res.status}`, await res.clone().text().catch(() => ''));
-    if (req.method !== 'GET' && req.method !== 'HEAD') kickWorkers();
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      await enregistrer();
+      kickWorkers();
+    }
     return res;
   } finally {
     compterAttente(-1);

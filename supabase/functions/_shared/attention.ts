@@ -211,7 +211,7 @@ function deadlineItems(analysis: AnalysisData, rows: AttentionDeadline[] | undef
     const m = milestone(left);
     if (m) {
       const when = left === 0 ? 'aujourd’hui' : left === 1 ? 'demain' : `dans ${left} jours`;
-      items.push({ ...base, id: `echeance_proche:${d.key}`, date: d.date, level: m === 1 ? 'urgent' : m === 3 ? 'important' : d.priority === 'haute' ? 'important' : 'a_confirmer', category: 'echeance_proche', title: `J-${m} — échéance ${when} (${frDate(d.date)}) : ${d.title}`, consequence: hypothetical ? 'Date à confirmer : elle ne repose sur aucune pièce.' : `Il reste ${plural(left, 'jour')} pour agir avant cette date.`, action: hypothetical ? 'Confirmer la date avant de vous organiser.' : 'Préparer dès maintenant ce que cette échéance demande.' });
+      items.push({ ...base, id: `echeance_proche:${d.key}`, date: d.date, level: m === 1 ? 'urgent' : m === 3 ? 'important' : d.priority === 'haute' ? 'important' : 'a_confirmer', category: 'echeance_proche', title: `Échéance ${when} (${frDate(d.date)}) : ${d.title}`, consequence: hypothetical ? 'Date à confirmer : elle ne repose sur aucune pièce.' : `Il reste ${plural(left, 'jour')} pour agir avant cette date.`, action: hypothetical ? 'Confirmer la date avant de vous organiser.' : 'Préparer dès maintenant ce que cette échéance demande.' });
       continue;
     }
     if (hypothetical) {

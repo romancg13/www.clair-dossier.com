@@ -226,6 +226,11 @@ export const TOOLS: Tool[] = [
       const q = words(arg).filter((w) => !STOP.has(w));
       if (!q.length) return { text: '', ask: 'Que voulez-vous retrouver dans ce dossier ? (un nom, un montant, une date, un mot)' };
       const a = ctx.analysis!;
+      // « Quelles pièces manquent ? » : la réponse est la liste des éléments manquants relevés par l'analyse.
+      if (/\b(manqu\w*|absent\w*)\b/.test(norm(arg))) {
+        if (!a.missing_items.length) return { text: 'D’après vos pièces, l’analyse n’a relevé aucun élément manquant.' };
+        return { text: ['Éléments manquants relevés par l’analyse :', ...a.missing_items.map((m) => `• ${m.text} — ${m.why}`), '', LEGAL].join('\n') };
+      }
       const pool: { text: string; ev: Evidence[] }[] = [
         ...a.facts.map((f) => ({ text: f.text, ev: f.evidence })),
         ...a.events.map((e) => ({ text: `${frDate(e.date)} — ${e.label}`, ev: e.evidence })),

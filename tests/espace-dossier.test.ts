@@ -22,6 +22,7 @@ import {
   titreProvisoire,
   type FaitsDossier,
 } from '../src/lib/espace-dossier.ts';
+import { CLE_TITRE_PROVISOIRE, TITRE_PROVISOIRE_OUI, reponsesDuDossier } from '../src/lib/dossier-auto.ts';
 
 const lire = (chemin: string) => readFileSync(new URL(chemin, import.meta.url), 'utf8');
 
@@ -42,6 +43,16 @@ test('état : les cinq libellés imposés, chacun fondé sur un fait réel', () 
   assert.equal(analyse.libelle, ETATS.analyse);
   assert.equal(analyse.detail, '3 / 12 pièces lues', 'décompte réel, jamais un pourcentage');
   assert.equal(etatDossier(faits({ analyseEnCours: true, lues: 1, deposees: 1 })).detail, '1 / 1 pièce lue');
+  assert.equal(etatDossier(faits({ analyseEnCours: true, lues: 0, deposees: 2 })).detail, '0 / 2 pièces lues', 'accord avec les pièces déposées');
+  assert.equal(etatDossier(faits({ analyseEnCours: true, lues: 0, deposees: 1 })).detail, '0 / 1 pièce lue');
+  // Analyse ouverte aux comptes mais absente de ce dossier : jamais « Traitement en cours. »
+  const sansOffre = etatDossier(faits({ repli: 'Traitement en cours', sansAnalyse: 'abonnement' }));
+  assert.equal(sansOffre.libelle, 'Dossier enregistré.');
+  assert.match(sansOffre.detail ?? '', /abonnement actif/);
+  assert.doesNotMatch(`${sansOffre.libelle} ${sansOffre.detail}`, /en cours|tarif|offre/i, 'un droit, pas une vente');
+  assert.equal(etatDossier(faits({ repli: 'Traitement en cours', sansAnalyse: 'a_activer' })).detail, "L'analyse automatique n'est pas activée sur ce dossier.");
+  assert.equal(etatDossier(faits({ repli: 'Traitement en cours', sansAnalyse: null })).libelle, 'Traitement en cours.', 'analyse non ouverte : libellé du suivi, comme avant');
+  assert.equal(etatDossier(faits({ resultats: true, sansAnalyse: 'abonnement' })).libelle, ETATS.aJour, 'des résultats publiés priment');
   assert.equal(etatDossier(faits({ analyseEnCours: true, lues: 9, deposees: 4 })).detail, '4 / 4 pièces lues', 'jamais plus de pièces lues que déposées');
   assert.equal(etatDossier(faits({ analyseEnCours: true })).detail, null, 'aucune pièce : aucun décompte inventé');
   assert.equal(etatDossier(faits({ analyseEnCours: true, reprise: true, lues: 2, deposees: 5 })).libelle, ETATS.reprise);
@@ -100,9 +111,11 @@ test('résumé court : quatre phrases au plus, tirées du texte publié, rien s�
 });
 
 test('titre provisoire : proposition « type — partie principale », seulement si elle est claire', () => {
-  assert.equal(titreProvisoire({ titre_provisoire: true }), true);
-  assert.equal(titreProvisoire({ titre_provisoire: 'true' }), true);
-  for (const a of [null, undefined, {}, { titre_provisoire: false }, { titre_provisoire: 'oui' }, { titre_provisoire: 1 }]) assert.equal(titreProvisoire(a as never), false);
+  // Une seule convention : ce que la création rapide écrit réellement (reponsesDuDossier), lu tel quel par la page du dossier.
+  assert.equal(titreProvisoire(reponsesDuDossier({}, undefined, false)), true);
+  assert.equal(titreProvisoire({ [CLE_TITRE_PROVISOIRE]: TITRE_PROVISOIRE_OUI }), true);
+  assert.equal(titreProvisoire(reponsesDuDossier({}, undefined, true)), false, 'titre saisi : rien à proposer');
+  for (const a of [null, undefined, {}, { titre_provisoire: false }, { titre_provisoire: true }, { titre_provisoire: 'true' }, { titre_provisoire: 1 }]) assert.equal(titreProvisoire(a as never), false);
 
   assert.equal(partiePrincipale([{ name: 'Société Durand', role: 'débiteur' }, { name: 'Martin' }]), 'Société Durand');
   assert.equal(partiePrincipale([{ name: 'Incertain SARL', unverified: true }, { name: 'Durand SAS' }]), 'Durand SAS', 'une partie sourcée d’abord');

@@ -114,6 +114,11 @@ async function main() {
       pages++;
     }
   }
+  // Repère de publication lu par la page Sécurité : en production, le déploiement l'écrit après typage, tests et
+  // construction. Ici, aucun contrôle de publication n'est revendiqué : le fichier existe (pas d'erreur 404 dans la
+  // console) mais ne porte ni commit ni date — la page affiche « Information indisponible », ce qui est exact.
+  writeFileSync(join(dist, 'version.json'), '{"demonstration":true}\n');
+
   const manifeste = join(dist, 'manifest.webmanifest');
   if (existsSync(manifeste)) {
     const m = JSON.parse(readFileSync(manifeste, 'utf8'));

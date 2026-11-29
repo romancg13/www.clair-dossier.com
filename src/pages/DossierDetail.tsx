@@ -65,6 +65,8 @@ import {
 import { libelleAvancement } from "../lib/depot-reprenable";
 import { destinationOnglet, etatDossier, titrePropose, titreProvisoire, type EtatDossier, type Onglet } from "../lib/espace-dossier";
 import { readVisit } from "../lib/last-visit";
+import { CLE_TITRE_PROVISOIRE } from "../lib/dossier-auto";
+import { memoriserDernierDossier } from "../lib/compte-accueil";
 
 /**
  * Moteur documentaire IA exposé aux clients : jamais par défaut. La migration
@@ -526,6 +528,9 @@ export function DossierDetail() {
       if (row?.deleted_at && !admin) row = null;
       setDossier(row);
       if (!active) return;
+      // « Reprendre » de Mon compte : le dernier dossier réellement ouvert, quelle que soit la porte d'entrée
+      // (création, notification, lien direct, recherche).
+      if (row) memoriserDernierDossier(row.id);
       setIsAdmin(admin);
       const mine = row && !admin && user && row.user_id !== user.id ? await loadMemberships(user.id, true) : null;
       if (!active) return;
@@ -807,7 +812,7 @@ export function DossierDetail() {
   // retiré du dossier — et retenu sur cet appareil si cette écriture est refusée — pour ne proposer qu'UNE fois.
   async function finTitreProvisoire(d: DossierRow) {
     if (!titreProvisoire(d.answers)) return setDossier(d);
-    const reste = Object.fromEntries(Object.entries(d.answers ?? {}).filter(([k]) => k !== "titre_provisoire"));
+    const reste = Object.fromEntries(Object.entries(d.answers ?? {}).filter(([k]) => k !== CLE_TITRE_PROVISOIRE));
     setDossier({ ...d, answers: reste });
     try {
       localStorage.setItem(`${TITRE_PROPOSE}${d.id}`, "1");
@@ -1271,6 +1276,7 @@ export function DossierDetail() {
     aVerifier: verifier,
     lues: aiProgress.read,
     deposees: aiProgress.enabled ? pieces.length : 0,
+    sansAnalyse: aiProgress.unavailable,
     repli: TIMELINE[step - 1],
     conseil: STEP_NEXT_ACTIONS[step],
   });

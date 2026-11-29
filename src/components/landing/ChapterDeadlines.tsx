@@ -106,7 +106,7 @@ export function ChapterDeadlines() {
                 <DarkRow label="Objet" value={deadline.label} />
                 <DarkRow label="Dossier" value={DEMO.title} />
                 <DarkRow label="Statut" value={deadline.status} tone="gold" />
-                <DarkRow label="Affichage" value="page d’avancement, onglet Échéances" />
+                <DarkRow label="Affichage" value="dans le suivi du dossier" />
               </dl>
             </motion.div>
           </div>

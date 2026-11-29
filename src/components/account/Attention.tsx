@@ -12,6 +12,8 @@ const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
 
 /** `pret` : les échéances ont réellement été lues (sinon le bloc reste masqué : jamais de « Tout est à jour. » par défaut). */
 type Donnees = { pret: boolean; echeances: Echeance[]; notes: Note[]; automatisations: Automatisation[]; etats: Record<string, EtatBrut> };
+/** Intervalle de relecture tant qu'un dossier est en cours d'analyse. */
+const SUIVI_MS = 4_000;
 const VIDE: Donnees = { pret: false, echeances: [], notes: [], automatisations: [], etats: {} };
 const lignes = <T,>(r: { data: unknown; error: unknown } | null): T[] => (!r || r.error ? [] : ((r.data ?? []) as T[]));
 
@@ -38,6 +40,16 @@ export function useAttention(reloadKey: number) {
     }
   }, []);
   useEffect(() => void charger(), [charger, reloadKey]);
+  // Une analyse est en cours sur l'un des dossiers : l'état est relu jusqu'à sa fin (jamais de libellé resté en arrière),
+  // puis le suivi s'arrête de lui-même. Rien n'est relu quand la page n'est pas affichée.
+  const enCours = Object.values(donnees.etats).some((e) => e.en_cours > 0);
+  useEffect(() => {
+    if (!enCours) return;
+    const id = setInterval(() => {
+      if (!document.hidden) void charger();
+    }, SUIVI_MS);
+    return () => clearInterval(id);
+  }, [enCours, charger]);
   const marquerLu = useCallback(async () => {
     await supabase.rpc('mark_client_notifications_read');
     await charger();

@@ -1,6 +1,7 @@
 // Espace dossier en trois onglets — logique pure (aucun accès réseau), testée par tests/espace-dossier.test.ts :
 // état réel du dossier, anciens liens vers les cinq onglets, résumé court, intitulé proposé, priorités visibles.
 import { nettoyer } from "./commandes-rapides";
+import { CLE_TITRE_PROVISOIRE, TITRE_PROVISOIRE_OUI } from "./dossier-auto";
 
 /* ── Onglets et anciens liens ───────────────────────────────────────────── */
 
@@ -64,6 +65,12 @@ export type FaitsDossier = {
   /** Pièces lues / pièces déposées (compte réel ; 0 déposée = pas de décompte). */
   lues: number;
   deposees: number;
+  /**
+   * L'analyse automatique est ouverte aux comptes, mais ce dossier n'en bénéficie pas : compte sans abonnement
+   * actif (« abonnement »), ou pièces déposées sans qu'elle soit activée (« a_activer »). Absent ou null : inconnu,
+   * ou analyse non ouverte — le libellé neutre du suivi s'applique.
+   */
+  sansAnalyse?: "abonnement" | "a_activer" | null;
   /** Libellé neutre du suivi, pour un dossier sans analyse automatique. */
   repli: string;
   /** Consigne de l'étape, affichée seulement avec le libellé neutre. */
@@ -76,7 +83,9 @@ const CONSERVES = "Vos pièces et vos résultats sont conservés.";
 
 export function etatDossier(f: FaitsDossier): EtatDossier {
   const lues = Math.max(0, Math.min(f.lues, f.deposees));
-  const decompte = f.deposees > 0 ? `${lues} / ${f.deposees} pièce${f.deposees > 1 ? "s" : ""} lue${lues > 1 ? "s" : ""}` : null;
+  // « 0 / 2 pièces lues » : le participe s'accorde avec les pièces déposées, pas avec le nombre déjà lu.
+  const pluriel = f.deposees > 1 ? "s" : "";
+  const decompte = f.deposees > 0 ? `${lues} / ${f.deposees} pièce${pluriel} lue${pluriel}` : null;
   if (f.cloture) return { libelle: `${f.repli}.`, detail: f.conseil ?? null, ton: "neutre" };
   if (f.analyseEnCours) return { libelle: f.reprise ? ETATS.reprise : ETATS.analyse, detail: decompte, ton: f.reprise ? "attention" : "travail" };
   if (f.pause === "limite") return { libelle: "Analyse en pause : la limite prévue est atteinte.", detail: CONSERVES, ton: "attention" };
@@ -84,6 +93,9 @@ export function etatDossier(f: FaitsDossier): EtatDossier {
   if (f.resultats && f.nouveaux) return { libelle: ETATS.prets, detail: decompte, ton: "pret" };
   if (f.resultats && f.aVerifier > 0) return { libelle: ETATS.aVerifier, detail: decompte, ton: "attention" };
   if (f.resultats) return { libelle: ETATS.aJour, detail: decompte, ton: "pret" };
+  // L'analyse est ouverte aux comptes mais ne tourne pas sur ce dossier : on le dit, plutôt qu'un « traitement en cours ».
+  if (f.sansAnalyse === "abonnement") return { libelle: "Dossier enregistré.", detail: `L'analyse automatique demande un abonnement actif. ${CONSERVES}`, ton: "neutre" };
+  if (f.sansAnalyse === "a_activer") return { libelle: "Dossier enregistré.", detail: "L'analyse automatique n'est pas activée sur ce dossier.", ton: "neutre" };
   return { libelle: `${f.repli}.`, detail: f.conseil ?? null, ton: "neutre" };
 }
 
@@ -118,10 +130,9 @@ export function resumeCourt(texte: string | null | undefined, max = 4): string |
 const TITRE_MAX = 120;
 const PARTIE_MAX = 60;
 
-/** Le dossier a été créé avec un titre provisoire (création rapide) : réponse « titre_provisoire » à vrai. */
+/** Le dossier a été créé avec un titre provisoire : marque écrite par la création rapide (une seule convention, celle de dossier-auto). */
 export function titreProvisoire(answers: Record<string, unknown> | null | undefined): boolean {
-  const v = answers?.titre_provisoire;
-  return v === true || v === "true";
+  return answers?.[CLE_TITRE_PROVISOIRE] === TITRE_PROVISOIRE_OUI;
 }
 
 /** Partie principale de l'analyse : la première nommée clairement, sourcée de préférence. Null sinon. */

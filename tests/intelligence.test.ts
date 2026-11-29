@@ -163,3 +163,15 @@ test('analyse vide (aucune pièce lisible) : traitée comme absente, jamais comm
   assert.deepEqual(suggestions(vide), ['Où en est mon dossier ?']);
   assert.match(runAssistant('Résume ce dossier.', vide).text, /1 pièce déposée/);
 });
+
+test('pièces manquantes : la question reçoit la liste relevée par l’analyse, ou « aucun » — jamais « je ne trouve rien »', () => {
+  const manquants = [{ text: 'Bon de livraison du 3 novembre', why: 'cité dans le courrier, absent du dossier' }];
+  for (const m of ['Quelles pièces manquent ?', 'Y a-t-il des pièces manquantes ?', 'Que manque-t-il dans ce dossier ?']) {
+    assert.deepEqual(tools(m), ['rechercher'], m);
+    const avec = runAssistant(m, ctx({ analysis: { ...analysis, missing_items: manquants } }));
+    assert.match(avec.text, /Éléments manquants relevés par l’analyse :\n• Bon de livraison du 3 novembre — cité dans le courrier, absent du dossier/, m);
+    const sans = runAssistant(m, ctx({ analysis: { ...analysis, missing_items: [] } }));
+    assert.match(sans.text, /aucun élément manquant/, m);
+    assert.doesNotMatch(sans.text, /Je ne trouve rien/, m);
+  }
+});

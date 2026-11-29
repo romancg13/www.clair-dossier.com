@@ -164,3 +164,20 @@ test('Mon compte : les dossiers d’abord, ordre imposé des blocs', () => {
   assert.match(page, /ETATS\[/);
   assert.match(page, /rpc\('my_dossiers_state'\)|useAttention\(/);
 });
+
+test('attention : « documents prêts » une seule fois par dossier, au nom du dossier', () => {
+  const note = (id: string, dossier: string, revision: number, created_at: string) => ({
+    id, title: 'Vos documents sont prêts', body: "De nouveaux documents sont disponibles pour l'un de vos dossiers.", link: `/compte/dossier/${dossier}`, created_at, dedupe_key: `docs:${dossier}:${revision}`,
+  });
+  // Les notifications arrivent de la plus récente à la plus ancienne (ordre de la requête).
+  const elements = elementsAttention({
+    echeances: [],
+    notes: [note('n3', 'd1', 3, '2026-11-29T10:00:00Z'), note('n2', 'd1', 2, '2026-11-29T09:00:00Z'), note('n1', 'd2', 1, '2026-11-28T09:00:00Z')],
+    automatisations: [],
+    titres: { d1: 'Chantier Maison Témoin' },
+    today: '2026-11-29',
+  });
+  assert.deepEqual(elements.map((e) => e.cle), ['note:n3', 'note:n1'], 'trois révisions, deux dossiers : deux lignes');
+  assert.equal(elements[0].detail, 'Chantier Maison Témoin', 'le dossier est nommé');
+  assert.match(elements[1].detail, /nouveaux documents/, 'titre inconnu : texte de la notification');
+});

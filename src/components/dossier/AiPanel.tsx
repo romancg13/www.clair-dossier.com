@@ -35,8 +35,13 @@ export type AiProgress = {
   paused: "limite" | "droits" | null;
   /** Partie principale relevée par l'analyse publiée (intitulé proposé pour un titre provisoire). */
   party: string | null;
+  /**
+   * Analyse ouverte aux comptes mais absente de ce dossier : le titulaire n'a pas d'abonnement actif
+   * (« abonnement »), ou des pièces sont là sans qu'elle soit activée (« a_activer »). null : sans objet ou inconnu.
+   */
+  unavailable: "abonnement" | "a_activer" | null;
 };
-export const AI_IDLE: AiProgress = { processing: false, detail: null, enabled: false, read: 0, total: 0, retrying: false, paused: null, party: null };
+export const AI_IDLE: AiProgress = { processing: false, detail: null, enabled: false, read: 0, total: 0, retrying: false, paused: null, party: null, unavailable: null };
 
 type Props = {
   dossierId: string;
@@ -103,7 +108,8 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
     setSettings((s.data as Settings | null) ?? { enabled_at: null, terms_version: null });
     const [j, x, a, o, xr, rm] = await Promise.all([
       supabase.from("ai_jobs").select("id,kind,status,last_error,updated_at").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(400),
-      supabase.from("ai_extractions").select("id", { count: "exact", head: true }).eq("dossier_id", dossierId).in("status", ["ok", "unsupported"]),
+      // « Lues » : réellement lues. Une pièce dont le format n'est pas pris en charge n'est pas comptée (elle est citée à part).
+      supabase.from("ai_extractions").select("id", { count: "exact", head: true }).eq("dossier_id", dossierId).eq("status", "ok"),
       supabase.from("ai_analyses").select("revision,created_at,cost_cents,coverage,data").eq("dossier_id", dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("ai_event_overrides").select("event_key,retained_date,label,hidden,reason,author_role,created_at").eq("dossier_id", dossierId).order("created_at"),
       supabase.from("ai_extractions").select("document_id,status,error,created_at,doc_type:data->>document_type,summary:data->>summary,dates:data->dates").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(60),
@@ -168,10 +174,13 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
   const noRights = !isAdmin && canManage && byAccount && account !== null && !(account.gateAllows && account.eligible);
   const paused = !enabled ? null : budgetPaused ? "limite" : noRights ? "droits" : null;
   const party = useMemo(() => partiePrincipale(analysis?.data?.parties), [analysis]);
+  // Titulaire d'un dossier sans analyse alors qu'elle est ouverte aux comptes : dit tel quel dans l'état du dossier.
+  const sansDroit = !isAdmin && canManage && account !== null && account.gateAllows && !account.eligible;
+  const unavailable = enabled || closed || isAdmin || !canManage || !account?.gateAllows ? null : !account.eligible ? "abonnement" : pieceCount > 0 ? "a_activer" : null;
 
   useEffect(() => {
-    onProgress?.({ processing: enabled && hasOpen, detail, enabled, read, total: pieceCount, retrying, paused, party });
-  }, [enabled, hasOpen, detail, read, pieceCount, retrying, paused, party, onProgress]);
+    onProgress?.({ processing: enabled && hasOpen, detail, enabled, read, total: pieceCount, retrying, paused, party, unavailable });
+  }, [enabled, hasOpen, detail, read, pieceCount, retrying, paused, party, unavailable, onProgress]);
 
   // Rafraîchit documents et échéances de la page dès qu'une révision paraît (la PREMIÈRE comprise)
   // et à la fin des travaux (les documents sont publiés juste après l'analyse).
@@ -231,7 +240,10 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
   );
   // Demande explicite, dossier par dossier. Un compte qui a accepté l'analyse automatique n'en a besoin que
   // pour les pièces déposées AVANT : chaque nouveau dépôt lance la lecture côté serveur, sans bouton.
-  const activation = !enabled && canManage && !closed && gateAllows && (
+  // Sans abonnement actif, la base refuserait la demande : on le dit d'emblée, sans case à cocher ni bouton inutile.
+  const activation = !enabled && canManage && !closed && gateAllows && sansDroit ? (
+    <p className="text-sm leading-relaxed text-slate-600">Un abonnement actif est nécessaire pour l'analyse automatique. Vos pièces et votre dossier restent accessibles.</p>
+  ) : !enabled && canManage && !closed && gateAllows && (
     <div className="space-y-3">
       <label className="flex items-start gap-3 text-sm leading-relaxed text-slate-700">
         <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
