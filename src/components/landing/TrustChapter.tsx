@@ -6,7 +6,8 @@ import { ArrowRightIcon, AuditIcon, BackupIcon, ComplianceRinIcon, RgpdIcon } fr
  * Sécurité et confiance — quatre faits vérifiables dans le dépôt (règles
  * d'accès en base et test d'accès croisé, stockage privé et liens signés,
  * CGV art. 6, délais RGPD). Le détail daté, y compris ce qui reste « à
- * confirmer » (sous-traitants, localisation), vit sur /securite.
+ * confirmer » (sous-traitants, localisation), vit sur /securite — un seul
+ * lien y mène (l'état du produit est lié depuis « Comment ça marche »).
  */
 const FACTS = [
   {
@@ -41,24 +42,13 @@ export function TrustChapter() {
             <h2 className="mt-3 font-display text-[clamp(2.1rem,4.4vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.015em] text-navy-900">
               Un espace privé, sous votre contrôle.
             </h2>
-            <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-500">
-              Le détail, daté, est sur le centre de confiance.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                to="/securite"
-                className="group inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
-              >
-                Centre de confiance
-                <ArrowRightIcon width={14} height={14} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
-              </Link>
-              <Link
-                to="/etat-du-produit"
-                className="border-b hairline-gold text-sm font-medium text-navy-900 transition-colors hover:text-gold-700"
-              >
-                État du produit, daté
-              </Link>
-            </div>
+            <Link
+              to="/securite"
+              className="group mt-6 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-navy-900 underline decoration-gold-500 decoration-[1.5px] underline-offset-4 transition-colors hover:text-gold-700"
+            >
+              Tout le détail sur la page Sécurité
+              <ArrowRightIcon width={14} height={14} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
+            </Link>
           </div>
 
           <Stagger inView className="divide-y hairline border-y hairline sm:grid sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 sm:border-y-0">

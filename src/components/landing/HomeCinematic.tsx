@@ -2,26 +2,25 @@ import { Seo, orgSchema, websiteSchema } from '../../lib/seo';
 import { homeFaq } from '../../data/faq';
 import { FaqBlock } from '../sections/FaqBlock';
 import { HeroCinematic } from './HeroCinematic';
-import { StoryScene } from './StoryScene';
-import { ChapterStructure } from './ChapterStructure';
-import { ChapterDeadlines } from './ChapterDeadlines';
-import { ChapterOverview } from './ChapterOverview';
+import { TroisTemps } from './TroisTemps';
 import { TrustChapter } from './TrustChapter';
 import { PricingCinematic } from './PricingCinematic';
 import { FinalCinematic } from './FinalCinematic';
 import { OffreClairNova } from './OffreClairNova';
 
 /**
- * Accueil — cinq sections (UX simplifiée, 2026-11-04) :
- *   1. Hero
- *   2. Comment ça fonctionne : trois gestes (déposer, organiser, suivre)
- *   3. Le résultat concret : la page dossier, trois informations
- *   4. Sécurité et confiance : faits vérifiables + liens
- *   5. Offres et action : tarifs (gelés), questions fréquentes, CTA final
+ * Accueil — quatre temps de lecture (pages publiques plus simples, 2026-11-29) :
+ *   1. Hero : quoi, pour qui, pourquoi, une action
+ *   2. Comment ça marche : trois temps et les six documents (TroisTemps)
+ *   3. Sécurité et confiance : faits vérifiables + lien
+ *   4. Offres et action : tarifs (gelés), questions fréquentes, CTA final
  *
  * Montée derrière le flag HOME_CINEMATIC (src/lib/flags.ts) depuis
  * src/pages/Home.tsx, dont la composition historique reste intacte.
- * Chapitres déplacés sur /fonctionnalites avec leurs animations : suivi
+ * Chapitres retirés de l'accueil, fichiers conservés : StoryScene,
+ * ChapterStructure, ChapterDeadlines, ChapterOverview (les « trois gestes »
+ * du 2026-11-04, remplacés par TroisTemps ; leur contenu reste décrit par
+ * les fiches /fonctionnalites/*). Sur /fonctionnalites : suivi
  * (ChapterTimeline), transmission, bento, avant / avec, pour qui.
  */
 
@@ -70,14 +69,11 @@ export function HomeCinematic() {
 
       <HeroCinematic />
 
-      {/* Comment ça fonctionne + le résultat concret — fond cinéma continu */}
+      {/* Comment ça marche — une section, trois temps, sur le fond cinéma */}
       <div className="cd-cinema cd-grain text-cream-50">
-        <div aria-hidden="true" className="h-40 bg-gradient-to-b from-cream-50 to-transparent" />
-        <StoryScene />
-        <ChapterStructure />
-        <ChapterDeadlines />
-        <ChapterOverview />
-        <div aria-hidden="true" className="h-32 bg-gradient-to-t from-cream-50 to-transparent" />
+        <div aria-hidden="true" className="h-24 bg-gradient-to-b from-cream-50 to-transparent" />
+        <TroisTemps />
+        <div aria-hidden="true" className="h-24 bg-gradient-to-t from-cream-50 to-transparent" />
       </div>
 
       {/* Sections claires : rendu différé hors écran (.cd-cv) — aucune ne pilote
