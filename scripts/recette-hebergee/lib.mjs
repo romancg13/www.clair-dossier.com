@@ -77,6 +77,8 @@ export function neutraliserSql(gabarit, { ref, anon }) {
 /** Budgets serrés de la recette, en centimes (même unité que le registre du moteur). */
 export const BUDGETS = { AI_BUDGET_CENTS_GLOBAL_MONTH: '1500', AI_BUDGET_CENTS_PER_USER_MONTH: '500' };
 const MODELES = ['AI_MODEL_EXTRACT', 'AI_MODEL_EXTRACT_FAST', 'AI_MODEL_CONSOLIDATE'];
+/** Modèles de la production (sinon le worker prend Opus par défaut : plus lent, ≈ 3× plus cher). */
+export const MODELES_DEFAUT = { AI_MODEL_EXTRACT: 'claude-sonnet-5-5', AI_MODEL_CONSOLIDATE: 'claude-sonnet-5-5' };
 
 /**
  * Secrets des fonctions de recette. ANTHROPIC_API_KEY est lue dans l'environnement (jamais affichée) ;
@@ -91,7 +93,7 @@ export function secretsRecette(env, { workerToken, site }) {
     { name: 'AI_WORKER_TOKEN', value: workerToken },
     { name: 'ESSAI_SITE_URL', value: verifierSite(site) },
     ...Object.entries(BUDGETS).map(([name, value]) => ({ name, value })),
-    ...MODELES.filter((m) => env[m]).map((name) => ({ name, value: env[name] })),
+    ...MODELES.filter((m) => env[m] || MODELES_DEFAUT[m]).map((name) => ({ name, value: env[name] || MODELES_DEFAUT[name] })),
   ];
   if (liste.some((s) => /STRIPE/i.test(s.name))) throw new Error('REFUS : aucune clé Stripe en recette.');
   return liste;
