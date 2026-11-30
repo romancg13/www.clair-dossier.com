@@ -5,6 +5,7 @@
     "A": {
       "modele": "mlx-community/Ministral-3-14B-Instruct-2512-4bit",
       "dossier": "Ministral-3-14B-Instruct-2512-4bit",
+      "type": "mlx",
       "url": "http://127.0.0.1:8801",
       "contexte_max": 12288,
       "memoire_poids_go": 8.5,
@@ -17,6 +18,7 @@
     "B": {
       "modele": "Qwen/Qwen3-8B-MLX-4bit",
       "dossier": "Qwen3-8B-MLX-4bit",
+      "type": "mlx",
       "url": "http://127.0.0.1:8802",
       "contexte_max": 24576,
       "memoire_poids_go": 4.4,
@@ -29,6 +31,7 @@
     "C": {
       "modele": "mlx-community/Ministral-3-3B-Instruct-2512-4bit",
       "dossier": "Ministral-3-3B-Instruct-2512-4bit",
+      "type": "mlx",
       "url": "http://127.0.0.1:8803",
       "contexte_max": 32768,
       "memoire_poids_go": 2.8,
