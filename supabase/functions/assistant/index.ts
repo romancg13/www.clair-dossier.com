@@ -18,6 +18,7 @@ import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssis
 import { answerSouverain } from '../_shared/inference/assistant.ts';
 import { effortMaxOffre } from '../_shared/inference/effort.ts';
 import { fournisseurDepuisConfig, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
+import { creerEmbedder, memoirePertinente, rechercheRag } from '../_shared/intelligence/rag.ts';
 
 const SITE = 'https://www.clair-dossier.com';
 const ALLOWED_ORIGINS = new Set(['https://www.clair-dossier.com', 'https://clair-dossier.com', 'http://localhost:5173', 'http://localhost:4173']);
@@ -32,6 +33,8 @@ function cors(origin: string | null): Record<string, string> {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+// Vecteurs locaux (rag.ts) : session gte-small créée une fois par instance, réutilisée d'une requête à l'autre.
+const VECTEURS = creerEmbedder((n) => Deno.env.get(n));
 
 const INFERENCE = lireConfigInference((n) => Deno.env.get(n));
 const SOUVERAIN = INFERENCE.fournisseur !== 'anthropic';
@@ -114,6 +117,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const usable = usableAnalysis(row?.data);
   const analysis: { coverage: CoverageInfo; data: AnalysisData } | null = row && usable ? { coverage: row.coverage, data: usable } : null;
   const pieceList = ((pieces.data ?? []) as { id: string; file_name: string; category: string | null }[]);
+  // RAG (20261204) : passages pertinents pour la demande, sous l'identité du titulaire ; seulement si l'analyse est activée.
+  const rag = s.data?.enabled_at ? await rechercheRag(caller, parsed.message, dossier.id, VECTEURS.embed) : null;
   const t = today();
   const ctx: Context = {
     title: dossier.title ?? 'Dossier',
@@ -128,6 +133,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     overview: overview.error ? null : ((overview.data ?? []) as DossierOverview[]),
     deadlines: deadlines.error ? null : ((deadlines.data ?? []) as DeadlineRef[]),
     automations: autos.error ? null : ((autos.data ?? []) as AutomationRef[]),
+    rag,
     rights: { owner: true, assistant: true, automations: true },
   };
   const history = ((turns.data ?? []) as { author: 'vous' | 'ia'; body: string }[]).reverse().map((h) => ({ from: h.author, text: h.body }));
@@ -155,8 +161,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const question = parsed.message;
   const options = (onEvent?: (e: AssistantEvent) => void) => ({
-    preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
-    profil: profil.error ? [] : ((profil.data ?? []) as ProfilEntry[]),
+    // Mémoire : seuls les éléments pertinents pour CETTE demande (rag.ts), jamais toute la mémoire.
+    preferences: memoirePertinente(question, (prefs.data ?? []) as { body: string }[]).map((p) => p.body),
+    profil: profil.error ? [] : memoirePertinente(question, (profil.data ?? []) as ProfilEntry[]),
     onEvent,
   });
   // Effort maximal de l'offre (moteur souverain) : lu sur le serveur, jamais sur la parole du client.

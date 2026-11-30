@@ -21,6 +21,7 @@
 import { frDate, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
 import type { Evidence } from '../ai-pipeline.ts';
 import type { AttentionResult } from '../attention.ts';
+import { resultatRecherche, type RagHit } from './rag.ts';
 
 export type AutonomyLevel = 1 | 2 | 3;
 export type ToolName =
@@ -177,6 +178,8 @@ export interface Context {
   deadlines?: DeadlineRef[] | null;
   /** Automatisations du titulaire (consultation, mise en pause). */
   automations?: AutomationRef[] | null;
+  /** RAG (20261204) : passages retrouvés pour la demande par public.max_search, sous l'identité de l'appelant. */
+  rag?: RagHit[] | null;
   rights: Rights;
 }
 
@@ -278,6 +281,8 @@ export const TOOLS: Tool[] = [
     label: 'Recherche dans le dossier',
     allowed: (r) => r.owner && r.assistant,
     run: (ctx, arg, names) => {
+      // RAG (20261204) : passages indexés (pièces, analyse, connaissances), données non fiables ; « manquants » : analyse.
+      if (ctx.rag?.length && words(arg).some((w) => !STOP.has(w)) && !/\b(manqu\w*|absent\w*)\b/.test(norm(arg))) return resultatRecherche(arg, ctx.rag);
       const miss = needsAnalysis(ctx);
       if (miss) return miss;
       const q = words(arg).filter((w) => !STOP.has(w));
@@ -924,7 +929,7 @@ const TOOL_HELP: Record<ToolName, string> = {
   resumer: 'Résumé du dossier et faits établis par les pièces, avec leurs sources.',
   prochaines_demarches: 'Les priorités du dossier, dans l’ordre, avec l’action concrète attendue.',
   echeances: 'Échéances à venir et dates passées, à la date de référence du dossier.',
-  rechercher: 'Recherche d’une information (nom, montant, date, mot) dans l’analyse du dossier. requete = ce qu’il faut retrouver.',
+  rechercher: 'Recherche d’une information (nom, montant, date, mot) dans l’analyse et les pièces lues du dossier, et dans la base ClairDossier. requete = ce qu’il faut retrouver.',
   comparer: 'Compare deux pièces nommées dans requete, ou liste les écarts relevés entre pièces.',
   preparer_relance: 'Brouillon de relance ou de courrier. Jamais envoyé.',
   generer_document: 'Met à disposition un ou plusieurs des six documents du dossier. requete = le(s) document(s) voulu(s).',
