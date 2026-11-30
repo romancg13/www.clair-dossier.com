@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MODÈLE launchd OPTIONNEL — NON INSTALLÉ. Redémarre le moteur souverain à l'ouverture de session.
+  Installation (décision du fondateur) :
+    sed -e "s#__DEPOT__#$PWD#g" -e "s#__HOME__#$HOME#g" scripts/max-souverain/fr.clairdossier.max.plist.modele \
+      > ~/Library/LaunchAgents/fr.clairdossier.max.plist
+    launchctl load ~/Library/LaunchAgents/fr.clairdossier.max.plist
+  Retrait : launchctl unload ~/Library/LaunchAgents/fr.clairdossier.max.plist && rm ~/Library/LaunchAgents/fr.clairdossier.max.plist
+  Le tunnel n'est PAS lancé par défaut (ajouter <string>--tunnel</string> si voulu : l'URL change à chaque démarrage).
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>fr.clairdossier.max</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__DEPOT__/scripts/max-souverain/demarrer.sh</string>
+    <string>--premier-plan</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string>__HOME__/clairdossier-max/run/launchd.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/clairdossier-max/run/launchd.log</string>
+</dict>
+</plist>

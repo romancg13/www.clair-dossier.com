@@ -1,0 +1,48 @@
+{
+  "version": "2026-12-04.1",
+  "note": "Registre de la passerelle souveraine. Identifiants LOGIQUES côté client (max-*) → modèles réels. Amonts = serveurs mlx_lm.server locaux (127.0.0.1 uniquement). Un seul gros modèle résident à la fois (voir docs/max/PASSERELLE.md). sha = révision du dépôt Hugging Face relevée dans .cache/huggingface/download/*.metadata ; null = À CONFIRMER après téléchargement.",
+  "amonts": {
+    "A": {
+      "modele": "mlx-community/Ministral-3-14B-Instruct-2512-4bit",
+      "dossier": "Ministral-3-14B-Instruct-2512-4bit",
+      "url": "http://127.0.0.1:8801",
+      "contexte_max": 12288,
+      "memoire_poids_go": 8.5,
+      "licence": "Apache-2.0",
+      "editeur": "Mistral AI",
+      "source": "https://huggingface.co/mlx-community/Ministral-3-14B-Instruct-2512-4bit",
+      "sha": "95b6f345475c8c8c92b7959d02f4ad86d3ba8384",
+      "reflexion_commutable": false
+    },
+    "B": {
+      "modele": "Qwen/Qwen3-8B-MLX-4bit",
+      "dossier": "Qwen3-8B-MLX-4bit",
+      "url": "http://127.0.0.1:8802",
+      "contexte_max": 24576,
+      "memoire_poids_go": 4.4,
+      "licence": "Apache-2.0",
+      "editeur": "Qwen (Alibaba Cloud)",
+      "source": "https://huggingface.co/Qwen/Qwen3-8B-MLX-4bit",
+      "sha": "383413e909f3bc5303ce195ebbdf0339c5a1a2a3",
+      "reflexion_commutable": true
+    },
+    "C": {
+      "modele": "mlx-community/Ministral-3-3B-Instruct-2512-4bit",
+      "dossier": "Ministral-3-3B-Instruct-2512-4bit",
+      "url": "http://127.0.0.1:8803",
+      "contexte_max": 32768,
+      "memoire_poids_go": 2.8,
+      "licence": "Apache-2.0",
+      "editeur": "Mistral AI",
+      "source": "https://huggingface.co/mlx-community/Ministral-3-3B-Instruct-2512-4bit",
+      "sha": "a962dcb09eee4169c890e544c9eb938f1113fdee",
+      "reflexion_commutable": false
+    }
+  },
+  "efforts": {
+    "max-minimal": { "effort": "minimal", "plans": ["A", "B", "C"], "max_tokens": 512, "temperature": 0.1, "reflexion": false },
+    "max-normal": { "effort": "normal", "plans": ["A", "B", "C"], "max_tokens": 1536, "temperature": 0.2, "reflexion": false },
+    "max-ultra": { "effort": "ultra", "plans": ["A", "B", "C"], "max_tokens": 3072, "temperature": 0.2, "reflexion": false },
+    "max-extra": { "effort": "extra", "plans": ["A", "B", "C"], "max_tokens": 6144, "temperature": 0.2, "reflexion": true }
+  }
+}
