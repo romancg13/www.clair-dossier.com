@@ -1,6 +1,9 @@
 // Validation de la requête de la fonction Edge « assistant » et réglages serveur (purs, testés sous Node).
 import { DELIVERABLE_CATALOG, type DeliverableKey } from '../analysis-model.ts';
 import { DEFAULT_MODELS, type ModelMap } from './assistant-model.ts';
+import { effortValide } from '../inference/effort.ts';
+import type { Effort } from '../inference/contrat.ts';
+import type { ConfigInference } from '../inference/souverain.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const MAX_ASSISTANT_MESSAGE = 2000;
@@ -20,19 +23,22 @@ export interface AssistantRequest {
   available: DeliverableKey[];
   /** Réponse diffusée (text/event-stream) : seulement sur demande explicite « stream: true ». */
   stream: boolean;
+  /** Effort choisi par le client (moteur souverain seulement, borné par l'offre) ; absent = routage automatique. */
+  effort?: Effort;
 }
 
 /** Corps attendu : { dossier_id: uuid, message: 1..2000, available?: clés du catalogue, stream?: true }. null = invalide. */
 export function parseAssistantRequest(body: unknown): AssistantRequest | null {
   if (!body || typeof body !== 'object') return null;
-  const b = body as { dossier_id?: unknown; message?: unknown; available?: unknown; stream?: unknown };
+  const b = body as { dossier_id?: unknown; message?: unknown; available?: unknown; stream?: unknown; effort?: unknown };
   if (typeof b.dossier_id !== 'string' || !UUID.test(b.dossier_id)) return null;
   if (typeof b.message !== 'string') return null;
   const message = b.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(INVISIBLE, '').trim().slice(0, MAX_ASSISTANT_MESSAGE);
   if (!message) return null;
   const keys = new Set<string>(DELIVERABLE_CATALOG.map((d) => d.key));
   const available = Array.isArray(b.available) ? [...new Set(b.available.filter((k): k is DeliverableKey => typeof k === 'string' && keys.has(k)))] : [];
-  return { dossierId: b.dossier_id.toLowerCase(), message, available, stream: b.stream === true };
+  const effort = effortValide(b.effort);
+  return { dossierId: b.dossier_id.toLowerCase(), message, available, stream: b.stream === true, ...(effort ? { effort } : {}) };
 }
 
 export interface AssistantSettings {
@@ -67,4 +73,12 @@ export function assistantSettings(env: (name: string) => string | undefined): As
 /** Le modèle n'est utilisable que si rien ne manque : clé, deux plafonds, pas de pause. */
 export function modelUsable(s: AssistantSettings): boolean {
   return !s.paused && s.hasKey && s.capGlobalMicro !== null && s.capUserMicro !== null;
+}
+
+/**
+ * Moteur souverain utilisable : pas de pause et au moins un moteur valide (adresse + jeton). Ni clé Anthropic ni
+ * plafond de dépense exigés : aucune dépense possible (la garde interdit toute API d'IA propriétaire).
+ */
+export function souverainUtilisable(s: AssistantSettings, c: ConfigInference): boolean {
+  return !s.paused && c.fournisseur === 'souverain' && c.moteurs.length > 0;
 }

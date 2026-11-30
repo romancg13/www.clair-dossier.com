@@ -6,13 +6,18 @@
 // Contexte reconstruit depuis la base sous l'identité du titulaire ; budget réservé avant chaque appel.
 // Corps « stream: true » : mêmes contrôles et mêmes refus en JSON, puis réponse en text/event-stream
 // (« step », « delta », « done » = la réponse JSON habituelle, « error ») ; sans ce champ, rien ne change.
-import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
+// Fournisseur (MAX_PROVIDER) : absent ou « anthropic » = comportement inchangé (SDK Anthropic chargé à la demande) ;
+// « souverain » = passerelle auto-hébergée (boucle « décision JSON », garde contre toute API d'IA propriétaire) ;
+// « regles » = 409, l'écran garde les règles locales.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildAttention } from '../_shared/attention.ts';
 import { usableAnalysis, type AnalysisData, type CoverageInfo } from '../_shared/analysis-model.ts';
 import { TOOLS, type AutomationRef, type Context, type DeadlineRef, type DossierOverview } from '../_shared/intelligence/core.ts';
 import { MAX_VERSION, answer, orchestrer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type AssistantReply, type LedgerEntry, type ProfilEntry } from '../_shared/intelligence/assistant-model.ts';
-import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest } from '../_shared/intelligence/assistant-request.ts';
+import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest, souverainUtilisable } from '../_shared/intelligence/assistant-request.ts';
+import { answerSouverain } from '../_shared/inference/assistant.ts';
+import { effortMaxOffre } from '../_shared/inference/effort.ts';
+import { fournisseurDepuisConfig, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
 
 const SITE = 'https://www.clair-dossier.com';
 const ALLOWED_ORIGINS = new Set(['https://www.clair-dossier.com', 'https://clair-dossier.com', 'http://localhost:5173', 'http://localhost:4173']);
@@ -27,6 +32,14 @@ function cors(origin: string | null): Record<string, string> {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+const INFERENCE = lireConfigInference((n) => Deno.env.get(n));
+const SOUVERAIN = INFERENCE.fournisseur !== 'anthropic';
+// Hors « anthropic » : fetch global gardé — aucune requête possible vers une API d'IA propriétaire.
+if (SOUVERAIN) installerGarde(globalThis);
+// Une génération (reprise comprise) au plus 60 s ; toute la réponse (4 tours au plus) sous 120 s (limite de la fonction).
+const fournisseur = fournisseurDepuisConfig(INFERENCE, globalThis.fetch, Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_ASSISTANT_MS')) > 0 ? Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_ASSISTANT_MS')) : 60_000);
+const REPONSE_MAX_MS = 120_000;
 
 Deno.serve(async (req: Request): Promise<Response> => {
   const headers = cors(req.headers.get('origin'));
@@ -66,7 +79,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // 4. Interrupteur, acceptation du compte, abonnement, réglages.
   const settings = assistantSettings((n) => Deno.env.get(n));
-  if (!modelUsable(settings)) return indisponible('reglages');
+  if (!(SOUVERAIN ? souverainUtilisable(settings, INFERENCE) : modelUsable(settings))) return indisponible('reglages');
   const [{ data: gate }, { data: acc }, { data: sub }] = await Promise.all([
     admin.rpc('ai_auto_gate_allows', { p_user: user.id }),
     admin.from('ai_account_settings').select('enabled_at').eq('user_id', user.id).maybeSingle(),
@@ -120,12 +133,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const history = ((turns.data ?? []) as { author: 'vous' | 'ia'; body: string }[]).reverse().map((h) => ({ from: h.author, text: h.body }));
 
   // 7. Comptabilité en base (micro-USD) : réservation avant appel, réconciliation, journal sans contenu.
+  // Moteur souverain : aucun coût fournisseur — rien à réserver ni à régler ; le journal (jetons, durée) est tenu.
   const finops: AssistantFinops = {
     reserve: async (userId, micro) => {
+      if (SOUVERAIN) return true;
       const { data } = await admin.rpc('assistant_reserve', { p_user: userId, p_micro: micro, p_cap_global_micro: settings.capGlobalMicro, p_cap_user_micro: settings.capUserMicro });
       return data === true;
     },
     settle: async (userId, reserved, actual) => {
+      if (SOUVERAIN) return;
       await admin.rpc('assistant_settle', { p_user: userId, p_reserved_micro: reserved, p_actual_micro: actual });
     },
     record: async (e: LedgerEntry) => {
@@ -137,14 +153,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
   };
 
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') ?? '', maxRetries: 1 });
   const question = parsed.message;
-  const run = (onEvent?: (e: AssistantEvent) => void) =>
-    answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, question, ctx, history, {
-      preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
-      profil: profil.error ? [] : ((profil.data ?? []) as ProfilEntry[]),
-      onEvent,
-    });
+  const options = (onEvent?: (e: AssistantEvent) => void) => ({
+    preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
+    profil: profil.error ? [] : ((profil.data ?? []) as ProfilEntry[]),
+    onEvent,
+  });
+  // Effort maximal de l'offre (moteur souverain) : lu sur le serveur, jamais sur la parole du client.
+  let plafond = effortMaxOffre(null);
+  if (SOUVERAIN) {
+    const { data: q } = await admin.rpc('ai_quota_state', { p_user: user.id });
+    plafond = effortMaxOffre(((Array.isArray(q) ? q[0] : q) as { plan_id?: string | null } | null)?.plan_id);
+  }
+  const run = async (onEvent?: (e: AssistantEvent) => void) => {
+    if (SOUVERAIN) {
+      return answerSouverain({ fournisseur, finops, now: () => new Date(), effort: parsed.effort ?? null, plafond, echeance: Date.now() + REPONSE_MAX_MS }, user.id, question, ctx, history, options(onEvent));
+    }
+    const { default: Anthropic } = await import('npm:@anthropic-ai/sdk@1.1.0');
+    const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') ?? '', maxRetries: 1 });
+    return answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, question, ctx, history, options(onEvent));
+  };
 
   // 8. Actions de l'offre (migration 20261118) : une question = une action, décomptée et journalisée
   //    en un seul appel, après tous les contrôles et avant tout appel payant. Quota épuisé ou nul,
