@@ -1,0 +1,21 @@
+#cloud-config
+# Max — installation autonome au premier démarrage d'un serveur Ubuntu 24.04 (Oracle Cloud, Hetzner, Scaleway…).
+# MODÈLE : ne pas coller tel quel. Générer le fichier « user-data » avec :
+#   bash deploy/max-serveur/envoyer.sh cloud-init --domaine max.exemple.fr --cle-ssh ~/.ssh/id_ed25519.pub [--email …] > user-data.yaml
+# qui remplace les marqueurs (clé SSH, domaine, options, paquet xz+base64 : installer.sh, config.mjs,
+# versions.env, passerelle.mjs, verifier.sh, sauvegarde.sh, rotation-jeton.sh, desinstaller.sh).
+# Taille mesurée le 30/11 : ≈ 41 Kio, AU-DELÀ des 32 Kio d'Oracle Cloud et de Hetzner (envoyer.sh refuse alors) ;
+# chez eux, créer le serveur avec la seule clé SSH puis lancer « envoyer.sh ssh » (même résultat, une commande).
+# Équivalent exact de « installer.sh --appliquer » : mêmes épinglages, mêmes vérifications sha256, même durcissement.
+# Journal : /var/log/max-installation.log (aucun secret n'y est écrit). Contrôle : sudo bash /root/max-paquet/verifier.sh --domaine …
+ssh_pwauth: false
+ssh_authorized_keys:
+  - __CLE_SSH__
+write_files:
+  - path: /root/max-paquet.tar.xz
+    encoding: b64
+    owner: root:root
+    permissions: '0600'
+    content: __PAQUET_B64__
+runcmd:
+  - [bash, -c, "tar -xJf /root/max-paquet.tar.xz -C /root && bash /root/max-paquet/installer.sh --domaine __DOMAINE__ __OPTIONS__ --appliquer >/var/log/max-installation.log 2>&1"]

@@ -10,7 +10,10 @@
  *   tout le reste              404
  * Authentification « Authorization: Bearer <MAX_INFERENCE_TOKEN> », comparée en temps constant.
  * En-tête Host exigé : 127.0.0.1:PORT, localhost:PORT ou l'hôte du tunnel (MAX_HOTE_TUNNEL) — sinon 421 (DNS rebinding).
- * Relais vers des serveurs mlx_lm.server LOCAUX (127.0.0.1) avec bascule A → B → C, TOUJOURS en diffusion côté amont
+ * Amonts (registre, champ « type ») : « mlx » (défaut, mlx_lm.server du Mac), « llama-server » (llama.cpp) ou « vllm »
+ * — nom de modèle envoyé (« nom_amont »), response_format relayé (llama-server et vLLM l'imposent), clé d'amont
+ * facultative lue dans la variable nommée par « cle_env » (en-tête Authorization, jamais journalisée).
+ * Relais vers des serveurs LOCAUX (127.0.0.1) avec bascule A → B → C, TOUJOURS en diffusion côté amont
  * (une réponse non diffusée est agrégée ici) : un client parti coupe la connexion, mlx s'arrête au jeton suivant, et la
  * place dans la file n'est rendue qu'une fois la connexion amont FERMÉE (jamais deux générations simultanées).
  * Journal : durée, jetons, modèle, plan, statut. JAMAIS de contenu, de jeton ni d'adresse.
@@ -27,6 +30,7 @@ const ICI = dirname(fileURLToPath(import.meta.url));
 const MO = 1024 * 1024;
 const MINUTE = 60_000;
 const IDS = ['max-minimal', 'max-normal', 'max-ultra', 'max-extra'];
+const TYPES_AMONT = ['mlx', 'llama-server', 'vllm'];
 const CHAMPS = new Set(['model', 'messages', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'stream', 'stream_options', 'response_format', 'stop', 'tools', 'tool_choice', 'seed']);
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const CHAMPS_MESSAGE = new Set(['role', 'content', 'name', 'tool_calls', 'tool_call_id']);
@@ -75,6 +79,10 @@ export function validerRegistre(r) {
     const u = new URL(a.url);
     if (u.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(u.hostname)) throw new Error(`registre : amont ${plan} hors de la machine locale`);
     if (!a.modele || !(a.contexte_max > 0)) throw new Error(`registre : amont ${plan} incomplet`);
+    if (!TYPES_AMONT.includes(a.type ?? 'mlx')) throw new Error(`registre : type d'amont inconnu pour ${plan} (${TYPES_AMONT.join(', ')})`);
+    if (a.type === 'vllm' && typeof a.nom_amont !== 'string') throw new Error(`registre : amont ${plan} (vllm) sans nom_amont`);
+    if (a.nom_amont !== undefined && !/^[\w.:/-]{1,128}$/.test(a.nom_amont)) throw new Error(`registre : nom_amont invalide pour ${plan}`);
+    if (a.cle_env !== undefined && !/^[A-Z][A-Z0-9_]{0,63}$/.test(a.cle_env)) throw new Error(`registre : cle_env invalide pour ${plan}`);
   }
   for (const id of IDS) {
     const e = r.efforts[id];
@@ -343,8 +351,8 @@ export function creerTransformateurSSE(idLogique, garderUsage, surUsage) {
  * Requête vers un amont mlx (node:http, sans réserve de connexions) : `reponse` à la réception des en-têtes, `ferme`
  * résolue quand la connexion est FERMÉE (fin normale ou coupure), `couper()` la ferme (sans effet si déjà fermée).
  */
-export function requeteAmont(base, corps, signal) {
-  const req = http.request(`${base}/v1/chat/completions`, { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(corps), accept: 'text/event-stream' } });
+export function requeteAmont(base, corps, signal, cle) {
+  const req = http.request(`${base}/v1/chat/completions`, { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(corps), accept: 'text/event-stream', ...(cle && { authorization: `Bearer ${cle}` }) } });
   const ferme = new Promise((ok) => req.once('close', ok));
   const couper = () => { if (!req.destroyed) req.destroy(); };
   if (signal.aborted) couper();
@@ -411,9 +419,16 @@ export function agreger(texte, idLogique) {
 
 // ---------- passerelle ----------
 
-export function creerPasserelle({ registre, jeton, options = {}, journal } = {}) {
+export function creerPasserelle({ registre, jeton, options = {}, journal, env = process.env } = {}) {
   validerRegistre(registre);
   if (typeof jeton !== 'string' || jeton.length < 32) throw new Error('jeton requis (32 caractères minimum)');
+  // Clés d'amont (llama-server --api-key-file, VLLM_API_KEY) : lues une fois ; absente alors que déclarée = arrêt immédiat.
+  const cles = Object.fromEntries(Object.entries(registre.amonts).map(([p, a]) => {
+    if (!a.cle_env) return [p, undefined];
+    const cle = String(env[a.cle_env] ?? '').trim();
+    if (cle.length < 32) throw new Error(`clé d'amont ${a.cle_env} absente ou trop courte (plan ${p})`);
+    return [p, cle];
+  }));
   const opts = { ...DEFAUTS, ...options };
   const ecrire = journal ?? ((o) => process.stdout.write(`${JSON.stringify(o)}\n`));
   const empreinteJeton = empreinte(jeton);
@@ -467,14 +482,18 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
     return prets.length ? prets : tenant;
   }
 
-  /** Corps vers mlx : TOUJOURS en diffusion (mlx ne voit un client parti qu'en écrivant ; non diffusé, il générerait jusqu'au bout). */
+  /** Corps vers l'amont : TOUJOURS en diffusion (le moteur ne voit un client parti qu'en écrivant ; non diffusé, il générerait jusqu'au bout). */
   function corpsAmont(v, plan) {
     const a = registre.amonts[plan];
+    const type = a.type ?? 'mlx';
     return JSON.stringify({
-      model: 'default_model', // jamais un chemin : mlx_lm.server chargerait un autre modèle
+      // mlx : jamais un chemin (mlx_lm.server chargerait un autre modèle) ; vLLM exige le nom servi (--served-model-name).
+      model: a.nom_amont ?? 'default_model',
       ...v.amont,
       stream: true,
       stream_options: { include_usage: true },
+      // llama-server et vLLM imposent json_object (grammaire) ; mlx_lm l'ignore : la consigne système suffit.
+      ...(v.json && type !== 'mlx' && { response_format: { type: 'json_object' } }),
       ...(a.reflexion_commutable && { chat_template_kwargs: { enable_thinking: Boolean(v.effort.reflexion) } }),
     });
   }
@@ -485,7 +504,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
     // Délai par tentative : jusqu'aux en-têtes en diffusion, jusqu'à la réponse complète (agrégée) sinon.
     const delai = new AbortController();
     const minuterie = setTimeout(() => delai.abort(), opts.delaiAmontMs);
-    const amont = requeteAmont(a.url, corpsAmont(v, plan), AbortSignal.any([signalDemande, delai.signal]));
+    const amont = requeteAmont(a.url, corpsAmont(v, plan), AbortSignal.any([signalDemande, delai.signal]), cles[plan]);
     fermetures.push(amont.ferme);
     try {
       let rep;
