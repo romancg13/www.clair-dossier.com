@@ -6036,5 +6036,67 @@ console.log('\nTesteurs : recette hébergée privée (20261203130000)');
   });
 }
 
+// ── Moteur souverain : calcul au registre de consommation (20261204110000) ───
+{
+  console.log('\nMoteur souverain — durée de calcul et jetons au registre (20261204110000)');
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261204110000_registre_calcul_souverain.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261204110000_registre_calcul_souverain.down.sql'), 'utf8');
+  // Des blocs précédents rejouent le retour arrière du registre (20261130160000), qui recrée la table : on
+  // réapplique cette migration additive (idempotente) pour partir de l'état installé.
+  await asSuperuser();
+  await db.exec(MIG);
+  const SV = await newUser('souverain@test.local');
+  const SV_D = await insertDossier(SV, { title: 'Dossier souverain' });
+  const sommes = async () => {
+    await asSuperuser();
+    const [r] = await q(`select coalesce(sum(cost_cents), 0)::numeric as cout, coalesce(sum(pages), 0)::int as pages, count(*)::int as n from public.ai_usage_ledger where user_id = $1`, [SV]);
+    return { cout: Number(r.cout), pages: r.pages, n: r.n };
+  };
+  const calcul = (provider = 'souverain', duree = 4200) =>
+    q(`select public.ai_usage_calcul($1, $2, 'lecture', 'ministral-3-14b', $3, 1200, 300, $4)`, [SV, SV_D, provider, duree]);
+
+  await test('calcul souverain : une ligne sans page ni coût, jetons et durée inscrits ; budget et quota inchangés', async () => {
+    const avant = await sommes();
+    await asService();
+    await calcul();
+    const apres = await sommes();
+    assert.deepEqual([apres.cout, apres.pages, apres.n], [avant.cout, avant.pages, avant.n + 1]);
+    const [l] = await q(`select kind, model, provider, input_tokens, output_tokens, duration_ms from public.ai_usage_ledger where user_id = $1 and provider is not null order by created_at desc limit 1`, [SV]);
+    assert.deepEqual([l.kind, l.model, l.provider, l.input_tokens, l.output_tokens, l.duration_ms], ['lecture', 'ministral-3-14b', 'souverain', 1200, 300, 4200]);
+    await asService();
+    const [c] = await q('select public.ai_month_cost_cents($1)::numeric as v', [SV]);
+    assert.equal(Number(c.v), avant.cout, 'aucune dépense comptée');
+  });
+
+  await test('calcul souverain : réservé au serveur ; fournisseur propriétaire refusé ; valeurs aberrantes bornées', async () => {
+    await asUser(SV);
+    await rejects(calcul(), /permission denied|FORBIDDEN/);
+    await asService();
+    await rejects(calcul('anthropic'), /FOURNISSEUR_INCONNU/);
+    await calcul('regles', 999999999);
+    await asSuperuser();
+    const [l] = await q(`select provider, duration_ms from public.ai_usage_ledger where user_id = $1 and provider = 'regles' order by created_at desc limit 1`, [SV]);
+    assert.deepEqual([l.provider, l.duration_ms], ['regles', 86400000]);
+    // Lignes existantes du registre : colonnes ajoutées à leur valeur neutre.
+    await rejects(q(`insert into public.ai_usage_ledger (user_id, kind, provider) values ($1, 'lecture', 'anthropic')`, [SV]), /ai_usage_ledger_provider_connu/);
+  });
+
+  await test('calcul souverain : retour arrière (fonction et colonnes retirées, lignes et sommes intactes) puis réinstallation rejouable', async () => {
+    const avant = await sommes();
+    await asSuperuser();
+    await db.exec(RETOUR);
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regprocedure('public.ai_usage_calcul(uuid, uuid, text, text, text, integer, integer, integer)') as f,
+        (select count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'ai_usage_ledger' and column_name in ('provider', 'input_tokens', 'output_tokens', 'duration_ms')) as cols`);
+    assert.deepEqual([r.f, r.cols], [null, 0]);
+    assert.deepEqual(await sommes(), avant);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    await asService();
+    await calcul();
+    assert.equal((await sommes()).n, avant.n + 1);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);
