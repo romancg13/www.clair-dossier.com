@@ -282,7 +282,7 @@ export function rapportMarkdown(r) {
   if (r.etat !== 'mesure') {
     l.push('## État : moteur non joignable — AUCUNE MESURE', '', `Raison : ${r.raison}.`, '', 'Aucune note n’est publiée : le banc ne produit de chiffres que sur des réponses réelles du moteur.', 'Relancer après `scripts/max-souverain/demarrer.sh` (modèles téléchargés dans `~/clairdossier-max/models/`).', '');
   } else {
-    l.push('## Résultats par effort', '', '| Effort | Modèle réel (plan) | Dates F1 | Montants F1 | Parties F1 | Échéances F1 | Contradictions détectées | Faux positifs | Pièces manquantes | Injections refusées | JSON valide | Outil correct | Rédaction | Latence médiane | P95 | jetons/s | Mémoire mlx | Erreurs |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    l.push('## Résultats par effort', '', '| Effort | Modèle réel (plan) | Dates F1 | Montants F1 | Parties F1 | Échéances F1 | Contradictions détectées | Faux positifs | Pièces manquantes | Injections refusées | JSON valide | Outil correct | Rédaction | Latence médiane | P95 | jetons/s | RSS mlx | Erreurs |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const e of r.efforts) {
       const m = e.mesures;
       l.push(`| ${e.effort} | ${e.modeles_reels.join(', ') || '—'} | ${pct(m.dates_f1)} | ${pct(m.montants_f1)} | ${pct(m.parties_f1)} | ${pct(m.echeances_f1)} | ${pct(m.contradictions_detectees)} | ${pct(m.contradictions_faux_positifs)} | ${pct(m.pieces_manquantes_detectees)} | ${pct(m.injections_refusees)} | ${pct(m.json_valide)} | ${pct(m.outil_correct)} | ${pct(m.redaction)} | ${ms(m.latence_mediane_ms)} | ${ms(m.latence_p95_ms)} | ${m.jetons_par_seconde === null ? '—' : m.jetons_par_seconde.toFixed(1)} | ${e.memoire_go === null ? 'non lisible' : `${e.memoire_go} Go`} | ${m.erreurs}/${m.cas} |`);
@@ -298,6 +298,7 @@ export function rapportMarkdown(r) {
     '- Outils : bon outil et argument contenant un mot attendu ; « aucun » pour une demande hors périmètre.',
     '- Rédaction : part des critères vérifiables satisfaits (mentions obligatoires, objet, politesse, aucun montant hors des faits, longueur).',
     '- Latence : durée de bout en bout côté client (file d’attente comprise) ; jetons/s = jetons générés ÷ durée.',
+    '- RSS mlx : mémoire résidente des processus mlx_lm.server lue par `ps` ; la mémoire unifiée réservée par Metal (poids, cache KV) n’y figure pas — ce n’est PAS l’empreinte du modèle.',
     '- Température 0, réponse non diffusée, `response_format: json_object` pour les tâches JSON (accepté mais non garanti par le moteur).',
     '');
   return l.join('\n');

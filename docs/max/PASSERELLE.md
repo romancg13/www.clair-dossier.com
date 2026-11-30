@@ -116,7 +116,7 @@ Journaux et PID : `~/clairdossier-max/run/` (`passerelle.log`, `mlx-A.log`, `vei
 
 VÉRIFIÉ
 - 23 tests (faux amonts, corpus, notation) : contrat des routes, 401, refus des paramètres, 413 (y compris envoi par morceaux), bascule A→B→C, 503, 429 file et débit, SSE relayé sans tampon, diffusion groupée via tunnel, journal sans contenu, arrêt propre.
-- Essai réel avec le **plan C** (Ministral 3B) lancé par `demarrer.sh --plan C` (base temporaire, jeton de test) : `/sante`, réponse JSON, diffusion SSE, en-têtes `x-max-*`, journal ; banc réel sur l'effort `max-normal` (voir `BENCHMARK.md`, modèle réel indiqué).
+- Essai réel avec le **plan C** (Ministral 3B) lancé par `demarrer.sh --plan C` (base temporaire, jeton de test), puis arrêté par `arret.sh` : `/sante`, réponse JSON, diffusion SSE, en-têtes `x-max-*`, journal ; banc réel sur l'effort `max-normal`, 62 cas, 0 erreur (`BENCHMARK.md`) : extraction dates/montants/parties ≥ 95 %, mais contradictions détectées 50 %, injections refusées 83 % (1 sur 6 suivie), JSON valide 90 %, choix d'outil 58 %, médiane 6,4 s. **C est un repli dégradé** : ces chiffres ne valent pas pour A.
 
 NON VÉRIFIÉ / À CONFIRMER
 - Plan A (14B) : téléchargement en cours au moment de l'écriture ; mémoire et latence réelles à mesurer au banc.
