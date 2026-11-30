@@ -6,6 +6,8 @@ import { MAX_NOM, MAX_SOUS_TITRE } from "../../../supabase/functions/_shared/int
 import type { DeliverableKey } from "../../../supabase/functions/_shared/analysis-model.ts";
 import { boldSegments } from "../../lib/rich-text";
 import type { CommandeRapide } from "../../lib/commandes-rapides";
+import { Dictee } from "./Dictee";
+import { ajouterDictee } from "../../lib/studio-dictee";
 
 /** Progression d'une réponse diffusée : outil exécuté, morceau de texte, ou texte déjà reçu à effacer (« reset »). */
 export type IntelligenceProgress = (e: { type: "step"; label: string } | { type: "delta"; text: string } | { type: "reset" }) => void;
@@ -278,6 +280,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, onSource
               placeholder="Demandez à Max…"
               className="min-h-[2.75rem] flex-1 resize-none rounded-xl border hairline-strong bg-cream-50 px-3 py-2 text-sm text-navy-900"
             />
+            <Dictee onTexte={(t) => setValue((v) => ajouterDictee(v, t))} />
             <button type="submit" disabled={busy || !value.trim()} className="min-h-11 rounded-full bg-navy-900 px-4 py-2.5 text-xs font-semibold text-cream-50 hover:bg-navy-800 disabled:opacity-50">
               Envoyer
             </button>

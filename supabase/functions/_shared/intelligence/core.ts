@@ -21,6 +21,8 @@
 import { frDate, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
 import type { Evidence } from '../ai-pipeline.ts';
 import type { AttentionResult } from '../attention.ts';
+// Max Studio (20261204) : documents de travail enregistrés dans le dossier.
+import { estDemandeArtefact, outilCreerDocument, type ArtefactProposition } from './studio.ts';
 
 export type AutonomyLevel = 1 | 2 | 3;
 export type ToolName =
@@ -44,7 +46,8 @@ export type ToolName =
   | 'proposer_echeance'
   | 'consulter_automatisations'
   | 'pause_automatisation'
-  | 'retenir';
+  | 'retenir'
+  | 'creer_document';
 
 export interface Source {
   label: string;
@@ -59,7 +62,7 @@ export interface FileRef {
 export interface PendingAction {
   /** Identifiant stable de l'action : sert aussi de clé d'idempotence à l'enregistrement. */
   id: string;
-  kind: 'rappel' | 'automatisation' | 'classement' | 'tache' | 'echeance' | 'pause' | 'memoire';
+  kind: 'rappel' | 'automatisation' | 'classement' | 'tache' | 'echeance' | 'pause' | 'memoire' | 'artefact';
   title: string;
   detail: string;
   workflow?: Workflow;
@@ -75,6 +78,8 @@ export interface PendingAction {
   automation_id?: string;
   /** Mémoire : ce que le titulaire a demandé de retenir. */
   memoire?: { kind: MemoireKind; body: string };
+  /** Studio : document de travail validé, enregistré dans le dossier après confirmation. */
+  artefact?: ArtefactProposition;
 }
 export type MemoireKind = 'entreprise' | 'metier' | 'habitude' | 'correction';
 /** Vue d'ensemble d'un dossier du titulaire (public.max_dossiers_overview(), sous RLS). */
@@ -608,6 +613,7 @@ export const TOOLS: Tool[] = [
       return { text: `Je retiendrai : « ${m.body} ». Confirmez pour l’enregistrer ; vous pourrez l’effacer à tout moment dans Mon compte.`, confirm: [{ id: `memoire:${m.kind}:${norm(m.body).slice(0, 60)}`, kind: 'memoire', title: `${label} à retenir`, detail: m.body, memoire: m }] };
     },
   },
+  { name: 'creer_document', level: 2, label: 'Préparation d’un document de travail', allowed: (r) => r.owner && r.assistant, run: (ctx, arg) => outilCreerDocument(ctx, arg) },
 ];
 
 /** Classement sans confirmation : au plus 5 pièces (au-delà, le titulaire confirme). */
@@ -849,6 +855,7 @@ export const planDeterministic: Planner = (message) => {
   if (calls.length) return { calls };
   if (/\b(automatise\w*|tous les|chaque (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|jour|mois|semaine|facture)|a chaque|previens-moi avant)\b/.test(t)) add('automatiser');
   else if (/\brappel\w*-?\s?moi\b|\b(cree|ajoute|programme)\b.*\brappel\b/.test(t)) add('creer_rappel');
+  if (!calls.length && estDemandeArtefact(t)) add('creer_document');
   if (!calls.length) {
     if (/\b(classe\w*|range\w*|reclasse\w*|categoris\w*)\b/.test(t) && /\b(pieces?|documents?|fichiers?)\b/.test(t)) add('classer_pieces');
     else if (/\btaches?\b/.test(t) && /\b(cree\w*|ajoute\w*|note\w*|nouvelle|programme\w*)\b/.test(t)) add('creer_tache');
@@ -940,6 +947,7 @@ const TOOL_HELP: Record<ToolName, string> = {
   proposer_echeance: 'Prépare l’ajout ou le déplacement d’une échéance du dossier (à confirmer par le client). requete = la date et l’objet.',
   consulter_automatisations: 'Liste les automatisations du titulaire et leur état.',
   pause_automatisation: 'Prépare la mise en pause d’une automatisation (à confirmer par le client). requete = laquelle.',
+  creer_document: 'Prépare un document de travail enregistré dans le dossier après confirmation (courrier, rapport, tableau XLSX/CSV, chronologie, calendrier ICS, formulaire simple). requete = le type et l’objet en langage naturel, OU un objet JSON {"type":"courrier|rapport|tableau|chronologie|calendrier|formulaire","titre":"…","sections":[{"titre":"…","texte":["…"],"puces":["…"]}],"tableaux":[{"titre":"…","colonnes":["…"],"lignes":[["…"]]}],"evenements":[{"date":"AAAA-MM-JJ","heure":null,"titre":"…","detail":"…"}],"champs":[{"libelle":"…","valeur":"…"}]} — uniquement des faits du dossier, jamais de code.',
   retenir: 'Prépare l’enregistrement d’une préférence, d’une habitude ou d’une correction que le client demande explicitement de retenir (à confirmer).',
 };
 export interface ToolSpec {

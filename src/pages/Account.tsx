@@ -33,6 +33,7 @@ import { deposerPourCreation } from '../lib/depot-rapide';
 import { NEW_DOSSIER_PATH } from '../lib/cta';
 import { AiAccountPanel } from '../components/account/AiAccountConsent';
 import { DeleteAccount } from '../components/account/DeleteAccount';
+import { Connecteurs } from '../components/account/Connecteurs';
 import { Collaborators, SharedBy } from '../components/account/Collaborators';
 
 // ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
@@ -628,6 +629,7 @@ export function Account() {
               }}
             />
           )}
+          <Connecteurs />
           {/* Droit à l'effacement : au second niveau, en bas de page, jamais mis en avant. */}
           <details className="mt-12 text-sm">
             <summary className="inline-flex cursor-pointer items-center text-slate-500 underline underline-offset-4 hover:text-navy-900">
