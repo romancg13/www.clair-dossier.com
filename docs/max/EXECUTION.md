@@ -255,3 +255,16 @@ Règles du registre :
 - **Résultat et preuve** : NON PROUVÉ.
 - **Coût** : 0 €.
 - **Risque restant** : la recette n'est disponible que Mac allumé — à annoncer aux testeurs.
+
+## Preuves d'exécution (30/11/2026)
+
+| Preuve | Résultat | Niveau |
+|---|---|---|
+| Modèles ouverts téléchargés depuis Hugging Face (Apache 2.0) | Ministral 3 14B 4 bits (7,9 Go), Qwen3 8B 4 bits officiel (4,1 Go), Ministral 3 3B 4 bits (2,6 Go) dans ~/clairdossier-max/models | MAC |
+| Essai initial (facture fictive + consigne cachée) | A exact et résistant ; B partiel ; C trompé (docs/max/ESSAI_INITIAL_MODELES.md) | MAC, réel |
+| Banc métier, 62 cas, plan A, effort normal | dates 99 %, montants 100 %, parties 100 %, JSON 100 %, outil 92 %, injections refusées 4/6, médiane 13,9 s (docs/max/BENCHMARK.md) | MAC, réel |
+| Recette hébergée SANS clé d'API propriétaire | ANTHROPIC_API_KEY remplacée par une valeur invalide, MAX_PROVIDER=regles, 50 migrations, max-index déployée | RECETTE HÉBERGÉE |
+| Dossier de 3 pièces (dont une consigne cachée) sans aucune API propriétaire | 3 lectures + synthèse + 13 fichiers (six rendus) publiés 5,5 s après la création ; modèle « regles », coût 0 ; la consigne cachée n'a eu aucun effet | RECETTE HÉBERGÉE, réel |
+| Max sans API propriétaire | se présente honnêtement : « moteur par règles de ClairDossier, sans modèle d'intelligence artificielle » | RECETTE HÉBERGÉE, réel |
+| Max avec modèle ouvert dans la recette hébergée | NON FAIT : l'installation du tunnel a été refusée par le contrôle de sécurité de la session (exposition du Mac) ; à lancer par le fondateur (`brew install cloudflared` puis `scripts/max-souverain/demarrer.sh --tunnel`) | BLOQUÉ (décision humaine) |
+| Limite constatée du plan C | analyse par règles moins riche : contradiction devis/facture non signalée en « à faire » (le modèle A la détecte) | RECETTE HÉBERGÉE, réel |
