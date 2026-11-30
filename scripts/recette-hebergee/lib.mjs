@@ -85,11 +85,16 @@ export const MODELES_DEFAUT = { AI_MODEL_EXTRACT: 'claude-sonnet-5-5', AI_MODEL_
  * AI_WORKER_TOKEN vient du coffre ; aucune clé Stripe, jamais. Rend [{ name, value }].
  */
 export function secretsRecette(env, { workerToken, site }) {
+  const fournisseur = env.MAX_PROVIDER ?? 'anthropic';
+  if (!['anthropic', 'souverain', 'regles'].includes(fournisseur)) throw new Error('MAX_PROVIDER invalide (anthropic | souverain | regles).');
   const cle = env.ANTHROPIC_API_KEY ?? '';
-  if (!cle.startsWith('sk-ant-')) throw new Error('ANTHROPIC_API_KEY absente ou mal formée dans l’environnement (clé de RECETTE attendue).');
+  // Souverain / règles : aucune clé d'API propriétaire n'est posée (indépendance prouvée en recette).
+  if (fournisseur === 'anthropic' && !cle.startsWith('sk-ant-')) throw new Error('ANTHROPIC_API_KEY absente ou mal formée dans l’environnement (clé de RECETTE attendue).');
   if (!/^[0-9a-f]{64}$/.test(workerToken ?? '')) throw new Error('Jeton du worker introuvable dans le coffre.');
   const liste = [
-    { name: 'ANTHROPIC_API_KEY', value: cle },
+    ...(fournisseur === 'anthropic' ? [{ name: 'ANTHROPIC_API_KEY', value: cle }] : []),
+    { name: 'MAX_PROVIDER', value: fournisseur },
+    ...(fournisseur === 'souverain' && env.MAX_INFERENCE_URL ? [{ name: 'MAX_INFERENCE_URL', value: env.MAX_INFERENCE_URL }, { name: 'MAX_INFERENCE_TOKEN', value: env.MAX_INFERENCE_TOKEN ?? '' }] : []),
     { name: 'AI_WORKER_TOKEN', value: workerToken },
     { name: 'ESSAI_SITE_URL', value: verifierSite(site) },
     ...Object.entries(BUDGETS).map(([name, value]) => ({ name, value })),
