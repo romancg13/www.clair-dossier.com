@@ -6036,5 +6036,212 @@ console.log('\nTesteurs : recette hébergée privée (20261203130000)');
   });
 }
 
+console.log('\nRAG — index de passages par compte, recherche hybride (20261204120000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261204120000_max_rag.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261204120000_max_rag.down.sql'), 'utf8');
+  const T = await newUser('rag-titulaire@test.fr');
+  const X = await newUser('rag-autre@test.fr');
+  const M = await newUser('rag-membre@test.fr');
+  await subscribe(T, 'business-pme-20');
+  const dT = await insertDossier(T, { title: 'Loyers impayés' });
+  const dT2 = await insertDossier(T, { title: 'Autre dossier de T' });
+  const dX = await insertDossier(X, { title: 'Dossier de X' });
+  const pT = await addPiece(T, dT, 'bail-commercial.pdf');
+  const pT2 = await addPiece(T, dT, 'relance-loyer.pdf');
+  const pX = await addPiece(X, dX, 'facture-x.pdf');
+  const lecture = (resume) => JSON.stringify({ summary: resume, amounts: [{ label: 'loyer', amount: 1200, currency: 'EUR', evidence: [{ page: 2, quote: 'loyer mensuel' }] }] });
+  const extraction = async (user, d, doc, resume) => {
+    await asSuperuser();
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, data) values ($1, $2, $3, 'ok', $4)
+             on conflict (document_id) do update set data = excluded.data, status = 'ok'`, [d, user, doc, lecture(resume)]);
+    return (await q(`select md5(data::text) as v from public.ai_extractions where document_id = $1`, [doc]))[0].v;
+  };
+  // Ce que fait max-index (rag.ts) : passages découpés, envoyés au rôle serveur.
+  const indexer = async (source, ref, version, morceaux) => {
+    await asSuperuser();
+    return (await q('select public.max_index_remplacer($1, $2, $3, $4::jsonb) as n', [source, ref, version, JSON.stringify(morceaux)]))[0].n;
+  };
+  const chercher = async (user, requete, dossier = null) => {
+    await asUser(user);
+    return q('select texte, source, dossier_id, document_id, page, libelle, score from public.max_search($1, null, $2, 8)', [requete, dossier]);
+  };
+  const vT = await extraction(T, dT, pT, 'Bail commercial signé avec la SCI Les Tilleuls');
+  const vT2 = await extraction(T, dT, pT2, 'Relance pour loyer impayé de mars');
+  const vX = await extraction(X, dX, pX, 'Facture de X, loyer impayé confidentiel');
+  await indexer('extraction', pT, vT, [{ texte: 'Bail commercial signé avec la SCI Les Tilleuls', page: 1 }, { texte: 'Loyer mensuel de 1 200 euros', page: 2 }]);
+  await indexer('extraction', pT2, vT2, [{ texte: 'Relance pour loyer impayé de mars : 1 200 euros restent dus', page: 1 }]);
+  await indexer('extraction', pX, vX, [{ texte: 'Facture de X : loyer impayé confidentiel', page: 1 }]);
+  await indexer('connaissance', 'recouvrement', '2026-11-30.1', [{ texte: 'Recouvrement — une relance amiable précède la mise en demeure en cas de loyer impayé.', libelle: 'Recouvrement' }]);
+
+  await test('index : passages rattachés à la pièce, la page et le compte ; nom de pièce imposé par la base', async () => {
+    await asSuperuser();
+    const rows = await q(`select user_id, dossier_id, document_id, page, libelle from public.max_chunks where ref = $1 order by page`, [pT]);
+    assert.deepEqual(rows.map((r) => [r.user_id, r.dossier_id, r.document_id, r.page, r.libelle]), [[T, dT, pT, 1, 'bail-commercial.pdf'], [T, dT, pT, 2, 'bail-commercial.pdf']]);
+    const [k] = await q(`select user_id, dossier_id, libelle from public.max_chunks where source = 'connaissance'`);
+    assert.deepEqual([k.user_id, k.dossier_id, k.libelle], [null, null, 'Recouvrement']);
+  });
+
+  await test('recherche : plein texte français (pluriels, accents), passages du titulaire et connaissance partagée', async () => {
+    const r = await chercher(T, 'Quels loyers impayés ?', dT);
+    assert.ok(r.length >= 2);
+    assert.equal(r[0].source, 'extraction');
+    assert.ok(r.some((h) => h.source === 'connaissance'), 'la base de connaissances est consultée');
+    assert.ok(r.every((h) => h.source === 'connaissance' || h.dossier_id === dT));
+    assert.ok(!r.some((h) => /confidentiel/.test(h.texte)), 'jamais le passage d’un autre compte');
+    const hit = r.find((h) => h.document_id === pT2);
+    assert.deepEqual([hit.page, hit.libelle], [1, 'relance-loyer.pdf']);
+  });
+
+  await test('isolation entre comptes : table, recherche sur tous les dossiers, dossier d’autrui refusé AVANT lecture', async () => {
+    await asUser(X);
+    const vus = await q(`select texte, source from public.max_chunks`);
+    assert.ok(vus.every((h) => h.source === 'connaissance' || /confidentiel/.test(h.texte)), 'X ne lit que les siens et la connaissance');
+    const tout = await chercher(X, 'bail commercial loyer');
+    assert.ok(!tout.some((h) => h.dossier_id === dT || h.dossier_id === dT2));
+    await rejects(chercher(X, 'loyer', dT), /DOSSIER_INTROUVABLE/);
+    await asAnon();
+    await rejects(q(`select * from public.max_search('loyer', null, null, 5)`), /permission denied/);
+    await rejects(q('select id from public.max_chunks'), /permission denied/);
+  });
+
+  await test('membre actif : lit les passages du dossier du titulaire ; révoqué : plus rien', async () => {
+    await asSuperuser();
+    const [m] = await q(`insert into public.account_members (owner_id, member_id, email, role, status, accepted_at) values ($1, $2, 'rag-membre@test.fr', 'lecteur', 'actif', now()) returning id`, [T, M]);
+    const r = await chercher(M, 'loyer impayé', dT);
+    assert.ok(r.some((h) => h.document_id === pT2));
+    assert.ok((await chercher(M, 'loyer impayé')).every((h) => h.source === 'connaissance'), 'sans dossier : seulement ses propres passages');
+    await asSuperuser();
+    await q(`update public.account_members set status = 'revoque' where id = $1`, [m.id]);
+    await rejects(chercher(M, 'loyer', dT), /DOSSIER_INTROUVABLE/);
+    await asUser(M);
+    assert.ok((await q('select source from public.max_chunks')).every((h) => h.source === 'connaissance'));
+  });
+
+  await test('écriture fermée aux comptes : ni insertion, ni modification, ni fonctions d’indexation', async () => {
+    await asUser(T);
+    await rejects(q(`insert into public.max_chunks (user_id, dossier_id, source, ref, texte, empreinte, version) values ($1, $2, 'analyse', $3, 'glissé', md5('x'), 'r1')`, [T, dT, dT]), /permission denied/);
+    await rejects(q(`update public.max_chunks set texte = 'piraté'`), /permission denied/);
+    await rejects(q(`delete from public.max_chunks`), /permission denied/);
+    for (const f of [`max_index_remplacer('connaissance', 'x', '1', '[]')`, `max_index_source('extraction', '${pT}')`, `max_index_a_faire(5)`, `max_index_vecteurs('[]')`, `max_index_appeler('{}')`]) {
+      await rejects(q(`select public.${f}`), /permission denied/);
+    }
+  });
+
+  await test('fusion RRF : un passage classé par les deux recherches passe devant le premier d’une seule', async () => {
+    await asSuperuser();
+    const [r] = await q('select public.max_rrf(1, null) as seul, public.max_rrf(2, 2) as deux, public.max_rrf(null, null) as rien, public.max_rrf(1, 1) as premier');
+    assert.ok(r.deux > r.seul);
+    assert.equal(r.rien, 0);
+    assert.ok(Math.abs(r.premier - 2 / 61) < 1e-12);
+    const res = await chercher(T, 'loyer impayé mars relance', dT);
+    assert.equal(res[0].document_id, pT2, 'le passage le plus proche d’abord');
+    assert.ok(res.every((h, i) => i === 0 || res[i - 1].score >= h.score));
+  });
+
+  await test('dédoublonnage par empreinte, réindexation à chaque révision, version périmée ignorée', async () => {
+    await asSuperuser();
+    const avant = (await q(`select id from public.max_chunks where ref = $1 and page = 1`, [pT]))[0].id;
+    const n = await indexer('extraction', pT, vT, [{ texte: 'Bail commercial signé avec la SCI Les Tilleuls', page: 1 }, { texte: 'Bail commercial signé avec la SCI Les Tilleuls', page: 1 }, { texte: 'Loyer mensuel de 1 200 euros', page: 2 }]);
+    assert.equal(n, 2, 'doublon écarté');
+    assert.equal((await q(`select id from public.max_chunks where ref = $1 and page = 1`, [pT]))[0].id, avant, 'passage identique conservé, pas recréé');
+    const v2 = await extraction(T, dT, pT, 'Avenant au bail : loyer porté à 1 300 euros');
+    assert.equal(await indexer('extraction', pT, vT, [{ texte: 'ancien', page: 1 }]), -1, 'révision dépassée : rien n’est écrit');
+    assert.equal(await indexer('extraction', pT, v2, [{ texte: 'Avenant au bail : loyer porté à 1 300 euros', page: 3 }]), 1);
+    const rows = await q(`select texte, version from public.max_chunks where ref = $1`, [pT]);
+    assert.deepEqual(rows.map((r) => [r.texte, r.version]), [['Avenant au bail : loyer porté à 1 300 euros', v2]], 'anciens passages supprimés');
+    await rejects(indexer('extraction', pT, v2, [{ texte: 'x'.repeat(10) }].concat(Array(2001).fill({ texte: 'y' }))), /ENTREE_INVALIDE/);
+  });
+
+  await test('rattrapage : liste les sources non indexées dans leur version ; analyse publiée seulement', async () => {
+    await asSuperuser();
+    const pT3 = await addPiece(T, dT, 'quittance.pdf');
+    await asSuperuser();
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, data) values ($1, $2, $3, 'ok', '{"summary":"quittance"}')`, [dT, T, pT3]);
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status) values ($1, $2, 1, '{"summary_long":"brouillon"}', 'pending')`, [dT, T]);
+    let todo = await q('select source, ref from public.max_index_a_faire(50)');
+    assert.ok(todo.some((t) => t.source === 'extraction' && t.ref === pT3));
+    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dT), 'analyse non publiée : jamais indexée');
+    assert.equal((await q('select public.max_index_source($1, $2) as s', ['analyse', dT]))[0].s, null);
+    await q(`update public.ai_analyses set review_status = 'published' where dossier_id = $1`, [dT]);
+    const src = (await q('select public.max_index_source($1, $2) as s', ['analyse', dT]))[0].s;
+    assert.equal(src.version, 'r1');
+    assert.equal(await indexer('analyse', dT, 'r1', [{ texte: 'Synthèse : loyers impayés depuis mars', document_id: pT2, page: 1 }, { texte: 'Fait cité depuis une pièce d’autrui', document_id: pX }]), 2);
+    const cites = await q(`select document_id from public.max_chunks where source = 'analyse' and ref = $1 order by document_id nulls first`, [dT]);
+    assert.deepEqual(cites.map((c) => c.document_id), [null, pT2], 'pièce d’un autre dossier jamais rattachée');
+    todo = await q('select source, ref from public.max_index_a_faire(50)');
+    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dT));
+    await q(`update public.ai_analyses set review_status = 'rejected' where dossier_id = $1`, [dT]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where source = 'analyse' and ref = $1`, [dT]))[0].n, 0, 'dépubliée : passages supprimés');
+  });
+
+  await test('déclencheurs : appel de max-index (coffre) ; lecture en échec, pièce ou dossier à la corbeille : passages supprimés', async () => {
+    await asSuperuser();
+    await q(`update vault.decrypted_secrets set decrypted_secret = 'https://recette-exemple.supabase.co/functions/v1' where name = 'clairdossier_functions_url'`);
+    await q(`update vault.decrypted_secrets set decrypted_secret = 'jeton-serveur' where name = 'clairdossier_ai_worker_token'`);
+    const v = await extraction(T, dT, pT2, 'Relance pour loyer impayé de mars (relue)');
+    const [c] = await q(`select url, body from net.calls where url like '%/max-index' order by id desc limit 1`);
+    assert.deepEqual([c.url, c.body], ['https://recette-exemple.supabase.co/functions/v1/max-index', { source: 'extraction', ref: pT2 }]);
+    await indexer('extraction', pT2, v, [{ texte: 'Relance relue', page: 1 }]);
+    await q(`update public.ai_extractions set status = 'error' where document_id = $1`, [pT2]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where ref = $1`, [pT2]))[0].n, 0, 'lecture en échec : purge');
+    await q(`update public.ai_extractions set status = 'ok' where document_id = $1`, [pT2]);
+    const v3 = (await q(`select md5(data::text) as v from public.ai_extractions where document_id = $1`, [pT2]))[0].v;
+    await indexer('extraction', pT2, v3, [{ texte: 'Relance relue', page: 1 }]);
+    await asUser(T);
+    await q(`update public.dossier_documents set deleted_at = now() where id = $1`, [pT2]);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where document_id = $1`, [pT2]))[0].n, 0, 'pièce à la corbeille : purge');
+    assert.equal(await indexer('extraction', pT2, v3, [{ texte: 'Relance relue', page: 1 }]), 0, 'source disparue : rien n’est réécrit');
+    await asUser(T);
+    await q(`update public.dossiers set deleted_at = now() where id = $1`, [dT]);
+    await asSuperuser();
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where dossier_id = $1`, [dT]))[0].n, 0, 'dossier à la corbeille : purge');
+    await q(`update vault.decrypted_secrets set decrypted_secret = null`);
+  });
+
+  await test('suppressions définitives en cascade : dossier, pièce, compte (effacement du compte vide l’index)', async () => {
+    const d = await insertDossier(T, { title: 'Éphémère' });
+    const p = await addPiece(T, d, 'ephemere.pdf');
+    const v = await extraction(T, d, p, 'éphémère');
+    await indexer('extraction', p, v, [{ texte: 'Passage éphémère', page: 1 }]);
+    await asSuperuser();
+    await q(`delete from public.dossier_documents where id = $1`, [p]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where ref = $1`, [p]))[0].n, 0);
+    const p2 = await addPiece(T, d, 'ephemere2.pdf');
+    const v2 = await extraction(T, d, p2, 'éphémère 2');
+    await indexer('extraction', p2, v2, [{ texte: 'Passage éphémère 2', page: 1 }]);
+    await asSuperuser();
+    await q(`delete from public.dossiers where id = $1`, [d]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where dossier_id = $1`, [d]))[0].n, 0);
+    assert.ok((await q(`select count(*)::int as n from public.max_chunks where user_id = $1`, [X]))[0].n > 0);
+    await q(`delete from auth.users where id = $1`, [X]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where user_id = $1`, [X]))[0].n, 0, 'compte effacé : index vidé');
+  });
+
+  await test('sans pgvector (PGlite) : plan C plein texte, aucun vecteur demandé ; retour arrière propre et rejouable', async () => {
+    await asSuperuser();
+    assert.equal((await q('select public.max_vecteur_type() as t'))[0].t, null);
+    assert.equal((await q(`select count(*)::int as n from public.max_index_sans_vecteur(10)`))[0].n, 0);
+    assert.equal((await q(`select public.max_index_vecteurs('[{"id":"00000000-0000-0000-0000-000000000000","embedding":[0.1]}]') as n`))[0].n, 0);
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regclass('public.max_chunks') as t, to_regprocedure('public.max_search(text, text, uuid, integer)') as s, to_regprocedure('public.max_rrf(integer, integer, integer)') as f`);
+    assert.deepEqual([r.t, r.s, r.f], [null, null, null]);
+    assert.equal((await q(`select count(*)::int as n from public.ai_extractions where document_id = $1`, [pT]))[0].n, 1, 'les lectures d’origine restent');
+    await db.exec(RETOUR);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    await asSuperuser();
+    const vNow = (await q(`select md5(data::text) as v from public.ai_extractions where document_id = $1`, [pT]))[0].v;
+    await asUser(T);
+    await q(`update public.dossiers set deleted_at = null where id = $1`, [dT]);
+    await asSuperuser();
+    assert.equal((await q('select deleted_at from public.dossiers where id = $1', [dT]))[0].deleted_at, null, 'dossier restauré par son titulaire');
+    assert.ok((await q('select source, ref from public.max_index_a_faire(200)')).some((t) => t.ref === pT), 'réinstallé : tout est à réindexer');
+    await indexer('extraction', pT, vNow, [{ texte: 'Avenant au bail', page: 3 }]);
+    assert.equal((await chercher(T, 'avenant', dT)).length, 1);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);
