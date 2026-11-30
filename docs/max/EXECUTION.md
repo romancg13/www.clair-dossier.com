@@ -268,3 +268,14 @@ Règles du registre :
 | Max sans API propriétaire | se présente honnêtement : « moteur par règles de ClairDossier, sans modèle d'intelligence artificielle » | RECETTE HÉBERGÉE, réel |
 | Max avec modèle ouvert dans la recette hébergée | NON FAIT : l'installation du tunnel a été refusée par le contrôle de sécurité de la session (exposition du Mac) ; à lancer par le fondateur (`brew install cloudflared` puis `scripts/max-souverain/demarrer.sh --tunnel`) | BLOQUÉ (décision humaine) |
 | Limite constatée du plan C | analyse par règles moins riche : contradiction devis/facture non signalée en « à faire » (le modèle A la détecte) | RECETTE HÉBERGÉE, réel |
+
+## Hébergement autonome (30/11/2026, fin de journée)
+
+| Preuve | Résultat | Niveau |
+|---|---|---|
+| Décision du fondateur | le Mac ne sert plus de serveur ; aucun tunnel ; moteur local arrêté | DÉCISION |
+| Comparatif vérifié des infrastructures | docs/max/HEBERGEMENT.md (prix lus sur les pages officielles le 30/11 ; capacités = ESTIMATIONS) | DOCUMENT |
+| Paquet d'installation serveur autonome | deploy/max-serveur/ (Ubuntu 24.04, GPU → vLLM 14B FP8, CPU → llama.cpp 8B/3B GGUF officiels Mistral AI épinglés par sha256, Caddy HTTPS seul exposé, pare-feu, systemd durci) + scripts/max-souverain/brancher-recette.mjs ; 33 tests verts ; NON exécuté (aucun serveur) | LOCAL |
+| Mesure processeur seul sur le Mac (MLX, 3B) | 0,2 jeton/s : MLX n'est pas optimisé pour le processeur, mesure NON représentative d'un serveur llama.cpp ; la performance CPU réelle reste à mesurer sur la machine louée ou gratuite | MAC, réel (non probant) |
+| Max 24 h/24 Mac éteint avec un modèle | NON FAIT : demande un serveur (compte, carte, accord de dépense) — voir HEBERGEMENT.md § 9 | BLOQUÉ (décision humaine) |
+| Recette en ligne actuelle | fonctionne 24 h/24 Mac éteint en moteur par règles (sans modèle, sans API propriétaire), mention exacte affichée | RECETTE HÉBERGÉE |
