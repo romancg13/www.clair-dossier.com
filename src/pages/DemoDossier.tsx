@@ -208,6 +208,8 @@ export function DemoDossier() {
       attention: s.revision > 0 ? attention : null,
       available: [...new Set(files.map((f) => f.key))],
       processing: processing ? { done: Math.min(s.read, s.pieces.length), total: s.pieces.length } : null,
+      // Réponses calculées ici, sur l’appareil : moteur par règles (la réponse du serveur porte son propre moteur).
+      fournisseur: "regles",
       rights: { owner: true, assistant: true, automations: true },
     }),
     [analysis, attention, files, processing, s.pieces, s.read, s.revision],

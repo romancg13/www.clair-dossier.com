@@ -1,6 +1,9 @@
 // Fournisseur « souverain » : passerelle OpenAI-compatible auto-hébergée (contrat d'inférence commun).
 // fetch natif injecté, délai borné, reprise sur le moteur de secours. AUCUN SDK : ni Anthropic ni OpenAI.
-// Garde explicite : en mode souverain, toute requête vers une API d'IA propriétaire est impossible.
+// Garde explicite : en mode souverain, toute requête vers une API d'IA propriétaire est impossible, et le fetch GLOBAL
+// n'atteint que la LISTE BLANCHE de la fonction (hotesAutorises). Limite : seul fetch est gardé — un module qui ouvre
+// lui-même une connexion (Deno.connect, node:http/https d'un paquet npm, WebSocket, téléchargement interne du runtime
+// Supabase.ai) n'y passe pas ; aucun module de ce type n'est importé par les fonctions concernées.
 import { createSseParser } from '../intelligence/sse.ts';
 import { ErreurInference, MODELE_LOGIQUE, type Demande, type Fournisseur, type NomFournisseur, type Plan, type Resultat } from './contrat.ts';
 
@@ -14,8 +17,8 @@ export const HOTES_INTERDITS = [
 ] as const;
 
 export class ErreurHoteInterdit extends Error {
-  constructor(hote: string) {
-    super(`hôte d'IA propriétaire interdit en mode souverain : ${hote}`);
+  constructor(hote: string, horsListe = false) {
+    super(horsListe ? `hôte hors liste blanche en mode souverain : ${hote}` : `hôte d'IA propriétaire interdit en mode souverain : ${hote}`);
     this.name = 'ErreurHoteInterdit';
   }
 }
@@ -38,23 +41,39 @@ export function hoteInterdit(url: string): boolean {
 type Fetch = typeof fetch;
 const urlDe = (input: Parameters<Fetch>[0]): string => (typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url);
 
-/** fetch gardé : rejette AVANT tout envoi une requête vers un hôte d'IA propriétaire. */
-export function garderFetch(f: Fetch): Fetch {
+/**
+ * fetch gardé : rejette AVANT tout envoi une requête vers un hôte d'IA propriétaire et, si une liste blanche est
+ * fournie, vers tout hôte qui n'y figure pas (comparaison exacte du nom d'hôte, sans le port).
+ */
+export function garderFetch(f: Fetch, autorises?: readonly string[]): Fetch {
   return ((input: Parameters<Fetch>[0], init?: Parameters<Fetch>[1]) => {
     const url = urlDe(input);
-    if (hoteInterdit(url)) return Promise.reject(new ErreurHoteInterdit(hoteDe(url) ?? 'illisible'));
+    const hote = hoteDe(url);
+    if (hoteInterdit(url)) return Promise.reject(new ErreurHoteInterdit(hote ?? 'illisible'));
+    if (autorises && !autorises.includes(hote!)) return Promise.reject(new ErreurHoteInterdit(hote!, true));
     return f(input, init);
   }) as Fetch;
 }
 
 /**
- * Installe la garde sur le fetch GLOBAL de la fonction (mode souverain ou règles) : rien dans le processus — ni ce
- * code, ni une bibliothèque — ne peut plus joindre une API d'IA propriétaire. Idempotent.
+ * Liste blanche du mode souverain : Supabase (SUPABASE_URL), moteurs (MAX_INFERENCE_URL, _B), vecteurs
+ * (MAX_EMBEDDINGS_URL) et l'e-mail transactionnel si configuré (RESEND_API_KEY → api.resend.com). Rien d'autre.
  */
-export function installerGarde(g: { fetch: Fetch }): void {
+export function hotesAutorises(env: (nom: string) => string | undefined): string[] {
+  const hotes = ['SUPABASE_URL', 'MAX_INFERENCE_URL', 'MAX_INFERENCE_URL_B', 'MAX_EMBEDDINGS_URL'].map((n) => hoteDe((env(n) ?? '').trim()));
+  if ((env('RESEND_API_KEY') ?? '').trim()) hotes.push('api.resend.com');
+  return [...new Set(hotes.filter((h): h is string => Boolean(h) && !hoteInterdit(`https://${h}/`)))];
+}
+
+/**
+ * Installe la garde sur le fetch GLOBAL de la fonction (mode souverain ou règles) : aucun appel par fetch — ni de ce
+ * code, ni d'une bibliothèque — ne peut plus joindre une API d'IA propriétaire ni, avec `autorises`, un hôte hors de
+ * la liste blanche (hotesAutorises). Idempotent.
+ */
+export function installerGarde(g: { fetch: Fetch }, autorises?: readonly string[]): void {
   const marque = g.fetch as Fetch & { __gardeSouveraine?: true };
   if (marque.__gardeSouveraine) return;
-  const garde = garderFetch(g.fetch.bind(g)) as Fetch & { __gardeSouveraine?: true };
+  const garde = garderFetch(g.fetch.bind(g), autorises) as Fetch & { __gardeSouveraine?: true };
   garde.__gardeSouveraine = true;
   g.fetch = garde;
 }

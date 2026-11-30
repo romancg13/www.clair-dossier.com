@@ -5,23 +5,25 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { creerPasserelle, validerDemande, validerRegistre, creerFile } from '../scripts/max-souverain/passerelle.mjs';
 
 const JETON = 'j'.repeat(40);
 const SECRET = 'CONTENU-CONFIDENTIEL-4471';
 
-type Comportement = 'ok' | 'erreur500' | 'lent' | 'refus400' | 'diffusion';
-interface Amont { port: number; recus: any[]; comportement: Comportement; relacher: () => void; serveur: http.Server }
+type Comportement = 'ok' | 'erreur500' | 'lent' | 'refus400' | 'diffusion' | 'interminable';
+interface Amont { port: number; recus: any[]; comportement: Comportement; relacher: () => void; serveur: http.Server; fermetures: number }
 
 const serveurs: http.Server[] = [];
 after(() => { for (const s of serveurs) s.closeAllConnections?.(), s.close(); });
 
 async function faux(comportement: Comportement): Promise<Amont> {
   let relacher = () => {};
-  const amont: Amont = { port: 0, recus: [], comportement, relacher: () => relacher(), serveur: null as any };
+  const amont: Amont = { port: 0, recus: [], comportement, relacher: () => relacher(), serveur: null as any, fermetures: 0 };
   amont.serveur = http.createServer((req, res) => {
     if (req.url === '/health') { res.writeHead(200).end('{"status":"ok"}'); return; }
     let t = '';
+    req.socket.once('close', () => amont.fermetures++);
     req.on('data', (c) => (t += c));
     req.on('end', async () => {
       const corps = JSON.parse(t);
@@ -30,6 +32,13 @@ async function faux(comportement: Comportement): Promise<Amont> {
       if (c === 'erreur500') { res.writeHead(500).end('{"error":"oom"}'); return; }
       if (c === 'refus400') { res.writeHead(400).end('{"error":"max_tokens"}'); return; }
       if (c === 'lent') await new Promise<void>((ok) => { relacher = ok; });
+      if (c === 'interminable') {
+        // mlx qui génère : un jeton toutes les 20 ms tant que la connexion vit (comme mlx_lm.server en diffusion).
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        const minuterie = setInterval(() => res.write(`data: ${JSON.stringify({ model: 'default_model', choices: [{ index: 0, delta: { content: 'x' } }] })}\n\n`), 20);
+        res.on('close', () => clearInterval(minuterie));
+        return;
+      }
       if (c === 'diffusion') {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ model: 'default_model', choices: [{ index: 0, delta: { content: 'Bon' } }] })}\n\n`);
@@ -39,7 +48,17 @@ async function faux(comportement: Comportement): Promise<Amont> {
         res.end('data: [DONE]\n\n');
         return;
       }
-      const r = JSON.stringify({ id: 'x', object: 'chat.completion', model: corps.model, choices: [{ index: 0, message: { role: 'assistant', content: corps.messages[0].content.includes('JSON valide') ? '```json\n{"a":1}\n```' : 'réponse' }, finish_reason: 'stop' }], usage: { prompt_tokens: 11, completion_tokens: 3 } });
+      const texte = corps.messages[0].content.includes('JSON valide') ? '```json\n{"a":1}\n```' : 'réponse';
+      if (corps.stream) {
+        // Flux SSE comme mlx_lm.server : morceaux de texte, fin, usage, [DONE].
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        for (const part of [texte.slice(0, 3), texte.slice(3)]) res.write(`data: ${JSON.stringify({ id: 'x', model: corps.model, choices: [{ index: 0, delta: { content: part } }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ id: 'x', model: corps.model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ id: 'x', model: corps.model, choices: [], usage: { prompt_tokens: 11, completion_tokens: 3 } })}\n\n`);
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      const r = JSON.stringify({ id: 'x', object: 'chat.completion', model: corps.model, choices: [{ index: 0, message: { role: 'assistant', content: texte }, finish_reason: 'stop' }], usage: { prompt_tokens: 11, completion_tokens: 3 } });
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(r) }).end(r);
     });
   });
@@ -79,13 +98,13 @@ async function demarrer(ports: Record<string, number>, options: Record<string, a
   const port = await p.ecouter(0, '127.0.0.1');
   serveurs.push(p.serveur);
   const base = `http://127.0.0.1:${port}`;
-  const appel = (corps: any, entetes: Record<string, string> = {}) => fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${JETON}`, 'content-type': 'application/json', ...entetes }, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
+  const appel = (corps: any, entetes: Record<string, string> = {}, signal?: AbortSignal) => fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${JETON}`, 'content-type': 'application/json', ...entetes }, body: typeof corps === 'string' ? corps : JSON.stringify(corps), signal });
   return { p, base, journal, appel };
 }
 
 const simple = (extra: Record<string, any> = {}) => ({ model: 'max-normal', messages: [{ role: 'user', content: `Résume : ${SECRET}` }], ...extra });
 
-test('routes : /sante sans authentification au format du contrat, tout le reste 404', async () => {
+test('routes : /sante sans authentification au format du contrat (rien de plus), /metriques authentifiée, tout le reste 404', async () => {
   const a = await faux('ok');
   const { base, p } = await demarrer({ A: a.port });
   await p.sonder();
@@ -96,6 +115,11 @@ test('routes : /sante sans authentification au format du contrat, tout le reste 
   assert.equal(s.modeles[0].charge, true);
   assert.deepEqual(s.file, { en_cours: 0, en_attente: 0 });
   assert.match(s.version, /passerelle-max/);
+  assert.deepEqual(Object.keys(s).sort(), ['file', 'modeles', 'ok', 'version'], 'ni métriques ni registre sans authentification');
+  assert.equal((await fetch(`${base}/metriques`)).status, 401);
+  const m = await (await fetch(`${base}/metriques`, { headers: { authorization: `Bearer ${JETON}` } })).json();
+  assert.equal(m.registre, 'test');
+  assert.equal(typeof m.metriques.demandes, 'number');
   for (const [methode, chemin] of [['GET', '/v1/chat/completions'], ['POST', '/v1/completions'], ['GET', '/v1/models'], ['GET', '/health'], ['POST', '/sante']]) {
     const r = await fetch(`${base}${chemin}`, { method: methode, headers: { authorization: `Bearer ${JETON}` } });
     assert.equal(r.status, 404, `${methode} ${chemin}`);
@@ -119,7 +143,8 @@ test('authentification : 401 sans détail, jeton correct accepté, modèle réel
   assert.equal(o.choices[0].message.content, 'réponse');
   assert.equal(a.recus.length, 1);
   assert.equal(a.recus[0].model, 'default_model'); // jamais un chemin de modèle transmis à mlx
-  assert.equal(a.recus[0].stream, false);
+  assert.equal(a.recus[0].stream, true, 'amont TOUJOURS en diffusion (agrégée ici pour une réponse non diffusée)');
+  assert.equal(o.usage.prompt_tokens, 11);
   const embed = await fetch(`${base}/v1/embeddings`, { method: 'POST', headers: { authorization: `Bearer ${JETON}` }, body: '{}' });
   assert.equal(embed.status, 501);
 });
@@ -326,4 +351,56 @@ test('file : annulation pendant l’attente libère la place', async () => {
   assert.equal(f.enAttente, 0);
   liberer();
   assert.equal(f.enCours, 0);
+});
+
+test('DNS rebinding : en-tête Host autre que 127.0.0.1:PORT, localhost:PORT ou l’hôte du tunnel → 421, même pour /sante', async () => {
+  const a = await faux('ok');
+  const { base, p } = await demarrer({ A: a.port }, { hoteTunnel: 'abc-def.trycloudflare.com' });
+  const port = (p.serveur.address() as any).port;
+  const avecHote = (hote: string, chemin = '/sante', corps?: string) => new Promise<number>((ok, ko) => {
+    const req = http.request(`${base}${chemin}`, { method: corps ? 'POST' : 'GET', headers: { host: hote, authorization: `Bearer ${JETON}`, 'content-type': 'application/json' } }, (res) => { res.resume(); ok(res.statusCode!); });
+    req.on('error', ko);
+    req.end(corps);
+  });
+  assert.equal(await avecHote(`127.0.0.1:${port}`), 200);
+  assert.equal(await avecHote(`localhost:${port}`), 200);
+  assert.equal(await avecHote('ABC-DEF.trycloudflare.com'), 200, 'hôte du tunnel connu');
+  for (const h of [`attaquant.exemple:${port}`, 'autre.trycloudflare.com', `127.0.0.1:${port + 1}`, 'localhost']) assert.equal(await avecHote(h), 421, h);
+  assert.equal(await avecHote(`rebind.exemple:${port}`, '/v1/chat/completions', JSON.stringify(simple())), 421);
+  assert.equal(a.recus.length, 0, 'rien n’atteint le moteur');
+  const sansTunnel = await demarrer({ A: a.port });
+  const r = await new Promise<number>((ok) => http.get(`${sansTunnel.base}/sante`, { headers: { host: 'abc-def.trycloudflare.com' } }, (res) => { res.resume(); ok(res.statusCode!); }));
+  assert.equal(r, 421, 'tunnel inconnu : refusé');
+});
+
+test('client parti (réponse NON diffusée) : amont en diffusion, connexion coupée, place gardée jusqu’à la fermeture amont', async () => {
+  const a = await faux('interminable');
+  const { appel, journal } = await demarrer({ A: a.port }, { concurrence: 1, fileMax: 4 });
+  const c = new AbortController();
+  const premiere = appel(simple(), {}, c.signal).catch(() => 'abandon');
+  while (a.recus.length < 1) await new Promise((ok) => setTimeout(ok, 5));
+  assert.equal(a.recus[0].stream, true, 'jamais une génération non diffusée vers mlx (elle continuerait sans client)');
+  await new Promise((ok) => setTimeout(ok, 60)); // mlx « génère »
+  a.comportement = 'ok';
+  c.abort();
+  assert.equal(await premiere, 'abandon');
+  // La seconde demande n'atteint mlx qu'après la FERMETURE de la connexion amont de la première.
+  let fermeesAvantSeconde = -1;
+  const surveillance = (async () => { while (a.recus.length < 2) await new Promise((ok) => setTimeout(ok, 1)); fermeesAvantSeconde = a.fermetures; })();
+  const seconde = await appel(simple());
+  await surveillance;
+  assert.equal(seconde.status, 200);
+  assert.equal((await seconde.json()).choices[0].message.content, 'réponse');
+  assert.ok(fermeesAvantSeconde >= 1, 'connexion amont de la demande abandonnée fermée avant la suivante');
+  assert.ok(journal.some((l) => l.statut === 499), 'client parti journalisé');
+});
+
+test('demarrer.sh : mlx_lm.server hors ligne (aucun téléchargement de modèle) et en boucle locale seulement', () => {
+  const sh = readFileSync('scripts/max-souverain/demarrer.sh', 'utf8');
+  const lancement = sh.split('\n').find((l) => l.includes('mlx_lm.server" --model')) ?? '';
+  assert.match(lancement, /HF_HUB_OFFLINE=1/);
+  assert.match(lancement, /TRANSFORMERS_OFFLINE=1/);
+  assert.match(lancement, /--host 127\.0\.0\.1/);
+  assert.match(sh, /MAX_HOTE_TUNNEL="\$HOTE_TUNNEL" nohup node/, 'la passerelle connaît l’hôte du tunnel');
+  assert.ok(sh.indexOf('cloudflared tunnel') < sh.indexOf('nohup node'), 'tunnel démarré avant la passerelle');
 });

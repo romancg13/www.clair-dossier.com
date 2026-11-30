@@ -1,5 +1,6 @@
 // Max Studio — logique pure côté site (testée sous Node : tests/max-studio.test.ts).
 import { FORMATS_TYPE, type ArtefactContenu, type ArtefactFormat, type ArtefactType } from "../../supabase/functions/_shared/intelligence/studio.ts";
+import { listAll, type BucketApi } from "../../supabase/functions/_shared/account-erase.ts";
 
 /** Une version enregistrée (table public.max_artefacts). */
 export type ArtefactLigne = {
@@ -31,6 +32,15 @@ export function seriesDe(lignes: ArtefactLigne[]): Serie[] {
 export function cheminArtefact(userId: string, dossierId: string, id: string, type: ArtefactType): { chemin: string; format: ArtefactFormat } {
   const format = FORMATS_TYPE[type][0];
   return { chemin: `${userId}/${dossierId}/max-studio/${id}.${format}`, format };
+}
+
+/**
+ * Fichiers à retirer à la suppression DÉFINITIVE d'un dossier : ses pièces et les copies Max Studio
+ * (<titulaire>/<dossier>/max-studio/…), listées dans le stockage AVANT la suppression (la table max_artefacts disparaît
+ * en cascade avec le dossier). Lève une erreur si la liste échoue : l'appelant ne supprime alors rien.
+ */
+export async function fichiersDuDossier(bucket: Pick<BucketApi, "list">, userId: string, dossierId: string, pieces: string[]): Promise<string[]> {
+  return [...new Set([...pieces, ...(await listAll(bucket, `${userId}/${dossierId}/max-studio`))])];
 }
 
 /** Section ↔ texte modifiable : une ligne par paragraphe, « - » en tête pour un point de liste. */

@@ -17,8 +17,8 @@ import { MAX_VERSION, answer, orchestrer, publicReply, streamAnswer, type Assist
 import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest, souverainUtilisable } from '../_shared/intelligence/assistant-request.ts';
 import { answerSouverain } from '../_shared/inference/assistant.ts';
 import { effortMaxOffre } from '../_shared/inference/effort.ts';
-import { fournisseurDepuisConfig, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
-import { creerEmbedder, memoirePertinente, rechercheRag } from '../_shared/intelligence/rag.ts';
+import { fournisseurDepuisConfig, hotesAutorises, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
+import { creerEmbedder, creerRechercheRag, memoirePertinente } from '../_shared/intelligence/rag.ts';
 
 const SITE = 'https://www.clair-dossier.com';
 const ALLOWED_ORIGINS = new Set(['https://www.clair-dossier.com', 'https://clair-dossier.com', 'http://localhost:5173', 'http://localhost:4173']);
@@ -35,11 +35,13 @@ function cors(origin: string | null): Record<string, string> {
 const today = () => new Date().toISOString().slice(0, 10);
 // Vecteurs locaux (rag.ts) : session gte-small créée une fois par instance, réutilisée d'une requête à l'autre.
 const VECTEURS = creerEmbedder((n) => Deno.env.get(n));
+// Sonde de public.max_search mise en cache : migration absente (production) = aucun vecteur calculé, chemin inchangé.
+const RECHERCHE_RAG = creerRechercheRag(VECTEURS.embed);
 
 const INFERENCE = lireConfigInference((n) => Deno.env.get(n));
 const SOUVERAIN = INFERENCE.fournisseur !== 'anthropic';
 // Hors « anthropic » : fetch global gardé — aucune requête possible vers une API d'IA propriétaire.
-if (SOUVERAIN) installerGarde(globalThis);
+if (SOUVERAIN) installerGarde(globalThis, hotesAutorises((n) => Deno.env.get(n)));
 // Une génération (reprise comprise) au plus 60 s ; toute la réponse (4 tours au plus) sous 120 s (limite de la fonction).
 const fournisseur = fournisseurDepuisConfig(INFERENCE, globalThis.fetch, Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_ASSISTANT_MS')) > 0 ? Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_ASSISTANT_MS')) : 60_000);
 const REPONSE_MAX_MS = 120_000;
@@ -118,7 +120,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const analysis: { coverage: CoverageInfo; data: AnalysisData } | null = row && usable ? { coverage: row.coverage, data: usable } : null;
   const pieceList = ((pieces.data ?? []) as { id: string; file_name: string; category: string | null }[]);
   // RAG (20261204) : passages pertinents pour la demande, sous l'identité du titulaire ; seulement si l'analyse est activée.
-  const rag = s.data?.enabled_at ? await rechercheRag(caller, parsed.message, dossier.id, VECTEURS.embed) : null;
+  const rag = s.data?.enabled_at ? await RECHERCHE_RAG(caller, parsed.message, dossier.id) : null;
   const t = today();
   const ctx: Context = {
     title: dossier.title ?? 'Dossier',
@@ -134,6 +136,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     deadlines: deadlines.error ? null : ((deadlines.data ?? []) as DeadlineRef[]),
     automations: autos.error ? null : ((autos.data ?? []) as AutomationRef[]),
     rag,
+    fournisseur: INFERENCE.fournisseur,
     rights: { owner: true, assistant: true, automations: true },
   };
   const history = ((turns.data ?? []) as { author: 'vous' | 'ia'; body: string }[]).reverse().map((h) => ({ from: h.author, text: h.body }));

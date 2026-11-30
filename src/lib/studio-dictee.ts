@@ -1,13 +1,11 @@
 // Dictée dans le champ de Max — reconnaissance vocale DU NAVIGATEUR (Web Speech API), jamais un service de
-// ClairDossier. Plan B : locale si le navigateur le garantit (processLocally, vérifié par
-// SpeechRecognition.available) ; sinon proposée seulement sur demande, avec la mention que l'audio peut être envoyé
-// à l'éditeur du navigateur ; plan C : API absente → bouton masqué. Aucune écoute permanente (une phrase, 60 s au plus).
+// ClairDossier. Activée SEULEMENT si le navigateur confirme le traitement sur l'appareil (processLocally, vérifié par
+// SpeechRecognition.available) ; sinon — API absente, non vérifiable ou traitement distant possible — bouton masqué :
+// l'audio ne part jamais chez l'éditeur du navigateur. Aucune écoute permanente (une phrase, 60 s au plus).
 // Spécification : https://webaudio.github.io/web-speech-api/ (processLocally, available()).
 
-export type ModeDictee = "local" | "sur_demande" | "masque";
+export type ModeDictee = "local" | "masque";
 export const DICTEE_DUREE_MAX_MS = 60_000;
-export const MENTION_DICTEE =
-  "La dictée utilise la reconnaissance vocale de votre navigateur. Votre navigateur ne garantit pas qu’elle reste sur cet appareil : l’audio peut être envoyé à son éditeur (par exemple Google ou Apple) pour être transcrit. Rien n’est enregistré par ClairDossier ; le texte reconnu est seulement placé dans le champ, vous l’envoyez vous-même.";
 
 type Disponibilite = "unavailable" | "downloadable" | "downloading" | "available";
 export type ConstructeurReconnaissance = (new () => ReconnaissanceVocale) & {
@@ -34,14 +32,13 @@ export function constructeurDictee(w: unknown): ConstructeurReconnaissance | nul
   return typeof c === "function" ? (c as ConstructeurReconnaissance) : null;
 }
 
-/** Mode de dictée : « local » seulement si le navigateur confirme le traitement sur l'appareil pour le français. */
+/** Mode de dictée : « local » seulement si le navigateur confirme le traitement sur l'appareil pour le français ; sinon masquée. */
 export async function modeDictee(c: ConstructeurReconnaissance | null): Promise<ModeDictee> {
-  if (!c) return "masque";
-  if (typeof c.available !== "function") return "sur_demande";
+  if (!c || typeof c.available !== "function") return "masque";
   try {
-    return (await c.available({ langs: ["fr-FR"], processLocally: true })) === "available" ? "local" : "sur_demande";
+    return (await c.available({ langs: ["fr-FR"], processLocally: true })) === "available" ? "local" : "masque";
   } catch {
-    return "sur_demande";
+    return "masque";
   }
 }
 

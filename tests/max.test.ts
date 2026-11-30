@@ -196,6 +196,13 @@ test('présentation : Max dit qu’il s’appuie sur un modèle d’Anthropic, s
   assert.match(t, /Max/);
   assert.match(t, /Anthropic/);
   assert.match(t, /n’entraîne aucun modèle/);
+  // Le moteur réellement utilisé est dit tel quel : jamais « Anthropic » en souverain ou en règles.
+  const souverain = runAssistant('Qui es-tu ?', ctx({ fournisseur: 'souverain' })).text;
+  assert.match(souverain, /modèles ouverts auto-hébergés par ClairDossier \(Ministral, Qwen — licence Apache 2\.0\)/);
+  assert.doesNotMatch(souverain, /Anthropic/);
+  const regles = runAssistant('Qui es-tu ?', ctx({ fournisseur: 'regles' })).text;
+  assert.match(regles, /moteur par règles de ClairDossier, sans modèle/);
+  assert.doesNotMatch(regles, /Anthropic/);
 });
 
 test('appel au modèle : partie stable mise en cache, compétence et connaissances à part, profil comme donnée', async () => {

@@ -37,6 +37,11 @@ Principe Zero Trust : aucun élément n'est cru parce qu'il est « interne ». L
 requêtes portant le secret de la passerelle ; Supabase ne fait confiance à la sortie du modèle qu'après
 validation de schéma ; le navigateur ne parle **jamais** directement au Mac.
 
+Sortie des fonctions Edge en mode souverain (`assistant`, `ai-worker`, `max-index`) : fetch global à **liste
+blanche** (`hotesAutorises`, `_shared/inference/souverain.ts`) — `SUPABASE_URL`, `MAX_INFERENCE_URL(_B)`,
+`MAX_EMBEDDINGS_URL`, `api.resend.com` si `RESEND_API_KEY` ; jamais un hôte d'API d'IA propriétaire. **Limite** :
+seul `fetch` est gardé (pas `Deno.connect`, `node:http` d'un paquet npm, WebSocket ni le runtime `Supabase.ai`).
+
 ## 2. Modèle de menace
 
 | Actif | Menace | Mesure |

@@ -23,7 +23,7 @@ export const REMOVE_BATCH = 100;
 const MAX_DEPTH = 16;
 
 /** Tous les fichiers d'un préfixe, page par page et dossier par dossier. Lève une erreur si une liste échoue. */
-export async function listAll(bucket: BucketApi, prefix: string, depth = 0): Promise<string[]> {
+export async function listAll(bucket: Pick<BucketApi, 'list'>, prefix: string, depth = 0): Promise<string[]> {
   if (depth > MAX_DEPTH) throw new Error('arborescence trop profonde');
   const files: string[] = [];
   for (let offset = 0; ; offset += LIST_PAGE) {
@@ -40,7 +40,8 @@ export async function listAll(bucket: BucketApi, prefix: string, depth = 0): Pro
 }
 
 /**
- * Retire tous les fichiers du titulaire : son espace, puis les livrables en attente de relecture
+ * Retire tous les fichiers du titulaire : son espace ENTIER, listé récursivement (pièces, livrables, copies Max Studio
+ * <compte>/<dossier>/max-studio/…), puis les livrables en attente de relecture
  * (préfixe du moteur, hors de son espace). Lève une erreur si une liste ou un retrait échoue.
  */
 export async function purgeAccountFiles(bucket: BucketApi, userId: string): Promise<number> {

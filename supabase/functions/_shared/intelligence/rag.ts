@@ -1,5 +1,5 @@
 // Max — RAG souverain (20261204) : découpage des sources, vecteurs LOCAUX, recherche hybride, mémoire pertinente.
-// Pur TypeScript, sans dépendance : utilisé par la fonction Edge « max-index » (indexation), par la fonction
+// Pur TypeScript (seule dépendance : la liste des hôtes interdits de inference/souverain.ts) : utilisé par la fonction Edge « max-index » (indexation), par la fonction
 // « assistant » (recherche avant chaque réponse) et par core.ts (outil « rechercher »).
 //
 // Garanties (tests/max-rag.test.ts, tests SQL « RAG ») :
@@ -10,6 +10,8 @@
 //  - la recherche passe par public.max_search sous l'identité de l'appelant (RLS) : jamais de mélange entre comptes ;
 //  - le contenu retrouvé est une DONNÉE non fiable, présentée comme telle au modèle ;
 //  - mémoire : seuls les éléments pertinents pour la demande sont injectés, jamais toute la mémoire.
+
+import { hoteInterdit } from '../inference/souverain.ts';
 
 export const TAILLE_MORCEAU = 1200;
 export const DIMENSION_VECTEUR = 384;
@@ -236,7 +238,7 @@ export interface DepsVecteurs {
 /**
  * Choix du calcul de vecteurs, sans API tierce :
  *  A — gte-small exécuté dans l'Edge Runtime de Supabase (Supabase.ai.Session) ;
- *  B — passerelle souveraine OpenAI-compatible (MAX_EMBEDDINGS_URL, …/v1), seulement si elle sert le MÊME modèle
+ *  B — passerelle souveraine OpenAI-compatible (MAX_EMBEDDINGS_URL, …/v1, jamais un hôte d'API propriétaire), seulement si elle sert le MÊME modèle
  *      (MAX_EMBEDDINGS_MODEL = gte-small : des vecteurs d'un autre modèle ne sont pas comparables) ;
  *  C — aucun vecteur : recherche plein texte seule. MAX_EMBEDDINGS=off force C.
  * Un vecteur de mauvaise dimension ou un échec rend null pour ce texte (jamais d'erreur bloquante).
@@ -265,7 +267,8 @@ export function creerEmbedder(env: (n: string) => string | undefined, deps: Deps
   }
   const url = (env('MAX_EMBEDDINGS_URL') ?? '').replace(/\/+$/, '');
   const f = deps.fetch ?? globalThis.fetch;
-  if (/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._/-]*)?$/.test(url) && env('MAX_EMBEDDINGS_MODEL') === 'gte-small' && f) {
+  // Jamais un hôte d'API d'IA propriétaire (même liste que la garde souveraine) : sinon plan C.
+  if (/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._/-]*)?$/.test(url) && !hoteInterdit(url) && env('MAX_EMBEDDINGS_MODEL') === 'gte-small' && f) {
     return {
       plan: 'B',
       embed: async (textes) => {
@@ -368,4 +371,39 @@ export async function rechercheRag(client: RpcClient, question: string, dossierI
   } catch {
     return null;
   }
+}
+
+/** Erreur PostgREST/Postgres d'une fonction absente (migration non installée). */
+const fonctionAbsente = (e: unknown): boolean => {
+  const x = e as { code?: unknown; message?: unknown } | null;
+  return x?.code === 'PGRST202' || x?.code === '42883' || /could not find the function|does not exist/i.test(String(x?.message ?? ''));
+};
+
+/** Nouvelle sonde de max_search après une absence constatée (la migration peut être installée entre-temps). */
+export const SONDE_ABSENTE_MS = 5 * 60_000;
+
+/**
+ * Recherche RAG de l'hôte « assistant », précédée d'une SONDE mise en cache : tant que public.max_search n'existe pas
+ * (migration 20261204120000 absente, cas de la production), aucun vecteur n'est calculé (pas de session gte-small) et
+ * rien n'est rendu — le chemin d'origine est inchangé. Présente une fois : plus jamais sondée pour cette instance.
+ */
+export function creerRechercheRag(embed: Embedder | null, now: () => number = Date.now): (client: RpcClient, question: string, dossierId: string) => Promise<RagHit[] | null> {
+  let presente = false;
+  let absenteJusqua = 0;
+  return async (client, question, dossierId) => {
+    if (!presente) {
+      if (now() < absenteJusqua) return null;
+      try {
+        const { error } = await client.rpc('max_search', { p_query: 'sonde', p_embedding: null, p_dossier: dossierId, p_limit: 1 });
+        if (error) {
+          if (fonctionAbsente(error)) absenteJusqua = now() + SONDE_ABSENTE_MS;
+          return null;
+        }
+      } catch {
+        return null;
+      }
+      presente = true;
+    }
+    return rechercheRag(client, question, dossierId, embed);
+  };
 }

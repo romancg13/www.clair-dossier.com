@@ -50,8 +50,9 @@ lancer_modele() {
     echo "modèle $plan absent ou incomplet : $chemin (téléchargement à la charge de l'orchestrateur)" >&2; return 1
   fi
   # 127.0.0.1 uniquement ; WARNING : mlx_lm ne journalise les corps qu'en DEBUG ;
-  # cache de prompt borné à 1 (mémoire + aucune conservation de documents entre clients).
-  nohup "$VENV/bin/mlx_lm.server" --model "$chemin" --host 127.0.0.1 --port "$port" \
+  # cache de prompt borné à 1 (mémoire + aucune conservation de documents entre clients) ;
+  # HF_HUB_OFFLINE / TRANSFORMERS_OFFLINE : aucun téléchargement — seul le modèle local du registre est servi.
+  HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 nohup "$VENV/bin/mlx_lm.server" --model "$chemin" --host 127.0.0.1 --port "$port" \
     --log-level WARNING --allowed-origins "http://127.0.0.1:$PORT_PASSERELLE" \
     --max-tokens 512 --prompt-cache-size 1 --decode-concurrency 2 --prompt-concurrency 1 \
     >>"$ETAT/mlx-$plan.log" 2>&1 &
@@ -74,8 +75,36 @@ fi
 
 lancer_modele "$PLAN" || true
 
-if vivant passerelle; then echo "passerelle déjà en marche"; else
-  PORT="$PORT_PASSERELLE" MAX_REGISTRE="$REGISTRE" nohup node "$ICI/passerelle.mjs" >>"$ETAT/passerelle.log" 2>&1 &
+# Tunnel AVANT la passerelle : elle n'accepte que les en-têtes Host 127.0.0.1:PORT, localhost:PORT et l'hôte du tunnel
+# (protection contre le DNS rebinding) — elle doit donc le connaître à son démarrage (MAX_HOTE_TUNNEL).
+HOTE_TUNNEL=""
+if [ "$TUNNEL" = 1 ]; then
+  command -v cloudflared >/dev/null || { echo "cloudflared absent : « brew install cloudflared » (action du fondateur)" >&2; exit 1; }
+  if ! vivant tunnel; then
+    : >"$ETAT/tunnel.log"
+    nohup cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT_PASSERELLE" >>"$ETAT/tunnel.log" 2>&1 &
+    echo $! >"$ETAT/tunnel.pid"
+  fi
+  url=""
+  for i in $(seq 1 30); do
+    url="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$ETAT/tunnel.log" | head -1 || true)"
+    [ -n "$url" ] && break; sleep 1
+  done
+  if [ -n "$url" ]; then
+    HOTE_TUNNEL="${url#https://}"
+    echo "tunnel : $url"
+    echo "  → secret Supabase de RECETTE : MAX_INFERENCE_URL=$url (change à chaque redémarrage du tunnel)"
+    echo "  → limites : Mac allumé, pas de diffusion SSE (réponse groupée), délai Cloudflare ≈ 125 s"
+  else
+    echo "tunnel : URL introuvable (voir $ETAT/tunnel.log)" >&2
+  fi
+fi
+
+if vivant passerelle; then
+  echo "passerelle déjà en marche"
+  [ -n "$HOTE_TUNNEL" ] && echo "  attention : si ce tunnel est nouveau, redémarrez (arret.sh puis demarrer.sh --tunnel) pour que la passerelle l'accepte" >&2
+else
+  PORT="$PORT_PASSERELLE" MAX_REGISTRE="$REGISTRE" MAX_HOTE_TUNNEL="$HOTE_TUNNEL" nohup node "$ICI/passerelle.mjs" >>"$ETAT/passerelle.log" 2>&1 &
   echo $! >"$ETAT/passerelle.pid"
   sleep 1
   vivant passerelle || { echo "la passerelle n'a pas démarré (voir $ETAT/passerelle.log)" >&2; exit 1; }
@@ -98,27 +127,6 @@ if [ "$RELEVE" = 1 ] && ! vivant veilleur; then
     done
   ) >>"$ETAT/veilleur.log" 2>&1 &
   echo $! >"$ETAT/veilleur.pid"
-fi
-
-if [ "$TUNNEL" = 1 ]; then
-  command -v cloudflared >/dev/null || { echo "cloudflared absent : « brew install cloudflared » (action du fondateur)" >&2; exit 1; }
-  if ! vivant tunnel; then
-    : >"$ETAT/tunnel.log"
-    nohup cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT_PASSERELLE" >>"$ETAT/tunnel.log" 2>&1 &
-    echo $! >"$ETAT/tunnel.pid"
-  fi
-  url=""
-  for i in $(seq 1 30); do
-    url="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$ETAT/tunnel.log" | head -1 || true)"
-    [ -n "$url" ] && break; sleep 1
-  done
-  if [ -n "$url" ]; then
-    echo "tunnel : $url"
-    echo "  → secret Supabase de RECETTE : MAX_INFERENCE_URL=$url (change à chaque redémarrage du tunnel)"
-    echo "  → limites : Mac allumé, pas de diffusion SSE (réponse groupée), délai Cloudflare ≈ 125 s"
-  else
-    echo "tunnel : URL introuvable (voir $ETAT/tunnel.log)" >&2
-  fi
 fi
 
 if [ "$PREMIER_PLAN" = 1 ]; then

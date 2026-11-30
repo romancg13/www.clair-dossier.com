@@ -185,6 +185,11 @@ export interface Context {
   automations?: AutomationRef[] | null;
   /** RAG (20261204) : passages retrouvés pour la demande par public.max_search, sous l'identité de l'appelant. */
   rag?: RagHit[] | null;
+  /**
+   * Moteur qui raisonne réellement (MAX_PROVIDER de l'hôte) : « souverain » (modèles ouverts auto-hébergés),
+   * « regles » (aucun modèle) ou « anthropic ». Absent : « anthropic » (hôtes historiques, production inchangée).
+   */
+  fournisseur?: 'souverain' | 'anthropic' | 'regles';
   rights: Rights;
 }
 
@@ -215,6 +220,13 @@ interface Tool {
   allowed: (r: Rights) => boolean;
   run: (ctx: Context, arg: string, names: Map<string, string>) => ToolResult;
 }
+
+/** Qui raisonne réellement, dit tel quel par l'outil « presentation ». */
+const MOTEUR_PRESENTATION: Record<NonNullable<Context['fournisseur']>, string> = {
+  souverain: 'Le raisonnement est fourni par des modèles ouverts auto-hébergés par ClairDossier (Ministral, Qwen — licence Apache 2.0)',
+  regles: 'Je réponds ici avec le moteur par règles de ClairDossier, sans modèle d’intelligence artificielle',
+  anthropic: 'Le raisonnement est fourni par un modèle d’intelligence artificielle d’Anthropic',
+};
 
 /** État honnête d'un dossier sans analyse : aucune promesse de traitement qui n'a pas lieu. */
 const noAnalysisText = (ctx: Context): string => {
@@ -287,8 +299,11 @@ export const TOOLS: Tool[] = [
     allowed: (r) => r.owner && r.assistant,
     run: (ctx, arg, names) => {
       // RAG (20261204) : passages indexés (pièces, analyse, connaissances), données non fiables ; « manquants » : analyse.
-      if (ctx.rag?.length && words(arg).some((w) => !STOP.has(w)) && !/\b(manqu\w*|absent\w*)\b/.test(norm(arg))) return resultatRecherche(arg, ctx.rag);
+      // Même règle que l'interface : sans analyse publiée et activée, rien du dossier (lectures, analyse) n'est rendu —
+      // seule la base de connaissances générale reste consultable.
       const miss = needsAnalysis(ctx);
+      const rag = miss ? (ctx.rag ?? []).filter((h) => h.source === 'connaissance') : (ctx.rag ?? []);
+      if (rag.length && words(arg).some((w) => !STOP.has(w)) && !/\b(manqu\w*|absent\w*)\b/.test(norm(arg))) return resultatRecherche(arg, rag);
       if (miss) return miss;
       const q = words(arg).filter((w) => !STOP.has(w));
       if (!q.length) return { text: '', ask: 'Que voulez-vous retrouver dans ce dossier ? (un nom, un montant, une date, un mot)' };
@@ -456,8 +471,8 @@ export const TOOLS: Tool[] = [
     level: 1,
     label: 'Présentation de Max',
     allowed: (r) => r.owner && r.assistant,
-    run: () => ({
-      text: 'Je suis Max, ClairDossier Intelligence : l’assistant de vos dossiers. Je travaille sur les analyses de vos pièces, vos échéances et vos automatisations, et je vous montre mes sources. Le raisonnement est fourni par un modèle d’intelligence artificielle d’Anthropic ; ClairDossier n’entraîne aucun modèle avec vos données. Je prépare, vous décidez : je n’envoie, ne paie et ne supprime rien.',
+    run: (ctx) => ({
+      text: `Je suis Max, ClairDossier Intelligence : l’assistant de vos dossiers. Je travaille sur les analyses de vos pièces, vos échéances et vos automatisations, et je vous montre mes sources. ${MOTEUR_PRESENTATION[ctx.fournisseur ?? 'anthropic']} ; ClairDossier n’entraîne aucun modèle avec vos données. Je prépare, vous décidez : je n’envoie, ne paie et ne supprime rien.`,
     }),
   },
   {

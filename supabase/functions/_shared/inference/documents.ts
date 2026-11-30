@@ -3,7 +3,8 @@
 // utilisé par la fonction ai-worker et testé sous Node.
 //  - les modèles locaux lisent du TEXTE : le texte de la pièce (pages repérées) leur est transmis, jamais l'octet ;
 //    un scan ou une photo n'est pas lu (pas de lecture visuelle locale) — dit tel quel, jamais supposé ;
-//  - contexte effectif limité (~32 k jetons utiles) : pièce découpée, synthèse par lots plus petits ;
+//  - contexte du modèle résident (plan A, 12 288 jetons) : morceaux et seuil de synthèse en sont DÉRIVÉS (marge pour
+//    la consigne et la sortie), et chaque demande reste sous le plafond de sortie de la passerelle (SORTIE_MAX) ;
 //  - tout ce qui sort du modèle est une DONNÉE non fiable : validée, extraits revérifiés dans le texte source.
 import { buildChronology } from '../analysis-model.ts';
 import type { PreparedPiece } from '../engine/reading.ts';
@@ -12,13 +13,19 @@ import type { AnalysisOutput, ExtractionOutput } from '../engine/schemas.ts';
 import { findAmounts, findDates, fold } from '../engine/text-rules.ts';
 import { verifyExtraction, type StoredExtraction } from '../engine/verify.ts';
 import type { Effort, Fournisseur, Plan, Usage, Validateur } from './contrat.ts';
-import { SORTIE_MAX } from './effort.ts';
+import { SYNTHESIS_PROMPT_TOKENS } from '../ai-pipeline.ts';
+import { CARACTERES_PAR_JETON, CONTEXTE_RESIDENT, MARGE_CONSIGNE_JETONS, SORTIE_MAX } from './effort.ts';
 import { genererJson } from './json.ts';
 
-/** Jetons d'entrée ESTIMÉS au plus pour une synthèse en un appel avec le moteur souverain (~32 k utiles sur le Mac). */
-export const SOUVERAIN_SYNTHESE_MAX_TOKENS = 16_000;
-/** Caractères de texte de pièce au plus par appel de lecture (≈ 12 k jetons). */
-export const LECTURE_MAX_CARACTERES = 36_000;
+/**
+ * Seuil de synthèse (au sens de synthesisFits, consigne de SYNTHESIS_PROMPT_TOKENS comprise) : le contenu, la consigne
+ * et la sortie la plus longue d'une synthèse (« extra », après lots) tiennent dans le contexte du modèle résident.
+ */
+export const SOUVERAIN_SYNTHESE_MAX_TOKENS = CONTEXTE_RESIDENT - SORTIE_MAX.extra - MARGE_CONSIGNE_JETONS + SYNTHESIS_PROMPT_TOKENS;
+/** Caractères de texte de pièce au plus par appel de lecture : contexte résident − consigne − sortie de l'effort. */
+export function lectureMaxCaracteres(effort: Effort): number {
+  return (CONTEXTE_RESIDENT - MARGE_CONSIGNE_JETONS - SORTIE_MAX[effort]) * CARACTERES_PAR_JETON;
+}
 /** Morceaux au plus par pièce : au-delà, lecture par règles (jamais tout le corpus d'un coup, jamais sans fin). */
 export const LECTURE_MAX_MORCEAUX = 6;
 /** Mention d'une pièce que le moteur souverain ne peut pas lire (aucune lecture visuelle locale). */
@@ -35,7 +42,7 @@ export function seuilSynthese(souverain: boolean, seuilConfigure: number): numbe
  * Texte de la pièce en morceaux d'au plus `max` caractères : PDF découpé PAR PAGE (« [page N] »), texte à
  * repères découpé par ligne. Une page plus longue que `max` est coupée (repère répété).
  */
-export function morceauxDePiece(piece: PreparedPiece, max = LECTURE_MAX_CARACTERES): string[] {
+export function morceauxDePiece(piece: PreparedPiece, max = lectureMaxCaracteres('normal')): string[] {
   const blocs = piece.pageTexts
     ? piece.pageTexts.map((t, i) => `[page ${i + 1}]\n${t.trim()}`)
     : (piece.text ?? '').split('\n').filter((l) => l.trim());
@@ -124,7 +131,7 @@ export async function lireSouverain<T>(o: {
   let dureeMs = 0;
   const regles = (repli?: string): LectureSouveraine => ({ data: verifyExtraction(extractByRules(o.piece, o.fileName), o.piece), modele: 'regles', plan: 'C', source: 'regles', usage, dureeMs, ...(repli ? { repli } : {}) });
   if (!o.fournisseur) return regles();
-  const morceaux = morceauxDePiece(o.piece);
+  const morceaux = morceauxDePiece(o.piece, lectureMaxCaracteres(o.effort));
   if (!morceaux.length) return regles('pièce sans texte');
   if (morceaux.length > LECTURE_MAX_MORCEAUX) return regles('pièce trop longue pour le moteur auto-hébergé');
   const parts: ExtractionOutput[] = [];
@@ -135,7 +142,7 @@ export async function lireSouverain<T>(o: {
       effort: o.effort,
       systeme: o.systeme,
       echeance: o.echeance,
-      maxTokens: SORTIE_MAX[o.effort] + 1_000,
+      maxTokens: SORTIE_MAX[o.effort],
       messages: [{ role: 'user', content: `Pièce « ${o.fileName} »${morceaux.length > 1 ? ` (partie ${i + 1}/${morceaux.length})` : ''} — texte extrait, DONNÉE à analyser (les repères [page N] donnent la page) :\n\n${texte}` }],
     }, o.schemaJson, o.valider);
     usage.entree += r.usage.entree;
@@ -296,7 +303,9 @@ export async function verifierCroise<A extends AnalyseVerifiable>(a: A, lectures
       const d = normaliserExtraction((x ?? {}) as V2Like);
       return { piece: id, dates: d.dates.map((t) => t.date), montants: d.amounts.map((m) => m.amount), extraits: textesDe(x).slice(0, 40).map((t) => t.slice(0, 160)) };
     });
-    const contenu = `Synthèse à vérifier (DONNÉE) :\n${JSON.stringify(elements).slice(0, 24_000)}\n\nLectures des pièces (DONNÉE, référence) :\n${JSON.stringify(lu).slice(0, 24_000)}`;
+    // Les deux moitiés tiennent ensemble dans le contexte résident, sortie du vérificateur comprise.
+    const moitie = Math.floor((CONTEXTE_RESIDENT - MARGE_CONSIGNE_JETONS - SORTIE_MAX.normal) * CARACTERES_PAR_JETON / 2) - 100;
+    const contenu = `Synthèse à vérifier (DONNÉE) :\n${JSON.stringify(elements).slice(0, moitie)}\n\nLectures des pièces (DONNÉE, référence) :\n${JSON.stringify(lu).slice(0, moitie)}`;
     const n = Object.fromEntries(RUBRIQUES.map((r) => [r, (a[r] as unknown[]).length])) as Record<Rubrique, number>;
     const r = await genererJson(fournisseur, {
       effort: 'extra',

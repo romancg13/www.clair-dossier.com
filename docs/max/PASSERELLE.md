@@ -10,7 +10,8 @@ Code : `scripts/max-souverain/` — `passerelle.mjs` (Node 24, aucune dépendanc
 |---|---|---|
 | `POST /v1/chat/completions` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | format OpenAI ; `stream:true` → SSE |
 | `POST /v1/embeddings` | idem | **501** (non fourni) |
-| `GET /sante` | aucune | `{ok, modeles:[{id, effort, charge}], file:{en_cours, en_attente}, version}` + `registre`, `metriques` (agrégées) |
+| `GET /sante` | aucune | `{ok, modeles:[{id, effort, charge}], file:{en_cours, en_attente}, version}` — rien de plus |
+| `GET /metriques` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | idem + `registre`, `amonts` (dernière sonde), `metriques` (agrégées) |
 | tout le reste | — | **404** |
 
 - Identifiants **logiques** : `max-minimal`, `max-normal`, `max-ultra`, `max-extra`. La passerelle les traduit selon `registre.json`. `extra` = même modèle que `ultra`, budget de sortie plus élevé (et réflexion de Qwen3 si B est servi) — sans prétendre davantage.
@@ -19,7 +20,10 @@ Code : `scripts/max-souverain/` — `passerelle.mjs` (Node 24, aucune dépendanc
 - Paramètres acceptés : `model, messages, max_tokens | max_completion_tokens, temperature (0–2), top_p, stream, stream_options{include_usage}, response_format{type: text|json_object}, stop (≤ 4), tools (≤ 64, type function), tool_choice (auto|none), seed`. **Tout autre paramètre → 400.** `max_tokens` est plafonné par l'effort (512 / 1536 / 3072 / 6144).
 - Messages : rôles `system|user|assistant|tool`, contenu texte uniquement (parties `image_url` refusées), ≤ 200 messages, ≤ 400 000 caractères par message, corps ≤ 2 Mo (sinon 413).
 - `response_format: json_object` est **accepté mais non garanti** : mlx_lm l'ignore. La passerelle ajoute une consigne JSON au message système et retire les clôtures ```` ```json ```` (observées en réel) des réponses non diffusées. Le client doit toujours valider le JSON.
-- Codes : 400 demande invalide · 401 sans détail · 404 · 413 corps/contexte trop grand · 429 débit ou file pleine (`Retry-After`) · 499 client parti (journal seulement) · 501 · 502 interruption en cours de diffusion · 503 moteur indisponible ou attente trop longue (`Retry-After`) · 504 délai dépassé.
+- En-tête `Host` exigé : `127.0.0.1:PORT`, `localhost:PORT` ou l'hôte du tunnel (`MAX_HOTE_TUNNEL`, posé par `demarrer.sh --tunnel`, qui lance le tunnel AVANT la passerelle) ; sinon **421** (protection contre le DNS rebinding).
+- Côté mlx, la passerelle demande TOUJOURS la diffusion (réponse non diffusée agrégée par la passerelle) : un client parti coupe la connexion amont, mlx s'arrête au jeton suivant, et la place de la file n'est rendue qu'une fois cette connexion fermée. `mlx_lm.server` est lancé hors ligne (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) sur 127.0.0.1.
+- Contrat client : `SORTIE_MAX` (`_shared/inference/effort.ts`) = plafonds du registre (512 / 1536 / 3072 / 6144, égalité testée) ; morceaux de lecture et seuil de synthèse dérivés du contexte du plan A (12 288 jetons, marge de 3 000 pour la consigne).
+- Codes : 400 demande invalide · 401 sans détail · 404 · 413 corps/contexte trop grand · 421 hôte refusé · 429 débit ou file pleine (`Retry-After`) · 499 client parti (journal seulement) · 501 · 502 interruption en cours de diffusion · 503 moteur indisponible ou attente trop longue (`Retry-After`) · 504 délai dépassé.
 
 Secrets côté Supabase de **recette** (jamais en production) : `MAX_PROVIDER = souverain | anthropic | regles`, `MAX_INFERENCE_URL` (base, sans `/v1`), `MAX_INFERENCE_TOKEN`, et en option `MAX_INFERENCE_URL_B` / `MAX_INFERENCE_TOKEN_B`.
 

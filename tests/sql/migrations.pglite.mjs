@@ -6128,6 +6128,13 @@ console.log('\nRAG — index de passages par compte, recherche hybride (20261204
     await asUser(user);
     return q('select texte, source, dossier_id, document_id, page, libelle, score from public.max_search($1, null, $2, 8)', [requete, dossier]);
   };
+  // Les lectures d'un dossier ne sont indexées qu'une fois une analyse publiée (même règle que l'interface).
+  const publier = async (user, d, revision = 1, statut = 'published') => {
+    await asSuperuser();
+    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status) values ($1, $2, $3, '{"summary_long":"synthèse"}', $4)`, [d, user, revision, statut]);
+  };
+  await publier(T, dT);
+  await publier(X, dX);
   const vT = await extraction(T, dT, pT, 'Bail commercial signé avec la SCI Les Tilleuls');
   const vT2 = await extraction(T, dT, pT2, 'Relance pour loyer impayé de mars');
   const vX = await extraction(X, dX, pX, 'Facture de X, loyer impayé confidentiel');
@@ -6220,21 +6227,33 @@ console.log('\nRAG — index de passages par compte, recherche hybride (20261204
     const pT3 = await addPiece(T, dT, 'quittance.pdf');
     await asSuperuser();
     await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, data) values ($1, $2, $3, 'ok', '{"summary":"quittance"}')`, [dT, T, pT3]);
-    await q(`insert into public.ai_analyses (dossier_id, user_id, revision, data, review_status) values ($1, $2, 1, '{"summary_long":"brouillon"}', 'pending')`, [dT, T]);
+    // Dossier dont l'analyse n'est PAS publiée : ni son analyse ni ses lectures ne sont indexées ni retrouvables.
+    const dS = await insertDossier(T, { title: 'Sans analyse publiée' });
+    const pS = await addPiece(T, dS, 'sans-analyse.pdf');
+    const vS = await extraction(T, dS, pS, 'Lecture d’un dossier sans analyse publiée');
+    await publier(T, dS, 1, 'pending');
     let todo = await q('select source, ref from public.max_index_a_faire(50)');
     assert.ok(todo.some((t) => t.source === 'extraction' && t.ref === pT3));
-    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dT), 'analyse non publiée : jamais indexée');
-    assert.equal((await q('select public.max_index_source($1, $2) as s', ['analyse', dT]))[0].s, null);
-    await q(`update public.ai_analyses set review_status = 'published' where dossier_id = $1`, [dT]);
-    const src = (await q('select public.max_index_source($1, $2) as s', ['analyse', dT]))[0].s;
+    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dS), 'analyse non publiée : jamais indexée');
+    assert.ok(!todo.some((t) => t.ref === pS), 'lecture d’un dossier sans analyse publiée : jamais indexée');
+    assert.equal((await q('select public.max_index_source($1, $2) as s', ['analyse', dS]))[0].s, null);
+    assert.equal((await q('select public.max_index_source($1, $2) as s', ['extraction', pS]))[0].s, null);
+    assert.equal(await indexer('extraction', pS, vS, [{ texte: 'Lecture sans analyse publiée', page: 1 }]), 0, 'rien n’est écrit');
+    assert.equal((await chercher(T, 'lecture analyse publiée', dS)).filter((h) => h.source !== 'connaissance').length, 0, 'rien n’est retrouvé');
+    await asSuperuser();
+    await q(`update public.ai_analyses set review_status = 'published' where dossier_id = $1`, [dS]);
+    const src = (await q('select public.max_index_source($1, $2) as s', ['analyse', dS]))[0].s;
     assert.equal(src.version, 'r1');
-    assert.equal(await indexer('analyse', dT, 'r1', [{ texte: 'Synthèse : loyers impayés depuis mars', document_id: pT2, page: 1 }, { texte: 'Fait cité depuis une pièce d’autrui', document_id: pX }]), 2);
-    const cites = await q(`select document_id from public.max_chunks where source = 'analyse' and ref = $1 order by document_id nulls first`, [dT]);
-    assert.deepEqual(cites.map((c) => c.document_id), [null, pT2], 'pièce d’un autre dossier jamais rattachée');
     todo = await q('select source, ref from public.max_index_a_faire(50)');
-    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dT));
-    await q(`update public.ai_analyses set review_status = 'rejected' where dossier_id = $1`, [dT]);
-    assert.equal((await q(`select count(*)::int as n from public.max_chunks where source = 'analyse' and ref = $1`, [dT]))[0].n, 0, 'dépubliée : passages supprimés');
+    assert.ok(todo.some((t) => t.source === 'extraction' && t.ref === pS), 'publiée : ses lectures sont à indexer');
+    assert.equal(await indexer('extraction', pS, vS, [{ texte: 'Lecture sans analyse publiée', page: 1 }]), 1);
+    assert.equal(await indexer('analyse', dS, 'r1', [{ texte: 'Synthèse : loyers impayés depuis mars', document_id: pS, page: 1 }, { texte: 'Fait cité depuis une pièce d’autrui', document_id: pX }]), 2);
+    const cites = await q(`select document_id from public.max_chunks where source = 'analyse' and ref = $1 order by document_id nulls first`, [dS]);
+    assert.deepEqual(cites.map((c) => c.document_id), [null, pS], 'pièce d’un autre dossier jamais rattachée');
+    todo = await q('select source, ref from public.max_index_a_faire(50)');
+    assert.ok(!todo.some((t) => t.source === 'analyse' && t.ref === dS));
+    await q(`update public.ai_analyses set review_status = 'rejected' where dossier_id = $1`, [dS]);
+    assert.equal((await q(`select count(*)::int as n from public.max_chunks where dossier_id = $1`, [dS]))[0].n, 0, 'dépubliée : passages de l’analyse ET des lectures supprimés');
   });
 
   await test('déclencheurs : appel de max-index (coffre) ; lecture en échec, pièce ou dossier à la corbeille : passages supprimés', async () => {
@@ -6264,6 +6283,7 @@ console.log('\nRAG — index de passages par compte, recherche hybride (20261204
 
   await test('suppressions définitives en cascade : dossier, pièce, compte (effacement du compte vide l’index)', async () => {
     const d = await insertDossier(T, { title: 'Éphémère' });
+    await publier(T, d);
     const p = await addPiece(T, d, 'ephemere.pdf');
     const v = await extraction(T, d, p, 'éphémère');
     await indexer('extraction', p, v, [{ texte: 'Passage éphémère', page: 1 }]);

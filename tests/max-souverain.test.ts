@@ -14,6 +14,9 @@ import type { Context } from '../supabase/functions/_shared/intelligence/core.ts
 import { answerSouverain, IDENTITE_SOUVERAINE } from '../supabase/functions/_shared/inference/assistant.ts';
 import { MOTIF_VISUEL, consoliderParRegles, lireSouverain, seuilSynthese, SOUVERAIN_SYNTHESE_MAX_TOKENS, synthetiserSouverain, verifierCroise } from '../supabase/functions/_shared/inference/documents.ts';
 import { ANALYSIS_JSON, AnalysisSchema, EXTRACTION_JSON, ExtractionSchema, validateurZod, type LlmAnalysis } from '../supabase/functions/_shared/inference/schemas-v2.ts';
+import { CARACTERES_PAR_JETON, CONTEXTE_RESIDENT, MARGE_CONSIGNE_JETONS, SORTIE_MAX } from '../supabase/functions/_shared/inference/effort.ts';
+import { EFFORTS } from '../supabase/functions/_shared/inference/contrat.ts';
+import { consigneJson } from '../supabase/functions/_shared/inference/json.ts';
 import { ErreurHoteInterdit, HOTES_INTERDITS, creerSouverain, fournisseurDepuisConfig, lireConfigInference } from '../supabase/functions/_shared/inference/souverain.ts';
 import { planSynthesis, synthesisThreshold } from '../supabase/functions/_shared/ai-pipeline.ts';
 
@@ -198,11 +201,39 @@ test('contexte limité : seuil de synthèse abaissé en souverain, lots plus pet
   const configure = synthesisThreshold(undefined);
   assert.equal(seuilSynthese(false, configure), configure, 'production inchangée');
   assert.equal(seuilSynthese(true, configure), SOUVERAIN_SYNTHESE_MAX_TOKENS);
-  const corpus = Array.from({ length: 60 }, (_, i) => ({ document_id: `p${i}`, resume: 'x'.repeat(2_400) }));
+  const corpus = Array.from({ length: 20 }, (_, i) => ({ document_id: `p${i}`, resume: 'x'.repeat(2_400) }));
   assert.equal(planSynthesis(corpus, configure).mode, 'single');
   const p = planSynthesis(corpus, seuilSynthese(true, configure));
   assert.equal(p.mode, 'batches');
   if (p.mode === 'batches') for (const lot of p.batches) assert.ok(JSON.stringify(lot).length / 3 < SOUVERAIN_SYNTHESE_MAX_TOKENS);
+});
+
+test('contrat client/passerelle : plafonds de sortie identiques au registre, demandes sous le contexte du modèle résident', async () => {
+  const registre = JSON.parse(readFileSync(join(root, 'scripts/max-souverain/registre.json'), 'utf8'));
+  for (const e of EFFORTS) assert.equal(SORTIE_MAX[e], registre.efforts[`max-${e}`].max_tokens, `plafond ${e} identique au registre`);
+  assert.equal(CONTEXTE_RESIDENT, registre.amonts.A.contexte_max, 'contexte du plan A (modèle résident)');
+  // Consigne réelle (schéma JSON + consigne du worker ≈ 1 500 caractères) : tient dans la marge réservée.
+  assert.ok((consigneJson(EXTRACTION_JSON).length + 1_500) / CARACTERES_PAR_JETON < MARGE_CONSIGNE_JETONS);
+  assert.ok((consigneJson(ANALYSIS_JSON).length + 2_500) / CARACTERES_PAR_JETON < MARGE_CONSIGNE_JETONS);
+  // Lecture d'une longue pièce : chaque demande (texte + sortie demandée + marge) tient dans le contexte résident.
+  const longue = await preparePiece(new TextEncoder().encode(Array.from({ length: 900 }, (_, i) => `Ligne ${i} : facture FA-${i} de ${i} €, échéance le 15 janvier 2027.`).join('\n')), 'longue.txt', 'text/plain');
+  assert.ok(longue.ok);
+  for (const effort of ['minimal', 'normal', 'ultra'] as const) {
+    const demandes: { max_tokens: number; caracteres: number }[] = [];
+    const f = souverain((c) => {
+      const corps = c as unknown as { max_tokens: number; messages: { content: string }[] };
+      demandes.push({ max_tokens: corps.max_tokens, caracteres: corps.messages.reduce((n, m) => n + m.content.length, 0) });
+      return reponse(JSON.stringify(EXTRACTION));
+    });
+    await lireSouverain({ fournisseur: f, piece: longue.piece, fileName: 'longue.txt', effort, systeme: 'Consigne.', schemaJson: EXTRACTION_JSON, valider: validateurZod(ExtractionSchema) });
+    assert.ok(demandes.length >= 2, `${effort} : pièce découpée`);
+    for (const d of demandes) {
+      assert.ok(d.max_tokens <= registre.efforts[`max-${effort}`].max_tokens, `${effort} : jamais plus que le plafond`);
+      assert.ok(Math.ceil(d.caracteres / CARACTERES_PAR_JETON) + d.max_tokens <= CONTEXTE_RESIDENT, `${effort} : tient dans le plan A`);
+    }
+  }
+  // Synthèse : seuil dérivé — contenu au seuil + marge + plus longue sortie de synthèse (« extra ») ≤ contexte résident.
+  assert.ok(SOUVERAIN_SYNTHESE_MAX_TOKENS - 2_000 + MARGE_CONSIGNE_JETONS + SORTIE_MAX.extra <= CONTEXTE_RESIDENT);
 });
 
 /* ── Max (assistant) ────────────────────────────────────────────────────── */
@@ -300,11 +331,12 @@ test('indépendance du code : aucun SDK propriétaire dans la couche souveraine 
     const src = readFileSync(join(dir, f), 'utf8');
     assert.doesNotMatch(src, /from ['"][^'"]*(anthropic-ai|openai)[^'"]*['"]|import\(['"][^'"]*(anthropic-ai|openai)/, f);
   }
-  for (const f of ['supabase/functions/ai-worker/index.ts', 'supabase/functions/assistant/index.ts']) {
+  for (const f of ['supabase/functions/ai-worker/index.ts', 'supabase/functions/assistant/index.ts', 'supabase/functions/max-index/index.ts']) {
     const src = readFileSync(join(root, f), 'utf8');
     assert.doesNotMatch(src, /^import (?!type )[^\n]*@anthropic-ai\/sdk/m, `${f} : aucun import statique du SDK`);
-    assert.match(src, /installerGarde\(globalThis\)/, `${f} : garde installée hors mode anthropic`);
+    assert.match(src, /installerGarde\(globalThis, hotesAutorises\(\(n\) => Deno\.env\.get\(n\)\)\)/, `${f} : garde à liste blanche installée hors mode anthropic`);
   }
+  assert.match(readFileSync(join(root, 'supabase/functions/max-index/index.ts'), 'utf8'), /fournisseur !== 'anthropic'\) installerGarde/, 'max-index : garde hors mode anthropic');
   assert.match(readFileSync(join(root, 'supabase/functions/ai-worker/index.ts'), 'utf8'), /if \(SOUVERAIN\) throw new Error\('SDK Anthropic interdit/);
   // Défaut de la production : inchangé.
   assert.equal(lireConfigInference(() => undefined).fournisseur, 'anthropic');

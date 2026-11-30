@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DIMENSION_VECTEUR, MAX_PASSAGES, TAILLE_MORCEAU, VECTEURS_PAR_APPEL, creerEmbedder, decouper, indexerConnaissance, indexerSource,
-  lireConnaissance, memoirePertinente, paragraphesAnalyse, paragraphesExtraction, rattraper, rechercheRag, resultatRecherche,
+  SONDE_ABSENTE_MS, creerRechercheRag, lireConnaissance, memoirePertinente, paragraphesAnalyse, paragraphesExtraction, rattraper, rechercheRag, resultatRecherche,
   type RagHit, type RpcClient,
 } from '../supabase/functions/_shared/intelligence/rag.ts';
 import { executeTool, type Context } from '../supabase/functions/_shared/intelligence/core.ts';
@@ -116,6 +116,13 @@ test('outil « rechercher » : passe par le RAG quand l’hôte a des passages ;
   assert.doesNotMatch(manquants!.result!.text, /Passages retrouvés/, 'les manquants restent ceux de l’analyse');
   const refus = executeTool({ ...base, rag: [hit], rights: { owner: false, assistant: true, automations: true } }, 'rechercher', 'montant');
   assert.equal(refus!.result, null, 'droits revérifiés : aucun passage rendu');
+  // Sans analyse (même règle que l'interface) : aucune lecture de pièce rendue ; la connaissance générale reste.
+  const sansAnalyse = executeTool({ ...base, analysis: null, rag: [hit] }, 'rechercher', 'montant dû');
+  assert.doesNotMatch(sansAnalyse!.result!.text, /Passages retrouvés|1 200 euros/);
+  const connaissance: RagHit = { texte: 'Une relance amiable précède la mise en demeure.', source: 'connaissance', dossier_id: null, document_id: null, page: null, libelle: 'Recouvrement', score: 0.01 };
+  const general = executeTool({ ...base, analysis: null, rag: [hit, connaissance] }, 'rechercher', 'montant dû');
+  assert.match(general!.result!.text, /Base ClairDossier — Recouvrement/);
+  assert.doesNotMatch(general!.result!.text, /1 200 euros/);
 });
 
 test('mémoire : seuls les éléments pertinents, identité toujours, jamais toute la mémoire', () => {
@@ -168,6 +175,10 @@ test('vecteurs : plan A (Edge Runtime), B (même modèle seulement), C ; mauvais
   const panne = creerEmbedder(env({ MAX_EMBEDDINGS_URL: 'https://passerelle.exemple/v1', MAX_EMBEDDINGS_MODEL: 'gte-small' }), { ai: null, fetch: (async () => { throw new Error('Mac éteint'); }) as typeof fetch });
   assert.deepEqual(await panne.embed!(['a', 'b']), [null, null], 'passerelle éteinte : plein texte seul');
   assert.equal(creerEmbedder(env({}), { ai: null, fetch: f }).plan, 'C');
+  // Jamais une API d'IA propriétaire pour les vecteurs, même déclarée « gte-small » (même liste que la garde souveraine).
+  for (const u of ['https://api.openai.com/v1', 'https://api.mistral.ai/v1', 'https://eu.api.anthropic.com/v1', 'https://generativelanguage.googleapis.com/v1']) {
+    assert.equal(creerEmbedder(env({ MAX_EMBEDDINGS_URL: u, MAX_EMBEDDINGS_MODEL: 'gte-small' }), { ai: null, fetch: f }).plan, 'C', u);
+  }
 });
 
 test('recherche : appel de max_search sous le client fourni ; vecteur transmis en texte ; panne = null', async () => {
@@ -219,4 +230,35 @@ test('indexation : découpage + vecteurs bornés par appel ; source disparue = p
   assert.equal(k.appels[0].args.p_source, 'connaissance');
   assert.equal(k.appels[0].args.p_ref, 'recouvrement');
   assert.equal(await indexerConnaissance(k, null, 'x.md', 'invalide'), null);
+});
+
+test('assistant : vecteur calculé SEULEMENT si public.max_search existe (sonde mise en cache) ; migration absente = chemin inchangé', async () => {
+  let vecteurs = 0;
+  const embed = async (t: string[]) => ((vecteurs += t.length), t.map(() => vecteur(0.25)));
+  // Migration absente (production) : PostgREST répond PGRST202 ; aucun vecteur, aucun passage, sonde mise en cache.
+  let t = 0;
+  const appels: string[] = [];
+  const absente: RpcClient = { rpc: async (fn) => (appels.push(fn), { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.max_search' } }) };
+  const sansMigration = creerRechercheRag(embed, () => t);
+  assert.equal(await sansMigration(absente, 'loyer impayé', DOSSIER), null);
+  assert.equal(await sansMigration(absente, 'loyer impayé', DOSSIER), null);
+  assert.deepEqual([vecteurs, appels.length], [0, 1], 'aucun vecteur ; une seule sonde');
+  t += SONDE_ABSENTE_MS + 1;
+  await sansMigration(absente, 'loyer', DOSSIER);
+  assert.equal(appels.length, 2, 'nouvelle sonde après le délai (migration installée entre-temps)');
+  assert.equal(vecteurs, 0);
+  // Migration présente : sonde (sans vecteur) une fois, puis recherche hybride avec vecteur.
+  const hit = { texte: 'x', source: 'extraction', dossier_id: DOSSIER, document_id: DOC, page: 1, libelle: 'a.pdf', score: 0.02 };
+  const db = faux({ max_search: (a: Record<string, unknown>) => (a.p_query === 'sonde' ? [] : [hit]) });
+  const avecMigration = creerRechercheRag(embed);
+  assert.deepEqual(await avecMigration(db, 'loyer impayé', DOSSIER), [hit]);
+  assert.deepEqual(await avecMigration(db, 'loyer impayé', DOSSIER), [hit]);
+  assert.equal(db.appels.filter((a) => a.args.p_query === 'sonde').length, 1, 'sonde mise en cache');
+  assert.equal(db.appels[0].args.p_embedding, null, 'la sonde ne calcule aucun vecteur');
+  assert.equal(vecteurs, 2, 'un vecteur par recherche réelle');
+  assert.match(String(db.appels[1].args.p_embedding), /^\[0\.25/);
+  // Source de la fonction « assistant » : la recherche passe par la sonde.
+  const src = readFileSync('supabase/functions/assistant/index.ts', 'utf8');
+  assert.match(src, /creerRechercheRag\(VECTEURS\.embed\)/);
+  assert.doesNotMatch(src, /rechercheRag\(caller/, 'jamais de vecteur sans sonde');
 });

@@ -21,6 +21,8 @@ la page officielle de la Commission européenne. Tout le reste est donc **À CON
 | Nouveau maillon : **le Mac du fondateur** (poste personnel) et **Cloudflare** (tunnel) | L'exactitude des réponses reste un risque (modèles plus petits : risque accru, voir `SECURITE.md` LLM09) |
 | Mesures techniques à décrire à nouveau (art. 32) : chiffrement du disque, compte dédié, passerelle à jeton | La frontière information / consultation juridique (loi de 1971) ne dépend pas du modèle |
 
+Dictée du champ de Max (`src/lib/studio-dictee.ts`) : proposée **uniquement** si le navigateur confirme la reconnaissance vocale sur l'appareil (`processLocally`) ; sinon le bouton est masqué — aucun audio n'est envoyé à l'éditeur du navigateur.
+
 ## 2. RGPD (règlement (UE) 2016/679) — articles visés (contenu **À CONFIRMER** sur EUR-Lex)
 
 | Article | Objet | Application au moteur souverain |

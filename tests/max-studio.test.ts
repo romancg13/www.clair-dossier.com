@@ -1,5 +1,5 @@
 // Max Studio : validation du contenu, outil « creer_document » du registre fermé, versions, rendus par les
-// générateurs existants, dictée (décision locale / sur demande / masquée). Données 100 % synthétiques.
+// générateurs existants, dictée (locale seulement, sinon masquée). Données 100 % synthétiques.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { docxToText, xlsxToText } from '../supabase/functions/_shared/office.ts';
@@ -168,15 +168,17 @@ test('rendus : chaque format proposé est produit par les générateurs existant
   await assert.rejects(rendreArtefact('tableau', { titre: 'x', tableaux: [] }, 1, 'csv', { dossier: 'D' }), /invalide/);
 });
 
-test('dictée : masquée sans API ; locale seulement si le navigateur la garantit ; sinon sur demande ; jamais envoyée', async () => {
+test('dictée : seulement si le navigateur garantit le traitement local ; sinon masquée ; jamais envoyée', async () => {
   assert.equal(await modeDictee(constructeurDictee({})), 'masque');
   class Sans {}
-  assert.equal(await modeDictee(constructeurDictee({ webkitSpeechRecognition: Sans })), 'sur_demande', 'non vérifiable : sur demande');
+  assert.equal(await modeDictee(constructeurDictee({ webkitSpeechRecognition: Sans })), 'masque', 'non vérifiable : masquée');
   const avec = (statut: string) => Object.assign(class {}, { available: async (o: { processLocally?: boolean; langs: string[] }) => (o.processLocally && o.langs[0] === 'fr-FR' ? statut : 'unavailable') }) as unknown as ConstructeurReconnaissance;
   assert.equal(await modeDictee(avec('available')), 'local');
-  assert.equal(await modeDictee(avec('downloadable')), 'sur_demande');
+  assert.equal(await modeDictee(avec('downloadable')), 'masque', 'traitement local non confirmé : masquée');
   const panne = Object.assign(class {}, { available: async () => { throw new Error('x'); } }) as unknown as ConstructeurReconnaissance;
-  assert.equal(await modeDictee(panne), 'sur_demande');
+  assert.equal(await modeDictee(panne), 'masque');
+  const composant = readFileSync('src/components/intelligence/Dictee.tsx', 'utf8');
+  assert.doesNotMatch(composant, /sur_demande|MENTION_DICTEE/, 'aucun mode distant dans le composant');
   assert.equal(ajouterDictee('Bonjour', '  prépare\n un tableau '), 'Bonjour prépare un tableau');
   assert.equal(ajouterDictee('', 'x'.repeat(3000)).length, 2000);
   assert.equal(ajouterDictee('a', '   '), 'a');

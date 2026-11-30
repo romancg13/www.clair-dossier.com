@@ -117,6 +117,8 @@ export function DossierIntelligence(p: Props) {
       overview: extra.overview,
       deadlines: extra.deadlines,
       automations: extra.automations,
+      // Réponses calculées ici, sur l’appareil : moteur par règles (la réponse du serveur porte son propre moteur).
+      fournisseur: "regles",
       rights: { owner: p.isOwner, assistant: true, automations: true },
     };
   }, [analysis, extra, p.available, p.deadlines, p.isOwner, p.pieces, p.title]);

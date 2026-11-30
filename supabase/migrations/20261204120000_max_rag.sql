@@ -3,7 +3,8 @@
 -- Aucune donnée existante n'est modifiée. Non installée en production à sa création.
 -- Retour arrière : supabase/rollback/20261204120000_max_rag.down.sql — documentation : docs/max/RAG.md
 --
---   1. public.max_chunks : passages (≤ 1 200 caractères) tirés des lectures de pièces (« extraction »), de l'analyse
+--   1. public.max_chunks : passages (≤ 1 200 caractères) tirés des lectures de pièces (« extraction », SEULEMENT pour
+--      un dossier dont une analyse est publiée : même règle que l'interface), de l'analyse
 --      publiée (« analyse ») et de la base de connaissances versionnée du dépôt (« connaissance », partagée, sans
 --      compte). Plein texte français généré (GIN). Colonne « embedding » vector(384) SEULEMENT si l'extension
 --      pgvector est disponible (Supabase : oui) — plan A/B ; sinon (PGlite des tests) plan C : plein texte seul.
@@ -184,7 +185,9 @@ $$;
 revoke all on function public.max_vecteur_type() from public, anon, authenticated;
 
 -- Source à indexer, lue sous le rôle serveur, ou null si elle n'existe plus (pièce ou dossier à la corbeille,
--- lecture en échec, aucune analyse publiée). « version » change à chaque nouvelle révision de la source.
+-- lecture en échec, aucune analyse publiée — y compris pour une LECTURE : tant qu'aucune analyse du dossier n'est
+-- publiée, ses lectures ne sont ni indexées ni retrouvables, même règle que l'interface).
+-- « version » change à chaque nouvelle révision de la source.
 create or replace function public.max_index_source(p_source text, p_ref text)
 returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -198,7 +201,8 @@ begin
       from public.ai_extractions e
       join public.dossier_documents x on x.id = e.document_id and x.deleted_at is null
       join public.dossiers d on d.id = e.dossier_id and d.deleted_at is null
-     where e.document_id = p_ref::uuid and e.status = 'ok' and e.data is not null;
+     where e.document_id = p_ref::uuid and e.status = 'ok' and e.data is not null
+       and exists (select 1 from public.ai_analyses a where a.dossier_id = e.dossier_id and a.review_status = 'published');
   elsif p_source = 'analyse' then
     select jsonb_build_object('user_id', a.user_id, 'dossier_id', a.dossier_id, 'document_id', null,
                               'version', 'r' || a.revision, 'libelle', 'Analyse du dossier', 'data', a.data)
@@ -317,6 +321,7 @@ returns table (source text, ref text) language sql stable security definer set s
      join public.dossier_documents x on x.id = e.document_id and x.deleted_at is null
      join public.dossiers d on d.id = e.dossier_id and d.deleted_at is null
     where e.status = 'ok' and e.data is not null
+      and exists (select 1 from public.ai_analyses a where a.dossier_id = e.dossier_id and a.review_status = 'published')
       and not exists (select 1 from public.max_chunks c
                        where c.source = 'extraction' and c.ref = e.document_id::text and c.version = md5(e.data::text))
     limit least(greatest(coalesce(p_limit, 20), 1), 200))
@@ -393,10 +398,12 @@ begin
   if tg_op = 'UPDATE' and new.review_status is not distinct from old.review_status and new.data is not distinct from old.data then
     return new;
   end if;
+  -- Plus aucune analyse publiée : passages de l'analyse ET des lectures du dossier purgés ; publiée : lectures rattrapées.
   if not exists (select 1 from public.ai_analyses a where a.dossier_id = new.dossier_id and a.review_status = 'published') then
-    delete from public.max_chunks where source = 'analyse' and ref = new.dossier_id::text;
+    delete from public.max_chunks where dossier_id = new.dossier_id and source in ('analyse', 'extraction');
   else
     perform public.max_index_appeler(jsonb_build_object('source', 'analyse', 'ref', new.dossier_id));
+    perform public.max_index_appeler('{"action":"rattrapage"}'::jsonb);
   end if;
   return new;
 end $$;
@@ -436,6 +443,12 @@ revoke all on function public.max_rag_dossier_trg() from public, anon, authentic
 drop trigger if exists max_rag_dossier on public.dossiers;
 create trigger max_rag_dossier after update of deleted_at on public.dossiers
   for each row execute function public.max_rag_dossier_trg();
+
+-- Rejeu : lectures indexées avant cette règle pour un dossier sans analyse publiée — passages DÉRIVÉS retirés
+-- (les lectures d'origine ne sont pas touchées ; elles seront indexées à la publication).
+delete from public.max_chunks c
+ where c.source = 'extraction'
+   and not exists (select 1 from public.ai_analyses a where a.dossier_id = c.dossier_id and a.review_status = 'published');
 
 -- ── 5. Rattrapage périodique (si pg_cron) ──────────────────────────────────────
 do $$

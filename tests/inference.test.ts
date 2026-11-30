@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ErreurInference, type Fournisseur, type Resultat } from '../supabase/functions/_shared/inference/contrat.ts';
-import { ErreurHoteInterdit, baseValide, creerSouverain, garderFetch, hoteInterdit, installerGarde, lireConfigInference } from '../supabase/functions/_shared/inference/souverain.ts';
+import { ErreurHoteInterdit, baseValide, creerSouverain, garderFetch, hoteInterdit, hotesAutorises, installerGarde, lireConfigInference } from '../supabase/functions/_shared/inference/souverain.ts';
 import { completerTableaux, genererJson, premierObjetJson } from '../supabase/functions/_shared/inference/json.ts';
 import { effortLecture, effortMaxOffre, effortPourNiveau, effortRetenu, effortSynthese, effortValide } from '../supabase/functions/_shared/inference/effort.ts';
 import { extracteurReponse, validerDecision } from '../supabase/functions/_shared/inference/assistant.ts';
@@ -56,6 +56,25 @@ test('garde : aucune requête ne part vers une API d’IA propriétaire (fetch i
   await assert.rejects(g.fetch('https://api.openai.com/v1/models'), ErreurHoteInterdit);
   await g.fetch('https://projet.supabase.co/rest/v1/x');
   assert.equal(vus.length, 2);
+});
+
+test('garde souveraine : LISTE BLANCHE — Supabase, moteurs, vecteurs, e-mail si configuré ; tout autre hôte refusé avant envoi', async () => {
+  const vus: string[] = [];
+  const f = (async (input: RequestInfo | URL) => (vus.push(String(input)), new Response('{}'))) as typeof fetch;
+  const env = (o: Record<string, string>) => (n: string) => o[n];
+  const liste = hotesAutorises(env({
+    SUPABASE_URL: 'https://projet.supabase.co', MAX_INFERENCE_URL: 'https://mac.exemple.test', MAX_INFERENCE_URL_B: 'https://gpu.exemple.test/v1',
+    MAX_EMBEDDINGS_URL: 'https://api.openai.com/v1', RESEND_API_KEY: 're_test',
+  }));
+  assert.deepEqual(liste.sort(), ['api.resend.com', 'gpu.exemple.test', 'mac.exemple.test', 'projet.supabase.co'], 'un hôte propriétaire n’entre jamais dans la liste');
+  assert.ok(!hotesAutorises(env({ SUPABASE_URL: 'https://projet.supabase.co' })).includes('api.resend.com'), 'e-mail non configuré : non autorisé');
+  const g = { fetch: f };
+  installerGarde(g, liste);
+  for (const u of ['https://projet.supabase.co/rest/v1/x', 'https://mac.exemple.test/v1/chat/completions', 'https://gpu.exemple.test:8443/v1/x', 'https://api.resend.com/emails']) await g.fetch(u);
+  for (const u of ['https://exfiltration.exemple.test/', 'https://projet.supabase.co.exemple.test/', 'https://api.openai.com/v1/embeddings', 'pas une adresse']) {
+    await assert.rejects(g.fetch(u), ErreurHoteInterdit, u);
+  }
+  assert.equal(vus.length, 4, 'rien n’est parti hors liste');
 });
 
 type Appel = { url: string; init: RequestInit; corps: Record<string, unknown> };

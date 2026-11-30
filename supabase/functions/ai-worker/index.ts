@@ -54,7 +54,7 @@ import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 import { preparePiece, type PreparedPiece } from '../_shared/engine/reading.ts';
 import { ANALYSIS_JSON, AnalysisSchema, EXTRACTION_JSON, ExtractionSchema, validateurZod, type Extraction, type LlmAnalysis } from '../_shared/inference/schemas-v2.ts';
-import { fournisseurDepuisConfig, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
+import { fournisseurDepuisConfig, hotesAutorises, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
 import { effortLecture, effortSynthese } from '../_shared/inference/effort.ts';
 import { MOTIF_VISUEL, consoliderParRegles, lireSouverain, seuilSynthese, synthetiserSouverain, verifierCroise } from '../_shared/inference/documents.ts';
 import type { Effort, Usage } from '../_shared/inference/contrat.ts';
@@ -105,14 +105,14 @@ const SCHEMA_VERSION = '2';
 // Hors « anthropic », la garde rend IMPOSSIBLE tout appel à une API d'IA propriétaire (fetch global gardé).
 const INFERENCE = lireConfigInference((n) => Deno.env.get(n));
 const SOUVERAIN = INFERENCE.fournisseur !== 'anthropic';
-if (SOUVERAIN) installerGarde(globalThis);
+if (SOUVERAIN) installerGarde(globalThis, hotesAutorises((n) => Deno.env.get(n)));
 // Délai d'une génération souveraine (reprise comprise), et heure limite d'un travail : sous la limite d'exécution
 // d'une fonction Edge (150 s), un seul travail de lecture ou de synthèse par invocation en mode souverain.
 const INFERENCE_TIMEOUT_MS = Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_MS')) > 0 ? Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_MS')) : 120_000;
 const SOUVERAIN_JOB_MS = 135_000;
 const fournisseur = fournisseurDepuisConfig(INFERENCE, globalThis.fetch, INFERENCE_TIMEOUT_MS);
 
-// Moteur souverain : contexte effectif limité (~32 k jetons) — le seuil ne peut qu'être abaissé.
+// Moteur souverain : seuil dérivé du contexte du modèle résident (documents.ts) — le seuil ne peut qu'être abaissé.
 const SYNTHESIS_MAX_TOKENS = seuilSynthese(SOUVERAIN, SYNTHESIS_MAX_TOKENS_CONFIG);
 
 const db = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });

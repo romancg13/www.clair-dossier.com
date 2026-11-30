@@ -56,5 +56,15 @@ export function effortSynthese(o: { pieces: number; lots: number }): Effort {
   return o.pieces >= SYNTHESE_ULTRA_PIECES ? 'ultra' : 'normal';
 }
 
-/** Budget de sortie (jetons) par effort ; extra a le budget le plus élevé, sans prétendre à un autre modèle. */
-export const SORTIE_MAX: Record<Effort, number> = { minimal: 1_500, normal: 4_000, ultra: 6_000, extra: 8_000 };
+/**
+ * Budget de sortie (jetons) par effort = PLAFOND de la passerelle : identique à scripts/max-souverain/registre.json
+ * (efforts.max-*.max_tokens), vérifié par tests/max-souverain.test.ts. Le client ne demande jamais davantage
+ * (la passerelle couperait en silence et le JSON arriverait tronqué).
+ */
+export const SORTIE_MAX: Record<Effort, number> = { minimal: 512, normal: 1_536, ultra: 3_072, extra: 6_144 };
+/** Contexte du modèle RÉSIDENT (plan A, registre.json amonts.A.contexte_max) : toute demande doit y tenir. */
+export const CONTEXTE_RESIDENT = 12_288;
+/** Estimation prudente partagée avec la passerelle (≈ 3 caractères par jeton). */
+export const CARACTERES_PAR_JETON = 3;
+/** Marge réservée à la consigne système, au schéma JSON ajouté par json.ts et à l'en-tête du message. */
+export const MARGE_CONSIGNE_JETONS = 3_000;

@@ -4,6 +4,7 @@ import { Seo } from "../lib/seo";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { signDocument } from "../lib/document-links";
+import { fichiersDuDossier } from "../lib/studio-modele";
 import {
   checkSuperAdmin,
   confirmIrreversible,
@@ -361,8 +362,15 @@ export function AdminConsole() {
     )
       return;
     // Ordre sûr : la ligne dossier d'abord (le refus éventuel n'a alors rien
-    // détruit), les fichiers ensuite. Chemins capturés AVANT la cascade.
-    const paths = docs.filter((x) => x.dossier_id === d.id).map((x) => x.file_path);
+    // détruit), les fichiers ensuite. Chemins capturés AVANT la cascade :
+    // pièces ET copies Max Studio (<titulaire>/<dossier>/max-studio/…).
+    let paths: string[];
+    try {
+      paths = await fichiersDuDossier(supabase.storage.from("documents"), d.user_id, d.id, docs.filter((x) => x.dossier_id === d.id).map((x) => x.file_path));
+    } catch {
+      setError("Liste des fichiers du dossier impossible : rien n'a été supprimé. Réessayez.");
+      return;
+    }
     const { data: rows, error: e } = await supabase.from("dossiers").delete().eq("id", d.id).select("id");
     if (e || !rows?.length) {
       setError("Suppression définitive refusée par le serveur (action réservée au super administrateur) : rien n'a été supprimé.");

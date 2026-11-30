@@ -5,10 +5,14 @@
  * Contrat d'inférence commun (docs/max/PASSERELLE.md) :
  *   POST /v1/chat/completions  (format OpenAI, identifiants LOGIQUES max-minimal|max-normal|max-ultra|max-extra)
  *   POST /v1/embeddings        (501 : non fourni)
- *   GET  /sante                (sans authentification)
+ *   GET  /sante                (sans authentification : {ok, modeles, file, version} seulement)
+ *   GET  /metriques            (authentifiée : métriques agrégées, version du registre, état des amonts)
  *   tout le reste              404
  * Authentification « Authorization: Bearer <MAX_INFERENCE_TOKEN> », comparée en temps constant.
- * Relais vers des serveurs mlx_lm.server LOCAUX (127.0.0.1) avec bascule A → B → C.
+ * En-tête Host exigé : 127.0.0.1:PORT, localhost:PORT ou l'hôte du tunnel (MAX_HOTE_TUNNEL) — sinon 421 (DNS rebinding).
+ * Relais vers des serveurs mlx_lm.server LOCAUX (127.0.0.1) avec bascule A → B → C, TOUJOURS en diffusion côté amont
+ * (une réponse non diffusée est agrégée ici) : un client parti coupe la connexion, mlx s'arrête au jeton suivant, et la
+ * place dans la file n'est rendue qu'une fois la connexion amont FERMÉE (jamais deux générations simultanées).
  * Journal : durée, jetons, modèle, plan, statut. JAMAIS de contenu, de jeton ni d'adresse.
  */
 import http from 'node:http';
@@ -46,6 +50,7 @@ export const DEFAUTS = Object.freeze({
   debitParMinute: 30, // demandes acceptées par jeton et par minute
   echecsAuthParMinute: 20, // au-delà, 429 au lieu de 401
   sondeMs: 10_000, // sonde /health des amonts (0 = désactivée)
+  hoteTunnel: null, // hôte public du tunnel (ex. abc.trycloudflare.com), seul hôte accepté en plus de la boucle locale
 });
 
 // ---------- configuration ----------
@@ -294,6 +299,19 @@ function lireCorps(req, max) {
   });
 }
 
+/** Écarte le reste d'un corps refusé, au plus `max` octets (au-delà : réponse immédiate, connexion fermée). */
+function vider(req, max) {
+  return new Promise((ok) => {
+    if (req.readableEnded || req.destroyed) return ok();
+    let n = 0;
+    req.removeAllListeners('data');
+    req.on('data', (c) => { n += c.length; if (n > max) ok(); });
+    req.once('end', ok);
+    req.once('close', ok);
+    req.resume();
+  });
+}
+
 const empreinte = (s) => createHash('sha256').update(String(s)).digest();
 
 /** Réécrit les événements SSE ligne à ligne (aucune mise en tampon au-delà d'une ligne incomplète). */
@@ -319,6 +337,76 @@ export function creerTransformateurSSE(idLogique, garderUsage, surUsage) {
     }
     return sortie;
   };
+}
+
+/**
+ * Requête vers un amont mlx (node:http, sans réserve de connexions) : `reponse` à la réception des en-têtes, `ferme`
+ * résolue quand la connexion est FERMÉE (fin normale ou coupure), `couper()` la ferme (sans effet si déjà fermée).
+ */
+export function requeteAmont(base, corps, signal) {
+  const req = http.request(`${base}/v1/chat/completions`, { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(corps), accept: 'text/event-stream' } });
+  const ferme = new Promise((ok) => req.once('close', ok));
+  const couper = () => { if (!req.destroyed) req.destroy(); };
+  if (signal.aborted) couper();
+  else signal.addEventListener('abort', couper, { once: true });
+  ferme.then(() => signal.removeEventListener('abort', couper));
+  const reponse = new Promise((ok, ko) => {
+    req.once('response', ok);
+    req.on('error', ko); // écouteur permanent : une coupure après la réponse n'est jamais une erreur non gérée
+    req.once('close', () => ko(new Error('connexion amont fermée')));
+  });
+  reponse.catch(() => {});
+  req.end(corps);
+  return { reponse, ferme, couper };
+}
+
+function lireTout(flux) {
+  return new Promise((ok, ko) => {
+    const morceaux = [];
+    flux.on('data', (c) => morceaux.push(c));
+    flux.once('end', () => ok(Buffer.concat(morceaux).toString('utf8')));
+    flux.once('error', ko);
+    flux.once('aborted', () => ko(new Error('flux interrompu')));
+    flux.once('close', () => { if (!flux.complete) ko(new Error('flux interrompu')); });
+  });
+}
+
+/**
+ * Réponse non diffusée reconstituée à partir du flux SSE de mlx (texte, appels d'outils, fin, usage). null si le flux
+ * est incomplet (ni fin ni [DONE]) : la demande bascule alors sur l'amont suivant, rien n'étant parti chez le client.
+ */
+export function agreger(texte, idLogique) {
+  let contenu = '';
+  let fin = null;
+  let usage;
+  let termine = false;
+  let id = null;
+  let cree = null;
+  const outils = [];
+  for (const ligne of texte.split('\n')) {
+    if (ligne.startsWith('data: [DONE]')) { termine = true; continue; }
+    if (!ligne.startsWith('data: {')) continue;
+    let o;
+    try { o = JSON.parse(ligne.slice(6)); } catch { continue; }
+    id ??= o.id ?? null;
+    cree ??= o.created ?? null;
+    if (o.usage) usage = o.usage;
+    const choix = o.choices?.[0];
+    if (!choix) continue;
+    if (choix.finish_reason) fin = choix.finish_reason;
+    const delta = choix.delta ?? {};
+    if (typeof delta.content === 'string') contenu += delta.content;
+    for (const t of delta.tool_calls ?? []) {
+      const i = Number.isInteger(t.index) ? t.index : outils.length;
+      outils[i] ??= { id: t.id ?? `appel-${i}`, type: 'function', function: { name: '', arguments: '' } };
+      if (t.id) outils[i].id = t.id;
+      if (t.function?.name) outils[i].function.name += t.function.name;
+      if (t.function?.arguments) outils[i].function.arguments += t.function.arguments;
+    }
+  }
+  if (!termine && !fin) return null;
+  const message = { role: 'assistant', content: contenu, ...(outils.length && { tool_calls: outils.filter(Boolean) }) };
+  return { id: id ?? 'max', object: 'chat.completion', created: cree ?? Math.floor(Date.now() / 1000), model: idLogique, choices: [{ index: 0, message, finish_reason: fin ?? 'stop' }], ...(usage && { usage }) };
 }
 
 // ---------- passerelle ----------
@@ -355,14 +443,22 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
   sonde?.unref();
   if (sonde) sonder();
 
+  /** Santé PUBLIQUE (sans authentification) : le strict nécessaire, ni métriques ni registre. */
   const sante = () => ({
     ok: !arret && Object.values(etat).some((v) => v === true),
     modeles: IDS.map((id) => ({ id, effort: registre.efforts[id].effort, charge: registre.efforts[id].plans.some((p) => etat[p] === true) })),
     file: { en_cours: file.enCours, en_attente: file.enAttente },
     version: VERSION,
-    registre: registre.version ?? null,
-    metriques: metriques.instantane(),
   });
+  /** État détaillé (route authentifiée /metriques). */
+  const etatComplet = () => ({ ...sante(), registre: registre.version ?? null, amonts: { ...etat }, metriques: metriques.instantane() });
+
+  /** Host attendu : boucle locale sur le port d'écoute, ou l'hôte du tunnel s'il est connu (DNS rebinding). */
+  const hoteAccepte = (hote) => {
+    const h = String(hote ?? '').toLowerCase();
+    const port = serveur.address()?.port;
+    return h === `127.0.0.1:${port}` || h === `localhost:${port}` || (Boolean(opts.hoteTunnel) && h === String(opts.hoteTunnel).toLowerCase());
+  };
 
   /** Plans éligibles dans l'ordre de préférence : contexte suffisant, et prêts d'abord si la sonde en connaît. */
   function ordonner(v) {
@@ -371,61 +467,44 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
     return prets.length ? prets : tenant;
   }
 
-  function corpsAmont(v, plan, diffusion) {
+  /** Corps vers mlx : TOUJOURS en diffusion (mlx ne voit un client parti qu'en écrivant ; non diffusé, il générerait jusqu'au bout). */
+  function corpsAmont(v, plan) {
     const a = registre.amonts[plan];
     return JSON.stringify({
       model: 'default_model', // jamais un chemin : mlx_lm.server chargerait un autre modèle
       ...v.amont,
-      stream: diffusion,
-      ...(diffusion && { stream_options: { include_usage: true } }),
+      stream: true,
+      stream_options: { include_usage: true },
       ...(a.reflexion_commutable && { chat_template_kwargs: { enable_thinking: Boolean(v.effort.reflexion) } }),
     });
   }
 
-  async function relayer(v, res, signalDemande, groupee) {
-    const plans = ordonner(v);
-    if (!plans.length) return { statut: 413, corps: erreurJson('contexte trop long pour les moteurs disponibles', 'contexte_trop_long') };
-    let bascules = 0;
-    for (const plan of plans) {
-      const a = registre.amonts[plan];
-      // Délai par tentative : jusqu'aux en-têtes en diffusion, jusqu'à la réponse complète sinon.
-      const delai = new AbortController();
-      const minuterie = setTimeout(() => delai.abort(), opts.delaiAmontMs);
-      const tentative = AbortSignal.any([signalDemande, delai.signal]);
+  /** Une tentative vers un amont, avec le délai par tentative ; la connexion est TOUJOURS coupée en sortie. */
+  async function tenter(v, plan, res, signalDemande, groupee, fermetures) {
+    const a = registre.amonts[plan];
+    // Délai par tentative : jusqu'aux en-têtes en diffusion, jusqu'à la réponse complète (agrégée) sinon.
+    const delai = new AbortController();
+    const minuterie = setTimeout(() => delai.abort(), opts.delaiAmontMs);
+    const amont = requeteAmont(a.url, corpsAmont(v, plan), AbortSignal.any([signalDemande, delai.signal]));
+    fermetures.push(amont.ferme);
+    try {
       let rep;
-      try {
-        rep = await fetch(`${a.url}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpsAmont(v, plan, v.diffusion), signal: tentative });
-      } catch {
-        clearTimeout(minuterie);
-        if (signalDemande.aborted) return { statut: 499, bascules };
+      try { rep = await amont.reponse; } catch {
+        if (signalDemande.aborted) return { statut: 499 };
         etat[plan] = false;
-        bascules++;
-        continue;
+        return null;
       }
-      if (rep.status === 400) {
-        clearTimeout(minuterie);
-        await rep.body?.cancel();
-        return { statut: 400, plan, bascules, corps: erreurJson('demande refusée par le moteur', 'requete_invalide') };
-      }
-      if (!rep.ok) {
-        clearTimeout(minuterie);
-        await rep.body?.cancel().catch(() => {});
-        bascules++;
-        continue;
-      }
+      if (rep.statusCode === 400) return { statut: 400, plan, corps: erreurJson('demande refusée par le moteur', 'requete_invalide') };
+      if (rep.statusCode < 200 || rep.statusCode >= 300) return null;
       const entetes = { 'x-max-model': a.modele, 'x-max-plan': plan };
       if (!v.diffusion) {
         let o;
-        try { o = JSON.parse(await rep.text()); } catch {
-          if (signalDemande.aborted) return { statut: 499, bascules };
-          bascules++;
-          continue;
-        } finally { clearTimeout(minuterie); }
-        o.model = v.id;
+        try { o = agreger(await lireTout(rep), v.id); } catch { o = null; }
+        if (!o) return signalDemande.aborted ? { statut: 499 } : null;
         // json_object n'est pas imposé par mlx_lm : on retire au moins les clôtures ```json observées en réel.
-        const message = o.choices?.[0]?.message;
-        if (v.json && typeof message?.content === 'string') message.content = message.content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
-        return { statut: 200, plan, bascules, usage: o.usage, corps: o, entetes };
+        const message = o.choices[0].message;
+        if (v.json && typeof message.content === 'string') message.content = message.content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+        return { statut: 200, plan, usage: o.usage, corps: o, entetes };
       }
       clearTimeout(minuterie);
       // Diffusion : à partir d'ici plus de bascule possible (des octets sont partis).
@@ -438,7 +517,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
         res.flushHeaders();
       }
       try {
-        for await (const morceau of rep.body) {
+        for await (const morceau of rep) {
           const sortie = transformer(decodeur.decode(morceau, { stream: true }));
           if (!sortie) continue;
           if (groupee) groupe += sortie;
@@ -450,16 +529,26 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
           res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'content-length': Buffer.byteLength(groupe), 'x-max-diffusion': 'groupee', ...entetes });
           res.end(groupe);
         } else res.end(fin);
-        return { statut: 200, plan, bascules, usage, envoye: true };
+        return { statut: 200, plan, usage, envoye: true };
       } catch {
-        if (!res.headersSent) { // diffusion groupée : rien n'est parti, on peut encore basculer
-          if (signalDemande.aborted) return { statut: 499, bascules };
-          bascules++;
-          continue;
-        }
+        if (!res.headersSent) return signalDemande.aborted ? { statut: 499 } : null; // groupée : rien n'est parti, bascule
         if (!res.writableEnded && !res.destroyed) res.end(`data: ${JSON.stringify(erreurJson('interruption du moteur', 'moteur_interrompu'))}\n\n`);
-        return { statut: signalDemande.aborted ? 499 : 502, plan, bascules, envoye: true };
+        return { statut: signalDemande.aborted ? 499 : 502, plan, envoye: true };
       }
+    } finally {
+      clearTimeout(minuterie);
+      amont.couper();
+    }
+  }
+
+  async function relayer(v, res, signalDemande, groupee, fermetures) {
+    const plans = ordonner(v);
+    if (!plans.length) return { statut: 413, corps: erreurJson('contexte trop long pour les moteurs disponibles', 'contexte_trop_long') };
+    let bascules = 0;
+    for (const plan of plans) {
+      const r = await tenter(v, plan, res, signalDemande, groupee, fermetures);
+      if (r) return { ...r, bascules };
+      bascules++;
     }
     return { statut: 503, bascules, corps: erreurJson('moteur indisponible', 'moteur_indisponible'), entetes: { 'retry-after': '30' } };
   }
@@ -473,14 +562,16 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
       if (corps) envoyerJson(res, statut, corps, entetes);
     };
     try {
+      if (!hoteAccepte(req.headers.host)) return terminer(421, erreurJson('hôte non reconnu', 'hote_refuse'));
       if (req.method === 'GET' && chemin === '/sante') return envoyerJson(res, 200, sante());
-      const route = req.method === 'POST' && ['/v1/chat/completions', '/v1/embeddings'].includes(chemin);
+      const route = (req.method === 'POST' && ['/v1/chat/completions', '/v1/embeddings'].includes(chemin)) || (req.method === 'GET' && chemin === '/metriques');
       if (!route) return terminer(404, erreurJson('introuvable', 'introuvable'));
       if (!autorise(req.headers.authorization)) {
         const attente = limiter('echecs', opts.echecsAuthParMinute);
         if (attente) return terminer(429, erreurJson('trop de demandes', 'debit'), { 'retry-after': String(attente) });
         return terminer(401, erreurJson('non autorisé', 'non_autorise'));
       }
+      if (chemin === '/metriques') return envoyerJson(res, 200, etatComplet());
       if (arret) return terminer(503, erreurJson('arrêt en cours', 'arret'), { 'retry-after': '30' });
       const attente = limiter(cleJeton, opts.debitParMinute);
       if (attente) return terminer(429, erreurJson('trop de demandes', 'debit'), { 'retry-after': String(attente) });
@@ -488,7 +579,10 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
 
       let corps;
       try { corps = await lireCorps(req, opts.corpsMax); } catch (e) {
-        if (e.statut === 413) return terminer(413, erreurJson('corps trop volumineux', 'requete_invalide'), { connection: 'close' });
+        if (e.statut === 413) {
+          await vider(req, opts.corpsMax * 4); // le client finit d'envoyer et LIT le 413 (sinon EPIPE au lieu de la réponse)
+          return terminer(413, erreurJson('corps trop volumineux', 'requete_invalide'), { connection: 'close' });
+        }
         return terminer(400, erreurJson('JSON invalide', 'requete_invalide'));
       }
       const v = validerDemande(corps, registre, opts);
@@ -508,14 +602,17 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
         if (e.code === 'ANNULE' && controle.signal.aborted) return terminer(499);
         return terminer(503, erreurJson('attente trop longue', 'attente_depassee'), { 'retry-after': '30' });
       }
+      const fermetures = [];
       try {
-        const r = await relayer(v, res, signal, groupee);
+        const r = await relayer(v, res, signal, groupee, fermetures);
         Object.assign(trace, { plan: r.plan ?? null, usage: r.usage ?? null, bascules: r.bascules ?? 0 });
         if (r.envoye) return terminer(r.statut === 499 && !controle.signal.aborted ? 504 : r.statut);
         if (controle.signal.aborted) return terminer(499);
         if (r.statut === 499 || signal.aborted) return terminer(504, erreurJson('délai dépassé', 'delai_depasse'));
         return terminer(r.statut, r.corps, r.entetes);
       } finally {
+        // La place n'est rendue qu'une fois CHAQUE connexion amont fermée : mlx ne génère plus rien pour cette demande.
+        await Promise.allSettled(fermetures);
         liberer();
       }
     } catch {
@@ -542,6 +639,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal } = {})
     serveur,
     sonder,
     sante,
+    etatComplet,
     ecouter: (port = opts.port, hote = opts.hote) => new Promise((ok, ko) => {
       serveur.once('error', ko);
       serveur.listen(port, hote, () => ok(serveur.address().port));
@@ -581,6 +679,7 @@ async function principal() {
       delaiRequeteMs: entier('MAX_DELAI_REQUETE_MS', DEFAUTS.delaiRequeteMs),
       debitParMinute: entier('MAX_DEBIT_MINUTE', DEFAUTS.debitParMinute),
       diffusion: process.env.MAX_DIFFUSION_GROUPEE || DEFAUTS.diffusion,
+      hoteTunnel: (process.env.MAX_HOTE_TUNNEL || '').trim() || null,
     },
   });
   const port = await p.ecouter(entier('PORT', DEFAUTS.port), '127.0.0.1');

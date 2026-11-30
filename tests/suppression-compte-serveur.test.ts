@@ -117,3 +117,25 @@ test('fonction serveur : toute issue autre que « deleted » répond 500, sans a
   // Plus aucune liste ni retrait fait à la main dans la fonction : tout passe par eraseAccount.
   assert.doesNotMatch(src, /\.storage\.from\(BUCKET\)\.(list|remove)\(/);
 });
+
+/* ── Max Studio (20261204130000) : copies <compte>/<dossier>/max-studio/… ─────────────────────────── */
+
+test('effacement du compte : les copies Max Studio de chaque dossier sont retirées (préfixe du compte listé en entier)', async () => {
+  const studio = [`${U}/d1/max-studio/a1.xlsx`, `${U}/d2/max-studio/b2.docx`, `${U}/d2/max-studio/c3.pdf`];
+  const { bucket, restants } = fauxBucket([...FICHIERS, ...studio]);
+  assert.equal(await eraseAccount({ bucket, userId: U, deleteUser: compte().supprimer }), 'deleted');
+  for (const f of studio) assert.ok(!restants.has(f), f);
+});
+
+test('suppression définitive d’un dossier (console) : pièces ET copies Max Studio, listées avant la cascade ; liste en panne = rien', async () => {
+  const { fichiersDuDossier } = await import('../src/lib/studio-modele.ts');
+  const { bucket } = fauxBucket([`${U}/d1/a.pdf`, `${U}/d1/max-studio/s1.xlsx`, `${U}/d1/max-studio/s2.pdf`, `${U}/d2/max-studio/autre.pdf`]);
+  assert.deepEqual((await fichiersDuDossier(bucket, U, 'd1', [`${U}/d1/a.pdf`])).sort(), [`${U}/d1/a.pdf`, `${U}/d1/max-studio/s1.xlsx`, `${U}/d1/max-studio/s2.pdf`]);
+  assert.deepEqual(await fichiersDuDossier(bucket, U, 'd3', []), [], 'dossier sans copie Studio');
+  const panne = fauxBucket([`${U}/d1/max-studio/s1.xlsx`], { list: () => true });
+  await assert.rejects(fichiersDuDossier(panne.bucket, U, 'd1', []), /liste impossible/);
+  // La console passe par cette liste avant de supprimer la ligne du dossier.
+  const src = readFileSync('src/pages/AdminConsole.tsx', 'utf8');
+  const i = src.indexOf('async function hardDeleteDossier');
+  assert.ok(src.indexOf('fichiersDuDossier(', i) > i && src.indexOf('fichiersDuDossier(', i) < src.indexOf('.from("dossiers").delete()', i));
+});

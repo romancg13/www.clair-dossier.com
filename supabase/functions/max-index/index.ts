@@ -17,6 +17,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sameSecret } from '../_shared/web-push.ts';
 import { creerEmbedder, indexerConnaissance, indexerSource, rattraper } from '../_shared/intelligence/rag.ts';
+import { hotesAutorises, installerGarde, lireConfigInference } from '../_shared/inference/souverain.ts';
+
+// Hors MAX_PROVIDER=anthropic : fetch global gardé (aucune API d'IA propriétaire, liste blanche des hôtes), AVANT
+// tout autre code — les vecteurs du plan B ne peuvent partir que vers MAX_EMBEDDINGS_URL.
+if (lireConfigInference((n) => Deno.env.get(n)).fournisseur !== 'anthropic') installerGarde(globalThis, hotesAutorises((n) => Deno.env.get(n)));
 
 const WORKER_TOKEN = Deno.env.get('AI_WORKER_TOKEN') ?? '';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
