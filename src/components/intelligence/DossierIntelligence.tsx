@@ -50,6 +50,8 @@ export function DossierIntelligence(p: Props) {
   const [history, setHistory] = useState<{ from: "vous" | "ia"; text: string }[] | null>(null);
   // Assistant avec modèle côté serveur : seulement si l'analyse est ouverte pour ce compte et acceptée.
   const [serveur, setServeur] = useState(false);
+  // Moteur de la dernière réponse : sans serveur avec modèle, ce sont les règles locales.
+  const [moteur, setMoteur] = useState<"ia" | "regles">("regles");
   // Max : catégories des pièces, échéances (avec identifiant), automatisations, vue d'ensemble des dossiers.
   // Lecture sous RLS ; table ou fonction absente : la donnée manque (null), Max le dit, rien n'échoue.
   const [extra, setExtra] = useState<{ categories: Record<string, string | null> | null; deadlines: DeadlineRef[] | null; automations: AutomationRef[] | null; overview: DossierOverview[] | null }>({ categories: null, deadlines: null, automations: null, overview: null });
@@ -175,6 +177,7 @@ export function DossierIntelligence(p: Props) {
     <>
     <StudioPanel dossierId={p.dossierId} dossierTitre={p.title} />
     <IntelligenceLauncher
+      moteur={moteur}
       initial={history}
       onSource={(s) => void openSource(s)}
       draft={p.draft}
@@ -190,14 +193,15 @@ export function DossierIntelligence(p: Props) {
           // Réponse diffusée d'abord. Flux rompu avant tout texte : repli silencieux sur l'appel habituel ;
           // après : on garde ce qui est arrivé (le serveur termine et enregistre la réponse de son côté).
           const flux = await diffuse(body, onProgress);
-          if (flux.kind === "reply") return flux.reply;
+          if (flux.kind === "reply") { setMoteur("ia"); return flux.reply; }
           if (flux.kind === "failed" && flux.partial) return { text: flux.partial, steps: [], sources: [], files: [], confirm: [], notice: "La réponse a été interrompue avant la fin. Reposez votre question dans un instant." };
           if (flux.kind === "failed") {
             const { data, error } = await supabase.functions.invoke("assistant", { body });
-            if (!error && data && typeof data === "object" && typeof (data as Reply).text === "string") return data as Reply;
+            if (!error && data && typeof data === "object" && typeof (data as Reply).text === "string") { setMoteur("ia"); return data as Reply; }
           }
         }
         const r = runAssistant(m, ctx);
+        setMoteur("regles");
         void remember(m, r.text);
         return r;
       }}

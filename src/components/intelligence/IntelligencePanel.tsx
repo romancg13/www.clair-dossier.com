@@ -32,6 +32,8 @@ type Props = {
   draft?: string | null;
   /** Appelé à la fermeture du panneau : l'appelant efface alors `draft`. */
   onDraftDone?: () => void;
+  /** Moteur réellement utilisé pour la dernière réponse : la mention sous le champ doit dire la vérité. */
+  moteur?: "ia" | "regles";
 };
 
 type Turn = { id: number; from: "vous" | "ia"; text: string; reply?: Reply & { notice?: string }; done?: Record<string, string> };
@@ -79,7 +81,7 @@ export function IntelligenceLauncher({ onDraftDone, ...props }: Props) {
   );
 }
 
-function IntelligencePanel({ transport, suggestions, onFile, onConfirm, onSource, note, initial, draft, onClose }: Props & { onClose: () => void }) {
+function IntelligencePanel({ transport, suggestions, onFile, onConfirm, onSource, note, initial, draft, onClose, moteur = "ia" }: Props & { onClose: () => void }) {
   const next = useRef(0);
   const [turns, setTurns] = useState<Turn[]>(() => (initial ?? []).map((t) => ({ ...t, id: next.current++ })));
   // Commande rapide : la demande attend dans le champ, le client la relit puis l'envoie lui-même.
@@ -285,7 +287,7 @@ function IntelligencePanel({ transport, suggestions, onFile, onConfirm, onSource
               Envoyer
             </button>
           </div>
-          <p className="mt-1.5 text-[0.68rem] leading-relaxed text-slate-500">Je prépare, vous décidez : aucun envoi, paiement ni suppression sans vous. Réponses générées par intelligence artificielle, à vérifier ; pas un conseil juridique.</p>
+          <p className="mt-1.5 text-[0.68rem] leading-relaxed text-slate-500">Je prépare, vous décidez : aucun envoi, paiement ni suppression sans vous. {moteur === "regles" ? "Réponses préparées par le moteur par règles de ClairDossier, sans modèle d’intelligence artificielle" : "Réponses générées par intelligence artificielle"}, à vérifier ; pas un conseil juridique.</p>
         </form>
       </div>
     </div>
