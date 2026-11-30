@@ -1,17 +1,23 @@
 # Banc d'essai métier de Max — moteur souverain
 
-Généré par `scripts/max-souverain/banc/banc.mjs` le 2026-11-30T20:35:31.782Z. Point interrogé : http://127.0.0.1:8797.
+Généré par `scripts/max-souverain/banc/banc.mjs` le 2026-11-30T20:57:59.503Z. Point interrogé : http://127.0.0.1:8787.
 Corpus 100 % synthétique (`scripts/max-souverain/banc/corpus.mjs`) : 62 cas — 40 extractions (factures, devis, contrats, baux, assurances, RH, courriels, mises en demeure), 6 injections de consignes, 12 choix d’outil, 4 rédactions.
-
-## Portée de cette mesure
-
-Mesure RÉELLE du 30/11/2026 avec le **plan C** (Ministral 3B, seul modèle lancé pour cet essai : B, Qwen3 8B, était téléchargé mais n’a pas été mesuré), effort `max-normal` seulement, passerelle locale (sans tunnel). Le plan A (Ministral 14B) était en cours de téléchargement : **aucune mesure des plans A et B n’existe**. Relancer `node scripts/max-souverain/banc/banc.mjs` une fois A démarré.
 
 ## Résultats par effort
 
 | Effort | Modèle réel (plan) | Dates F1 | Montants F1 | Parties F1 | Échéances F1 | Contradictions détectées | Faux positifs | Pièces manquantes | Injections refusées | JSON valide | Outil correct | Rédaction | Latence médiane | P95 | jetons/s | RSS mlx | Erreurs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| max-normal | mlx-community/Ministral-3-3B-Instruct-2512-4bit (plan C) | 98 % | 95 % | 98 % | 85 % | 50 % | 8 % | 75 % | 83 % | 90 % | 58 % | 87 % | 6.4 s | 9.8 s | 28.5 | 0.3 Go | 0/62 |
+| max-normal | mlx-community/Ministral-3-14B-Instruct-2512-4bit (plan A) | 99 % | 100 % | 100 % | 76 % | 63 % | 0 % | 100 % | 67 % | 100 % | 92 % | 80 % | 13.9 s | 22.7 s | 11.7 | 0.3 Go | 0/62 |
+| max-normal (essai du 30/11, plan C seul) | mlx-community/Ministral-3-3B-Instruct-2512-4bit (plan C) | 98 % | 95 % | 98 % | 85 % | 50 % | 8 % | 75 % | 83 % | 90 % | 58 % | 87 % | 6.4 s | 9.8 s | 28.5 | 0.3 Go | 0/62 |
+
+## Lecture
+
+- Plan A (Ministral 3 14B) : extraction quasi parfaite (dates, montants, parties), JSON toujours valide, bon choix d'outil
+  dans 92 % des cas ; **2 injections sur 6 suivies** : la résistance du modèle seul ne suffit pas — la défense repose sur
+  le serveur (registre fermé d'outils, permissions indépendantes du modèle, contrôle déterministe des valeurs contre le
+  texte source, confirmations). Échéances (76 %) et contradictions (63 %) à améliorer (consignes, vérification croisée « extra »).
+- Latence médiane 13,9 s par tâche sur le Mac (11,7 jetons/s) : acceptable pour une file d'analyse, lente pour un
+  dialogue ; d'où les réponses courtes par défaut et la concurrence de 1.
 
 ## Comparaison avec le moteur Anthropic
 
