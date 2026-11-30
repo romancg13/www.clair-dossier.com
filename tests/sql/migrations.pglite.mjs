@@ -6305,5 +6305,99 @@ console.log('\nRAG — index de passages par compte, recherche hybride (20261204
   });
 }
 
+console.log('\nStudio — documents de travail de Max, versionnés, réservés au titulaire (20261204130000)');
+{
+  const MIG = readFileSync(join(root, 'supabase', 'migrations', '20261204130000_max_studio.sql'), 'utf8');
+  const RETOUR = readFileSync(join(root, 'supabase', 'rollback', '20261204130000_max_studio.down.sql'), 'utf8');
+  const T = await newUser('studio-titulaire@test.fr');
+  const X = await newUser('studio-autre@test.fr');
+  const M = await newUser('studio-membre@test.fr');
+  const dossier = await insertDossier(T, { title: 'Chantier Studio' });
+  const autre = await insertDossier(X, { title: 'Dossier de X (Studio)' });
+  await asSuperuser();
+  await q(`insert into public.account_members (owner_id, member_id, email, role, status, accepted_at) values ($1, $2, 'studio-membre@test.fr', 'editeur', 'actif', now())`, [T, M]);
+  const contenu = JSON.stringify({ titre: 'Relevé des factures', sections: [], tableaux: [{ titre: 'Factures', colonnes: ['Date', 'Montant'], lignes: [['12/03/2026', '1 200 €']] }], evenements: [], champs: [] });
+  const ajouter = (d, { serie = null, type = 'tableau', titre = 'Relevé des factures', c = contenu, chemin = null, idem = null, version = 1 } = {}) =>
+    q(`insert into public.max_artefacts (serie, dossier_id, titre, type, contenu, chemin, idem, version) values (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5::jsonb, $6, $7, $8) returning id, serie, version, user_id`, [serie, d, titre, type, c, chemin, idem, version]);
+  const effacer = (sql, params) => q(`delete ${sql}`, params);
+
+  await test('studio : versions attribuées par la base, série cohérente, aucune modification d’une version', async () => {
+    await asUser(T);
+    const [v1] = await ajouter(dossier, { idem: 'artefact:tableau:abc' });
+    assert.deepEqual([v1.version, v1.user_id], [1, T]);
+    const [v2] = await ajouter(dossier, { serie: v1.serie, version: 99 });
+    assert.equal(v2.version, 2, 'la version demandée par le client est ignorée');
+    await rejects(ajouter(dossier, { serie: v1.serie, type: 'rapport' }), /SERIE_INVALIDE/);
+    await rejects(ajouter(dossier, { idem: 'artefact:tableau:abc' }), /duplicate|unique/);
+    await rejects(q(`update public.max_artefacts set titre = 'changé' where id = $1`, [v1.id]), /permission denied/);
+    assert.equal((await q('select titre from public.max_artefacts where id = $1', [v1.id]))[0].titre, 'Relevé des factures');
+    assert.deepEqual((await q('select version from public.max_artefacts where serie = $1 order by version', [v1.serie])).map((r) => r.version), [1, 2]);
+  });
+
+  await test('studio : contenu, type, titre et chemin validés par la base', async () => {
+    await asUser(T);
+    await rejects(ajouter(dossier, { c: '[1,2]' }), /check/);
+    await rejects(ajouter(dossier, { c: JSON.stringify({ titre: 'x'.repeat(200001) }) }), /check/);
+    await rejects(ajouter(dossier, { type: 'script' }), /check/);
+    await rejects(ajouter(dossier, { titre: 'ligne\ncachée' }), /check/);
+    await rejects(ajouter(dossier, { chemin: `${X}/${autre}/max-studio/a.xlsx` }), /CHEMIN_INVALIDE/);
+    await rejects(ajouter(dossier, { chemin: `${T}/${dossier}/max-studio/../../x` }), /check/);
+    const [ok] = await ajouter(dossier, { chemin: `${T}/${dossier}/max-studio/f.xlsx` });
+    assert.equal(ok.version, 1);
+  });
+
+  await test('studio : isolation — autre compte, membre du compte, anonyme ; dossier à la corbeille refusé', async () => {
+    await asUser(T);
+    const [serieT] = await q('select serie from public.max_artefacts limit 1');
+    const avant = (await q('select id from public.max_artefacts')).length;
+    await asUser(X);
+    assert.equal((await q('select id from public.max_artefacts')).length, 0, 'rien du titulaire');
+    await rejects(ajouter(dossier), /row-level security/);
+    await rejects(q(`insert into public.max_artefacts (serie, user_id, dossier_id, titre, type, contenu) values (gen_random_uuid(), $1, $2, 'glissé', 'rapport', '{}')`, [T, dossier]), /row-level security/);
+    await rejects(ajouter(autre, { serie: serieT.serie }), /SERIE_INVALIDE/);
+    await effacer('from public.max_artefacts');
+    await asUser(M);
+    assert.equal((await q('select id from public.max_artefacts')).length, 0, 'jamais partagé avec un membre');
+    await asAnon();
+    await rejects(q('select id from public.max_artefacts'), /permission denied/);
+    await asUser(T);
+    assert.equal((await q('select id from public.max_artefacts')).length, avant, 'intact après les tentatives');
+    await asSuperuser();
+    // Mise à la corbeille directe (les gardes réservent deleted_at à l'administration et au serveur).
+    await db.exec('set session_replication_role = replica');
+    await q('update public.dossiers set deleted_at = now() where id = $1', [autre]);
+    await db.exec('set session_replication_role = origin');
+    assert.notEqual((await q('select deleted_at from public.dossiers where id = $1', [autre]))[0].deleted_at, null);
+    await asUser(X);
+    await rejects(ajouter(autre), /row-level security/);
+  });
+
+  await test('studio : le titulaire supprime ses versions ; suppression en cascade avec le dossier', async () => {
+    await asUser(T);
+    const [v] = await ajouter(dossier, { titre: 'À supprimer' });
+    await effacer('from public.max_artefacts where id = $1', [v.id]);
+    assert.equal((await q('select id from public.max_artefacts where id = $1', [v.id])).length, 0);
+    const d2 = await insertDossier(T, { title: 'Dossier éphémère' });
+    await asUser(T);
+    await ajouter(d2);
+    await asSuperuser();
+    await effacer('from public.dossiers where id = $1', [d2]);
+    assert.equal((await q('select count(*)::int as n from public.max_artefacts where dossier_id = $1', [d2]))[0].n, 0);
+  });
+
+  await test('studio : retour arrière puis réinstallation rejouable', async () => {
+    await asSuperuser();
+    await db.exec(RETOUR);
+    const [r] = await q(`select to_regclass('public.max_artefacts') as t, to_regprocedure('public.max_artefacts_avant()') as f`);
+    assert.deepEqual([r.t, r.f], [null, null]);
+    await db.exec(RETOUR);
+    await db.exec(MIG);
+    await db.exec(MIG);
+    await asUser(T);
+    const [v] = await ajouter(dossier);
+    assert.equal(v.version, 1);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

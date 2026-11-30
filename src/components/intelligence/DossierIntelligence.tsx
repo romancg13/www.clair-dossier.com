@@ -7,6 +7,8 @@ import { supabase } from "../../lib/supabase";
 import { signDocument } from "../../lib/document-links";
 import { streamAssistant, type StreamOutcome } from "../../lib/assistant-stream";
 import { IntelligenceLauncher, type IntelligenceProgress } from "./IntelligencePanel";
+import { StudioPanel } from "./StudioPanel";
+import { confirmerArtefact } from "../../lib/studio";
 import { runAssistant, suggestions, type AutomationRef, type Context, type DeadlineRef, type DossierOverview, type PendingAction, type Reply, type Source } from "../../../supabase/functions/_shared/intelligence/core.ts";
 import { planificationDe } from "../../../supabase/functions/_shared/intelligence/planification.ts";
 import { buildAttention } from "../../../supabase/functions/_shared/attention.ts";
@@ -131,6 +133,7 @@ export function DossierIntelligence(p: Props) {
 
   const confirm = useCallback(
     async (a: PendingAction): Promise<string> => {
+      if (a.kind === "artefact") return confirmerArtefact(p.dossierId, p.title, a);
       const max = await confirmMax(p.dossierId, a);
       if (max !== null) {
         setVersion((v) => v + 1);
@@ -167,6 +170,8 @@ export function DossierIntelligence(p: Props) {
 
   if (!p.isOwner || history === null) return null;
   return (
+    <>
+    <StudioPanel dossierId={p.dossierId} dossierTitre={p.title} />
     <IntelligenceLauncher
       initial={history}
       onSource={(s) => void openSource(s)}
@@ -195,6 +200,7 @@ export function DossierIntelligence(p: Props) {
         return r;
       }}
     />
+    </>
   );
 }
 
