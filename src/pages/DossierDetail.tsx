@@ -63,7 +63,7 @@ import {
   type LinkState,
 } from "../lib/document-links";
 import { libelleAvancement } from "../lib/depot-reprenable";
-import { etatDossier, titrePropose, titreProvisoire, type EtatDossier } from "../lib/espace-dossier";
+import { etatDossier, prochaineEcheance, titrePropose, titreProvisoire, type EtatDossier } from "../lib/espace-dossier";
 import { readVisit } from "../lib/last-visit";
 import { CLE_TITRE_PROVISOIRE } from "../lib/dossier-auto";
 import { memoriserDernierDossier } from "../lib/compte-accueil";
@@ -115,6 +115,8 @@ type DeadlineRow = {
   due_time: string | null;
   priority: "haute" | "normale" | "basse";
   done: boolean;
+  /** Clé de l'échéance proposée par l'analyse : la relie à sa source même après correction de la date. */
+  ai_key?: string | null;
 };
 
 type EventRow = { id: string; type?: string; label: string; created_at: string };
@@ -481,32 +483,34 @@ export function DossierDetail() {
     let active = true;
     setLoading(true);
     (async () => {
-      const [extras, aiMeta, dlOk, evOk] = await Promise.all([
+      const [extras, aiMeta, dlOk, evOk, trashAware, quotaAware] = await Promise.all([
         hasDocExtras(),
         hasAiDocMeta(),
         hasDeadlines(),
         hasEvents(),
+        hasDossierTrash(),
+        hasQuotaEngine(),
       ]);
       if (!active) return;
       setDocExtras(extras);
       setDocAiMeta(aiMeta);
       setDeadlinesOn(dlOk);
       setEventsOn(evOk);
-
-      // La RLS limite déjà la lecture au propriétaire — le filtre id suffit.
-      const [trashAware, quotaAware] = await Promise.all([hasDossierTrash(), hasQuotaEngine()]);
       setTrashCap(trashAware);
-      const { data } = await supabase
-        .from("dossiers")
-        .select(
-          `id,user_id,typology,title,status,answers,legal_review_requested,created_at${trashAware ? ",deleted_at" : ""}${quotaAware ? ",current_step,admin_seen_at" : ""}`,
-        )
-        .eq("id", id)
-        .maybeSingle();
+
+      // La RLS limite déjà la lecture au propriétaire — le filtre id suffit. Le statut admin est lu en même temps.
+      const [{ data }, { data: adminFlag }] = await Promise.all([
+        supabase
+          .from("dossiers")
+          .select(
+            `id,user_id,typology,title,status,answers,legal_review_requested,created_at${trashAware ? ",deleted_at" : ""}${quotaAware ? ",current_step,admin_seen_at" : ""}`,
+          )
+          .eq("id", id)
+          .maybeSingle(),
+        supabase.rpc("is_admin"),
+      ]);
       if (!active) return;
       let row = (data as (DossierRow & { deleted_at?: string | null }) | null) ?? null;
-
-      const { data: adminFlag } = await supabase.rpc("is_admin");
       const admin = adminFlag === true;
       // Dossier en corbeille : invisible pour le client (l'admin le gère depuis /admin).
       if (row?.deleted_at && !admin) row = null;
@@ -542,7 +546,7 @@ export function DossierDetail() {
               setDocuments(v);
             }
           }),
-          dlOk ? reloadDeadlines(row.id, (v) => active && setDeadlines(v)) : Promise.resolve(),
+          dlOk ? reloadDeadlines(row.id, (v) => active && setDeadlines(v), aiMeta) : Promise.resolve(),
           evOk ? reloadEvents(row.id, (v) => active && setEvents(v)) : Promise.resolve(),
         ]);
       }
@@ -583,10 +587,11 @@ export function DossierDetail() {
     apply(list);
   }
 
-  async function reloadDeadlines(dossierId: string, apply: (v: DeadlineRow[]) => void) {
+  // ai_key n'existe qu'avec la migration IA (20261023120000) : lue seulement si la sonde hasAiDocMeta (même migration) l'a trouvée.
+  async function reloadDeadlines(dossierId: string, apply: (v: DeadlineRow[]) => void, aiMeta = docAiMeta) {
     const { data } = await supabase
       .from("dossier_deadlines")
-      .select("id,title,description,due_date,due_time,priority,done")
+      .select(`id,title,description,due_date,due_time,priority,done${aiMeta ? ",ai_key" : ""}`)
       .eq("dossier_id", dossierId)
       .order("due_date", { ascending: true });
     apply((data as DeadlineRow[] | null) ?? []);
@@ -722,9 +727,9 @@ export function DossierDetail() {
   }));
 
   const openDeadlines = deadlines.filter((d) => !d.done);
-  const nextDeadline = openDeadlines
-    .slice()
-    .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  // Prochaine échéance réelle (à venir) ; à défaut, la plus ancienne en retard, dite dépassée.
+  const next = prochaineEcheance(deadlines, new Date().toLocaleDateString("sv-SE"));
+  const nextDeadline = next?.echeance;
 
   const lastActivity = useMemo(() => {
     const times = [
@@ -1503,7 +1508,7 @@ export function DossierDetail() {
               {AI_ENGINE && (
                 <div className="mt-6 empty:hidden">
                   <SectionBoundary>
-                    <DossierAttention dossierId={dossier.id} documents={[...pieces, ...deliverables]} deadlines={deadlines} refreshKey={deliverables.length} onCount={setVerifier} />
+                    <DossierAttention dossierId={dossier.id} documents={[...pieces, ...deliverables]} deadlines={deadlines} refreshKey={deliverables.length} onCount={setVerifier} paused={aiProgress.paused === "droits" ? null : aiProgress.paused} />
                   </SectionBoundary>
                 </div>
               )}
@@ -1536,7 +1541,7 @@ export function DossierDetail() {
                     {[
                       { k: "Pièces", v: `${pieces.length} déposée${pieces.length > 1 ? "s" : ""}` },
                       {
-                        k: "Prochaine échéance",
+                        k: next?.depassee ? "Échéance dépassée" : "Prochaine échéance",
                         v: nextDeadline
                           ? `${fmtShort(`${nextDeadline.due_date}T00:00:00`)} · ${nextDeadline.title}`
                           : dateEntries[0]?.[1] ?? "Aucune",
@@ -1937,6 +1942,7 @@ export function DossierDetail() {
                       isAdmin={isAdmin}
                       closed={closed}
                       pieceCount={pieces.length}
+                      pieceIds={pieces.map((d) => d.id)}
                       documentNames={Object.fromEntries(documents.map((d) => [d.id, d.file_name]))}
                       onProgress={setAiProgress}
                       onPublished={() => {

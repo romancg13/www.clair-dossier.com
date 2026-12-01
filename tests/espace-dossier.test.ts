@@ -189,12 +189,17 @@ test('page dossier : ligne d’état réel, titre provisoire, dernier dossier, v
 
 test('analyse : actualisation automatique seulement tant que des travaux sont ouverts ; aucun bouton « Actualiser »', () => {
   const panneau = lire('../src/components/dossier/AiPanel.tsx');
-  assert.match(panneau, /if \(!hasOpen\) return;\s*const id = setInterval\(\(\) => void load\(\), POLL_MS\);\s*return \(\) => clearInterval\(id\);/);
+  // Interrogation seulement si des travaux sont ouverts ET l'onglet visible ; arrêt sinon ; relecture au retour sur l'onglet.
+  assert.match(panneau, /if \(hidden\) return;\s*if \(!hasOpen\) return;\s*const id = setInterval\(\(\) => void load\(\), POLL_MS\);\s*return \(\) => clearInterval\(id\);\s*\}, \[hidden, hasOpen, load\]\);/);
+  assert.match(panneau, /if \(wasHidden\.current && !hidden && hasOpen\) void load\(\);/);
+  assert.equal(panneau.match(/setInterval\(/g)?.length, 1, 'une seule interrogation périodique');
   assert.doesNotMatch(panneau, /Actualiser|Rafraîchir/i);
   assert.doesNotMatch(lire('../src/pages/DossierDetail.tsx'), /Actualiser|Rafraîchir|Lancer l'analyse/i);
   // Faits réels transmis à l'état de la page : lues = réellement lues ; pause seulement après un refus non suivi d'un succès.
   assert.match(panneau, /\.eq\("dossier_id", dossierId\)\.eq\("status", "ok"\)/);
-  assert.match(panneau, /const budgetPaused = budgetAt !== "" && budgetAt > latest\(/);
+  // Synthèse : refus non suivi d'une synthèse aboutie ; pièces : DERNIÈRE lecture refusée (piecesEnPause, testée dans perf-interface).
+  assert.match(panneau, /const synthesePausee = budgetAt !== "" && budgetAt > latest\(\(j\) => j\.kind === "consolidate" && j\.status === "done"\);/);
+  assert.match(panneau, /const budgetPaused = synthesePausee \|\| piecesEnPause\(jobs, enLigne\) > 0;/);
   // Sans abonnement actif : dit en clair, aucune case à cocher ni bouton inutilisable.
   assert.match(panneau, /gateAllows && sansDroit && \(/);
   assert.match(panneau, /gateAllows && !sansDroit && \(/);

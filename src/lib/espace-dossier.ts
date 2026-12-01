@@ -54,8 +54,8 @@ export type FaitsDossier = {
   analyseEnCours: boolean;
   /** Un travail ouvert a échoué et sera relancé par le serveur. */
   reprise: boolean;
-  /** Analyse arrêtée : limite atteinte, ou compte qui n'y a plus droit. */
-  pause: "limite" | "droits" | null;
+  /** Analyse arrêtée : limite atteinte (mensuelle, ou d'essai gratuit), ou compte qui n'y a plus droit. */
+  pause: "limite" | "essai" | "droits" | null;
   /** Au moins un document de résultat est publié. */
   resultats: boolean;
   /** Résultats publiés depuis la dernière visite (ou première visite). */
@@ -80,15 +80,21 @@ export type FaitsDossier = {
 export type EtatDossier = { libelle: string; detail: string | null; ton: "travail" | "pret" | "attention" | "neutre" };
 
 const CONSERVES = "Vos pièces et vos résultats sont conservés.";
+/** Seule formulation de la pause « limite » : ligne d'état de la page et panneau d'analyse. */
+export const PAUSE_LIMITE = "Analyse en pause : la limite prévue est atteinte.";
+
+/** « 3 / 12 pièces lues » (compte réel, borné aux pièces déposées) ; null sans pièce déposée. */
+export function decomptePieces(lues: number, deposees: number): string | null {
+  // Le participe s'accorde avec les pièces déposées, pas avec le nombre déjà lu.
+  const pluriel = deposees > 1 ? "s" : "";
+  return deposees > 0 ? `${Math.max(0, Math.min(lues, deposees))} / ${deposees} pièce${pluriel} lue${pluriel}` : null;
+}
 
 export function etatDossier(f: FaitsDossier): EtatDossier {
-  const lues = Math.max(0, Math.min(f.lues, f.deposees));
-  // « 0 / 2 pièces lues » : le participe s'accorde avec les pièces déposées, pas avec le nombre déjà lu.
-  const pluriel = f.deposees > 1 ? "s" : "";
-  const decompte = f.deposees > 0 ? `${lues} / ${f.deposees} pièce${pluriel} lue${pluriel}` : null;
+  const decompte = decomptePieces(f.lues, f.deposees);
   if (f.cloture) return { libelle: `${f.repli}.`, detail: f.conseil ?? null, ton: "neutre" };
   if (f.analyseEnCours) return { libelle: f.reprise ? ETATS.reprise : ETATS.analyse, detail: decompte, ton: f.reprise ? "attention" : "travail" };
-  if (f.pause === "limite") return { libelle: "Analyse en pause : la limite prévue est atteinte.", detail: CONSERVES, ton: "attention" };
+  if (f.pause === "limite" || f.pause === "essai") return { libelle: PAUSE_LIMITE, detail: CONSERVES, ton: "attention" };
   if (f.pause === "droits") return { libelle: "L'analyse automatique est suspendue sur votre compte.", detail: CONSERVES, ton: "attention" };
   if (f.resultats && f.nouveaux) return { libelle: ETATS.prets, detail: decompte, ton: "pret" };
   if (f.resultats && f.aVerifier > 0) return { libelle: ETATS.aVerifier, detail: decompte, ton: "attention" };
@@ -97,6 +103,36 @@ export function etatDossier(f: FaitsDossier): EtatDossier {
   if (f.sansAnalyse === "abonnement") return { libelle: "Dossier enregistré.", detail: `L'analyse automatique demande un abonnement actif. ${CONSERVES}`, ton: "neutre" };
   if (f.sansAnalyse === "a_activer") return { libelle: "Dossier enregistré.", detail: "L'analyse automatique n'est pas activée sur ce dossier.", ton: "neutre" };
   return { libelle: `${f.repli}.`, detail: f.conseil ?? null, ton: "neutre" };
+}
+
+/* ── Travaux d'analyse : pause et reprise ───────────────────────────────── */
+
+type Travail = { kind: string; document_id?: string | null; status: string; last_error: string | null };
+
+/**
+ * Pièces dont la DERNIÈRE lecture a été refusée pour limite atteinte (travaux triés du plus récent au plus ancien).
+ * `enLigne` : pièces encore présentes (une pièce à la corbeille n'est jamais reprise, sa pause ne compte plus).
+ * `motif` : préfixe du refus (« BUDGET: essai » pour l'essai gratuit seul).
+ */
+export function piecesEnPause(travaux: readonly Travail[], enLigne?: ReadonlySet<string>, motif = "BUDGET"): number {
+  const derniere = new Map<string, Travail>();
+  for (const j of travaux) {
+    if (j.kind === "extract" && j.document_id && (!enLigne || enLigne.has(j.document_id)) && !derniere.has(j.document_id)) derniere.set(j.document_id, j);
+  }
+  return [...derniere.values()].filter((j) => j.status === "failed" && (j.last_error ?? "").startsWith(motif)).length;
+}
+
+/** Un travail ouvert qui porte un motif d'erreur est relancé — sauf le relais normal d'une synthèse, qui n'est pas une interruption. */
+export const repriseReelle = (lastError: string | null): boolean => Boolean(lastError) && !lastError!.startsWith("relais");
+
+/* ── Prochaine échéance ─────────────────────────────────────────────────── */
+
+/** Première échéance non faite à venir (aujourd'hui compris) ; sinon la plus ancienne en retard, dite dépassée ; null s'il n'y en a pas. */
+export function prochaineEcheance<T extends { due_date: string; done: boolean }>(items: readonly T[], today: string): { echeance: T; depassee: boolean } | null {
+  const ouvertes = items.filter((d) => !d.done).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const aVenir = ouvertes.find((d) => d.due_date >= today);
+  if (aVenir) return { echeance: aVenir, depassee: false };
+  return ouvertes[0] ? { echeance: ouvertes[0], depassee: true } : null;
 }
 
 /* ── Résumé court ───────────────────────────────────────────────────────── */
