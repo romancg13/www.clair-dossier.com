@@ -269,6 +269,11 @@ Règles du registre :
 | Max avec modèle ouvert dans la recette hébergée | NON FAIT : l'installation du tunnel a été refusée par le contrôle de sécurité de la session (exposition du Mac) ; à lancer par le fondateur (`brew install cloudflared` puis `scripts/max-souverain/demarrer.sh --tunnel`) | BLOQUÉ (décision humaine) |
 | Limite constatée du plan C | analyse par règles moins riche : contradiction devis/facture non signalée en « à faire » (le modèle A la détecte) | RECETTE HÉBERGÉE, réel |
 
+Nombre de fichiers (vérifié le 01/12/2026) : la recette Supabase passe par `ai-worker` → `buildDeliverables`, qui produit
+**13 fichiers** pour les six documents (le document « Dates modifiables » n'y existe qu'en XLSX + CSV) ; relu le 01/12 par
+un SELECT agrégé : 1 dossier, 13 livrables. Le serveur de recette en mémoire (`recette/server`, `rendus/categoryFiles`)
+ajoute le PDF « Dates » et produit **14 fichiers**. Détail et tests : `docs/recette/ETAT_FONCTIONNALITES.md`, § D.
+
 ## Hébergement autonome (30/11/2026, fin de journée)
 
 | Preuve | Résultat | Niveau |

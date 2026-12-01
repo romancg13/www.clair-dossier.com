@@ -416,6 +416,11 @@ exports:
   - ICS
   - ZIP
 
+# Constat du 01/12/2026 (code et tests) : six documents = 13 fichiers en production
+# (ai-worker → buildDeliverables : « Dates modifiables » en XLSX + CSV seulement) ;
+# 14 fichiers sur le serveur de recette (rendus/categoryFiles : PDF « Dates » en plus).
+# Détail : docs/recette/ETAT_FONCTIONNALITES.md, § D.
+
 exigences:
   - Génération automatique des six rendus.
   - Enregistrement automatique dans le bon dossier.
@@ -479,6 +484,7 @@ autonomie:
 # 09 — AGENTS IA ET AUTOMATISATIONS
 # ============================================================
 
+# Statut réel de chaque agent (code, tests) : docs/max/AGENTS_STATUT.md (01/12/2026).
 agents_metier:
   - Agent documentaire
   - Agent administratif

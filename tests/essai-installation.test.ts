@@ -71,6 +71,11 @@ test('copies déployées : site de recette ajouté aux origines (assistant, dele
     assert.ok(source.includes(`const SITE = "${SITE}"`), slug);
     assert.ok(!avant.includes(SITE), 'le dépôt n’est pas modifié');
   }
+  // Changement d'hôte : nouvel hôte en tête et dans les liens, ancienne origine conservée en CORS.
+  const NOUVEAU = 'https://192-0-2-10.sslip.io';
+  const { source } = adapterFonction(lire('supabase/functions/assistant/index.ts'), NOUVEAU, SITE);
+  assert.ok(source.includes(`ALLOWED_ORIGINS = new Set(["${NOUVEAU}", "${SITE}", `));
+  assert.ok(source.includes(`const SITE = "${NOUVEAU}"`));
 });
 
 test('secrets : clé Anthropic de l’environnement, budgets serrés, jamais de clé Stripe', () => {

@@ -1,5 +1,12 @@
 # Infrastructure et coûts du moteur souverain
 
+> **Mise à jour du 01/12/2026 — décision d'hébergement : voir [`DECISION_HEBERGEMENT.md`](DECISION_HEBERGEMENT.md)**
+> (Hetzner GEX45, Ministral 3 14B FP8 sous vLLM, repli Scaleway L4 éteint au repos ; prix relus le 01/12,
+> coût par page/dossier, marges à 10/100/1 000 clients, garde-fous et proposition financière). Le scénario
+> « A — Mac » ci-dessous est **caduc** (décision du fondateur du 30/11 : le Mac ne sert jamais de serveur) ; le
+> scénario « B — GPU européen loué » à 1,5 €/h est **remplacé** par les prix lus dans ce fichier. Le reste est
+> conservé comme historique.
+
 Établi le 30/11/2026. Document d'aide à la décision : **aucun prix, quota ou plafond en service n'est modifié**,
 aucune dépense n'est engagée. Statuts : **MESURÉ** (mesure réelle datée, source nommée) · **LU** (page
 officielle lue le 30/11) · **HYPOTHÈSE** (estimation à remplacer par une mesure) · **À CONFIRMER**.

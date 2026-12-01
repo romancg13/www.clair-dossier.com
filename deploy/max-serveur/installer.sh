@@ -137,6 +137,8 @@ etape "2. Système : paquets, mises à jour automatiques, SSH, fail2ban, pare-fe
 export DEBIAN_FRONTEND=noninteractive
 faire apt-get update -q
 faire apt-get install -y -q ufw fail2ban python3-systemd unattended-upgrades ca-certificates curl xz-utils tar openssl util-linux
+# Lecture des caractères des scans et photos (POST /v1/ocr de la passerelle) : Tesseract (Apache 2.0) + français, pdftoppm.
+faire apt-get install -y -q --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng poppler-utils
 
 ecrire() { # ecrire DEST MODE PROPRIETAIRE  (contenu sur l'entrée standard ; remplacé seulement s'il change)
   local dest=$1 mode=$2 proprio=$3 tmp

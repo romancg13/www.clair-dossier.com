@@ -80,7 +80,7 @@ test('configuration : registre valide pour la passerelle, moteur et passerelle s
       assert.equal(/PrivateDevices=yes/.test(moteur), plan.moteur === 'llama-cpu', 'CUDA garde l’accès aux périphériques GPU');
     }
     const passerelle = fichiers['max-passerelle.service'];
-    for (const d of ['User=max', 'NoNewPrivileges=yes', 'ProtectSystem=strict', 'PrivateTmp=yes', 'ProtectHome=yes', 'CapabilityBoundingSet=', 'MemoryMax=512M', 'Restart=always', 'IPAddressDeny=any', 'IPAddressAllow=localhost', 'MAX_JETON_FICHIER=/etc/max/jeton']) {
+    for (const d of ['User=max', 'NoNewPrivileges=yes', 'ProtectSystem=strict', 'PrivateTmp=yes', 'ProtectHome=yes', 'CapabilityBoundingSet=', 'MemoryMax=1536M', 'OMP_THREAD_LIMIT=1', 'Restart=always', 'IPAddressDeny=any', 'IPAddressAllow=localhost', 'MAX_JETON_FICHIER=/etc/max/jeton']) {
       assert.ok(passerelle.split('\n').some((l) => l === d || l.endsWith(d)), `passerelle : ${d}`);
     }
     assert.doesNotMatch(passerelle, /MemoryDenyWriteExecute/, 'V8 (JIT) incompatible');
@@ -92,16 +92,17 @@ test('configuration : registre valide pour la passerelle, moteur et passerelle s
   }
 });
 
-test('Caddy : admin coupé, seules les routes de l’API, Host réécrit pour la passerelle, liste blanche facultative', () => {
+test('Caddy : admin coupé, seules les routes de l’API (OCR comprise), Host réécrit, corps borné par route, liste blanche facultative', () => {
   const c = genererCaddyfile({ domaine: 'max.exemple.fr', email: 'admin@exemple.fr' });
   assert.match(c, /admin off/);
   assert.match(c, /email admin@exemple\.fr/);
   assert.match(c, /^max\.exemple\.fr \{$/m);
-  assert.match(c, /@hors_api not path \/v1\/chat\/completions \/metriques \/sante/);
+  assert.match(c, /@hors_api not path \/v1\/chat\/completions \/v1\/ocr \/metriques \/sante/, 'POST /v1/ocr joignable (sinon 404 → « lecture non installée » sans alerte)');
   assert.match(c, /respond @hors_api 404/);
   assert.match(c, /reverse_proxy 127\.0\.0\.1:8787/);
   assert.match(c, /header_up Host \{upstream_hostport\}/);
-  assert.match(c, /max_size 2MB/);
+  assert.match(c, /@ocr path \/v1\/ocr\n\trequest_body @ocr \{\n\t\tmax_size 31MiB/, 'scan de plus de 2 Mo accepté (la passerelle borne à 30 Mio)');
+  assert.match(c, /@pas_ocr not path \/v1\/ocr\n\trequest_body @pas_ocr \{\n\t\tmax_size 2MB/);
   assert.doesNotMatch(c, /remote_ip/);
   const f = genererCaddyfile({ domaine: 'max.exemple.fr', ips: ['203.0.113.7', '2001:db8::/32'] });
   assert.match(f, /@hors_liste not remote_ip 203\.0\.113\.7 2001:db8::\/32/);
@@ -270,6 +271,21 @@ test('brancher-recette (processus) : simulation sans réseau ni secret affiché 
   const tunnel = script([], { ...env, MAX_INFERENCE_URL: 'https://abc.trycloudflare.com' });
   assert.equal(tunnel.status, 1);
   assert.match(tunnel.stderr, /tunnel/);
+});
+
+test('brancher-recette : coupe-circuit --regles sans URL ni jeton (production refusée) ; secours B validé et masqué', () => {
+  const coupe = script(['--regles'], {});
+  assert.equal(coupe.status, 0, coupe.stderr);
+  assert.match(coupe.stdout, /MAX_PROVIDER=regles — SIMULATION/);
+  const prod = script(['--regles', '--ref=buzgokfmxpmyceppvjpp', '--appliquer'], { SUPABASE_ACCESS_TOKEN: 'sbp_' + 'x'.repeat(40) });
+  assert.equal(prod.status, 2);
+  const env = { MAX_INFERENCE_URL: 'https://max.exemple.invalid', MAX_INFERENCE_TOKEN: JETON };
+  const b = script([], { ...env, MAX_INFERENCE_URL_B: 'https://secours.exemple.invalid', MAX_INFERENCE_TOKEN_B: 'k'.repeat(40) });
+  assert.equal(b.status, 0, b.stderr);
+  assert.match(b.stdout, /MAX_INFERENCE_URL_B=https:\/\/secours\.exemple\.invalid, MAX_INFERENCE_TOKEN_B=\(40 caractères, non affiché\)/);
+  assert.doesNotMatch(b.stdout + b.stderr, /kkkkkkkkkk/);
+  assert.equal(script([], { ...env, MAX_INFERENCE_URL_B: 'https://secours.exemple.invalid' }).status, 1, 'secours sans jeton refusé');
+  assert.equal(script([], { ...env, MAX_INFERENCE_URL_B: 'https://abc.ngrok.io', MAX_INFERENCE_TOKEN_B: 'k'.repeat(40) }).status, 1, 'secours par tunnel refusé');
 });
 
 // ---------- scripts shell ----------

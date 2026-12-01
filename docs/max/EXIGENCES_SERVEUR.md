@@ -79,6 +79,7 @@ aucun accès à Max : `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (clé publiq
 |---|---|---|
 | `POST /v1/chat/completions` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | génération (format OpenAI) |
 | `GET /sante` | aucune | `{ok, modeles:[{id, effort, charge}], file:{en_cours, en_attente}, version}` |
+| `POST /v1/ocr` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | lecture des caractères d'un scan ou d'une photo → `{pages:[texte]}` (Tesseract + pdftoppm installés par `installer.sh` ; détail : docs/max/PASSERELLE.md) |
 | `GET /metriques` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | métriques agrégées, registre, état des amonts |
 | toute autre route | — | 404 |
 

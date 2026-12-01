@@ -272,10 +272,12 @@ Environment=PORT=${PORTS.passerelle}
 Environment=MAX_CONCURRENCE=${p.concurrence}
 Environment=MAX_FILE=16
 Environment=MAX_DIFFUSION_GROUPEE=jamais
+# Tesseract sur un seul fil (OpenMP) : mémoire et processeur bornés dans le cgroup de la passerelle.
+Environment=OMP_THREAD_LIMIT=1
 EnvironmentFile=${CHEMINS.conf}/amont.env
 Restart=always
 RestartSec=3
-MemoryMax=512M
+MemoryMax=1536M
 TasksMax=64
 ${durcissement()}
 
@@ -329,9 +331,16 @@ ${email ? `\temail ${validerEmail(email)}\n` : ''}\tservers {
 }
 
 ${d} {
-${filtre}\t@hors_api not path /v1/chat/completions /metriques /sante
+${filtre}\t@hors_api not path /v1/chat/completions /v1/ocr /metriques /sante
 \trespond @hors_api 404
-\trequest_body {
+\t# Corps : 2 Mo pour les générations ; /v1/ocr reçoit la pièce entière (ai-worker : 30 Mo au plus), la passerelle
+\t# refusant elle-même au-delà de 30 Mio (413 explicite) — la marge évite un 413 de Caddy indistinct.
+\t@ocr path /v1/ocr
+\trequest_body @ocr {
+\t\tmax_size 31MiB
+\t}
+\t@pas_ocr not path /v1/ocr
+\trequest_body @pas_ocr {
 \t\tmax_size 2MB
 \t}
 \theader {

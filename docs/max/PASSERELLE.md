@@ -10,6 +10,7 @@ Code : `scripts/max-souverain/` — `passerelle.mjs` (Node 24, aucune dépendanc
 |---|---|---|
 | `POST /v1/chat/completions` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | format OpenAI ; `stream:true` → SSE |
 | `POST /v1/embeddings` | idem | **501** (non fourni) |
+| `POST /v1/ocr` | idem | `{pages:[texte]}` — lecture des caractères d'un scan ou d'une photo (voir plus bas) |
 | `GET /sante` | aucune | `{ok, modeles:[{id, effort, charge}], file:{en_cours, en_attente}, version}` — rien de plus |
 | `GET /metriques` | `Authorization: Bearer <MAX_INFERENCE_TOKEN>` | idem + `registre`, `amonts` (dernière sonde), `metriques` (agrégées) |
 | tout le reste | — | **404** |
@@ -24,6 +25,18 @@ Code : `scripts/max-souverain/` — `passerelle.mjs` (Node 24, aucune dépendanc
 - Côté mlx, la passerelle demande TOUJOURS la diffusion (réponse non diffusée agrégée par la passerelle) : un client parti coupe la connexion amont, mlx s'arrête au jeton suivant, et la place de la file n'est rendue qu'une fois cette connexion fermée. `mlx_lm.server` est lancé hors ligne (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) sur 127.0.0.1.
 - Contrat client : `SORTIE_MAX` (`_shared/inference/effort.ts`) = plafonds du registre (512 / 1536 / 3072 / 6144, égalité testée) ; morceaux de lecture et seuil de synthèse dérivés du contexte du plan A (12 288 jetons, marge de 3 000 pour la consigne).
 - Codes : 400 demande invalide · 401 sans détail · 404 · 413 corps/contexte trop grand · 421 hôte refusé · 429 débit ou file pleine (`Retry-After`) · 499 client parti (journal seulement) · 501 · 502 interruption en cours de diffusion · 503 moteur indisponible ou attente trop longue (`Retry-After`) · 504 délai dépassé.
+
+### Lecture des caractères des scans et photos — `POST /v1/ocr` (ajout du 01/12/2026, NON déployé)
+
+- Corps = octets bruts de la pièce, `Content-Type` du fichier : `application/pdf`, `image/png|jpeg|webp|tiff|gif` (sinon **415**) ; ≤ 30 Mio (**413**). Même jeton, même file que les générations (un seul calcul lourd à la fois). Caddy (les deux kits) laisse passer `/v1/ocr` (ajouté au filtre de routes du kit du dépôt, qui répondait 404) avec un corps ≤ 31 MiB ; les autres routes restent à 2 Mo.
+- Réponse `200 {"pages": ["texte page 1", …]}`, en-tête `x-max-ocr: tesseract`. PDF : 15 premières pages au plus (`ocrPagesMax`), converties par `pdftoppm -scale-to 2400` (côté long borné à 2 400 px, ≈ 200 ppp pour une A4 ; une page au format démesuré est réduite), puis `tesseract -l fra+eng` (`OMP_THREAD_LIMIT=1`) ; fichiers dans un dossier temporaire privé, toujours effacé. Le client refuse lui-même un PDF numérisé de plus de 15 pages, et toute réponse comptant moins de pages que la pièce : jamais de lecture partielle présentée comme complète (motif donné au client, quota non débité).
+- **501** si Tesseract/pdftoppm sont absents (le moteur documentaire garde alors « lecture reportée ») ; **503** + `Retry-After: 60` en cas d'échec (le travail est repris après 15 min puis 2 h, puis « lecture reportée »).
+- **422** si la lecture dépasse `ocrDelaiMs` (**55 s**, sous les 60 s du client `ai-worker`, qui reçoit donc la réponse) : refus définitif, comme 400/413/415 — `ocr.ts` ne relance pas et n'envoie pas la pièce au secours ; motif clair au client. Client parti (connexion fermée) : `pdftoppm`/`tesseract` reçoivent le signal d'arrêt, la place dans la file est rendue (réponse 499).
+- `ai-worker` vérifie le quota de pages de l'offre et l'essai **avant** d'envoyer la pièce à la lecture des caractères : un compte hors quota ne consomme pas le calcul partagé.
+- Journal : route, statut, durée, nombre de pages — jamais le texte reconnu.
+- Côté client : `supabase/functions/_shared/inference/ocr.ts` (bascule principal → secours) ; `ai-worker` lit ensuite le texte reconnu comme un texte (repères `[page N]`, extraits revérifiés dans ce texte) et inscrit `verification.ocr = {pages_lues, duree_ms}`.
+- Paquets serveur : `tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng poppler-utils` (ajoutés à `installer.sh`).
+- VÉRIFIÉ : `tests/max-ocr.test.ts` (11 tests, Tesseract simulé) et `tests/max-serveur.test.ts` (Caddyfile généré). NON VÉRIFIÉ : Tesseract et Caddy réels (absents de ce Mac : syntaxe `request_body @ocr { max_size 31MiB }` non chargée par Caddy), qualité de reconnaissance, durée par page sur le serveur (HYPOTHÈSE : quelques secondes par page — À CONFIRMER ; 15 pages en 55 s non garanti), mémoire sous `MemoryMax=1536M` de l'unité passerelle (relevée depuis 512M le 01/12 sans mesure : À CONFIRMER).
 
 Secrets côté Supabase de **recette** (jamais en production) : `MAX_PROVIDER = souverain | anthropic | regles`, `MAX_INFERENCE_URL` (base, sans `/v1`), `MAX_INFERENCE_TOKEN`, et en option `MAX_INFERENCE_URL_B` / `MAX_INFERENCE_TOKEN_B`.
 

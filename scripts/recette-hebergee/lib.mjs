@@ -58,11 +58,13 @@ export function planFonctions(dir) {
  * Copie de déploiement d'une fonction, adaptée à la recette SANS toucher au dépôt :
  * le site de recette est ajouté aux origines autorisées (CORS) et remplace le site de production
  * dans les liens produits (e-mails, redirections). Rend aussi le nombre de remplacements.
+ * `precedent` (facultatif) : ancienne origine de recette conservée en CORS lors d'un changement d'hôte.
  */
-export function adapterFonction(source, site) {
+export function adapterFonction(source, site, precedent = null) {
   let n = 0;
+  const origines = [site, ...(precedent && precedent !== site ? [precedent] : [])].map((o) => JSON.stringify(o)).join(', ');
   const out = source
-    .replace(/(ALLOWED_ORIGINS\s*=\s*new Set\(\[)/g, (m) => (n++, `${m}${JSON.stringify(site)}, `))
+    .replace(/(ALLOWED_ORIGINS\s*=\s*new Set\(\[)/g, (m) => (n++, `${m}${origines}, `))
     .replace(/(const SITE\s*=\s*)'https:\/\/www\.clair-dossier\.com'/g, (_m, p) => (n++, `${p}${JSON.stringify(site)}`));
   return { source: out, remplacements: n };
 }

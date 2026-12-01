@@ -8,6 +8,10 @@
  *   node scripts/recette-hebergee/installer.mjs --ref=<ref recette> --site=https://<site recette>            (simulation)
  *   node scripts/recette-hebergee/installer.mjs --ref=<ref recette> --site=https://<site recette> --appliquer
  *
+ * Changement d'hôte du site : --seulement=fonctions [--site-precedent=https://<ancien site>] ne fait que l'étape 6,
+ * pour les seules fonctions qui portent une origine (CORS) ; ni migration, ni coffre, ni secret, ni authentification,
+ * et ANTHROPIC_API_KEY n'est pas exigée. L'ancienne origine reste autorisée si elle est fournie.
+ *
  * Étapes (idempotentes, rejouables) :
  *   1. extensions pg_cron / pg_net ;
  *   2. TOUTES les migrations du dépôt, dans l'ordre, seulement celles absentes de
@@ -36,12 +40,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (nom) => process.argv.find((a) => a.startsWith(`--${nom}=`))?.slice(nom.length + 3);
 const APPLIQUER = process.argv.includes('--appliquer');
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN ?? '';
+const FONCTIONS_SEULES = arg('seulement') === 'fonctions';
 
 let REF;
 let SITE;
+let PRECEDENT = null;
 try {
+  if (arg('seulement') !== undefined && !FONCTIONS_SEULES) throw new Error('--seulement : seule la valeur « fonctions » est acceptée.');
   REF = verifierRef(arg('ref') ?? process.env.RECETTE_SUPABASE_REF);
   SITE = verifierSite(arg('site') ?? process.env.RECETTE_SITE_URL);
+  if (arg('site-precedent')) PRECEDENT = verifierSite(arg('site-precedent'));
 } catch (e) {
   console.error(`✖ ${e.message}\nUsage : node scripts/recette-hebergee/installer.mjs --ref=<ref recette> --site=https://<site recette> [--appliquer]`);
   process.exit(2);
@@ -81,7 +89,7 @@ const sqlEcrire = (query) => api('/database/query', { method: 'POST', body: { qu
 const fichiers = migrationsDuDepot(MIGRATIONS);
 const fonctions = planFonctions(FONCTIONS);
 
-console.log(`Recette hébergée — projet ${REF} — site ${SITE} — ${APPLIQUER ? 'APPLICATION' : 'SIMULATION (aucune modification)'}`);
+console.log(`Recette hébergée — projet ${REF} — site ${SITE}${PRECEDENT ? ` (+ ${PRECEDENT})` : ''}${FONCTIONS_SEULES ? ' — FONCTIONS SEULEMENT' : ''} — ${APPLIQUER ? 'APPLICATION' : 'SIMULATION (aucune modification)'}`);
 
 if (!TOKEN) {
   if (APPLIQUER) {
@@ -89,6 +97,10 @@ if (!TOKEN) {
     process.exit(2);
   }
   console.log('\nPlan hors ligne (aucun jeton : rien n’est lu ni modifié) :');
+  if (FONCTIONS_SEULES) {
+    etapeFonctions();
+    process.exit(echec);
+  }
   plan('extensions pg_cron, pg_net');
   plan(`${fichiers.length} migrations, de ${fichiers[0]} à ${fichiers.at(-1)} (celles déjà inscrites sont ignorées)`);
   plan('neutralisation : hôte et clé de production → recette ; rapprochement Stripe désactivé');
@@ -191,7 +203,12 @@ function etapeFonctions() {
   cpSync(FONCTIONS, join(tmp, 'supabase', 'functions'), { recursive: true });
   for (const { slug, sansJwt } of fonctions) {
     const index = join(tmp, 'supabase', 'functions', slug, 'index.ts');
-    const { source, remplacements } = adapterFonction(readFileSync(index, 'utf8'), SITE);
+    const { source, remplacements } = adapterFonction(readFileSync(index, 'utf8'), SITE, PRECEDENT);
+    // Fonctions seules : celles sans origine à adapter ne sont pas redéployées (code en place inchangé).
+    if (FONCTIONS_SEULES && !remplacements) {
+      plan(`${slug} : aucune origine à adapter, non redéployée`);
+      continue;
+    }
     writeFileSync(index, source);
     const args = ['-y', 'supabase@2', 'functions', 'deploy', slug, '--use-api', '--project-ref', REF, '--workdir', tmp];
     if (sansJwt) args.push('--no-verify-jwt');
@@ -232,6 +249,10 @@ async function etapeAuth() {
 
 try {
   const anon = await etapeProjet();
+  if (FONCTIONS_SEULES) {
+    etapeFonctions();
+    process.exit(echec);
+  }
   await etapeExtensions();
   await etapeMigrations();
   await etapeNeutralisation(anon);

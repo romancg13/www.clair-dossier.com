@@ -2,6 +2,12 @@
 
 État : 29/11/2026. Branche de travail, rien n'est déployé ni poussé.
 
+> **Démontée (mise à jour du 01/12/2026).** Par décision du fondateur (29/11, commit `47cbe6a`), la démonstration
+> n'est plus montée dans le site : route `/demonstration`, bandeau et script `build:demo` retirés de `package.json`.
+> Les commandes ci-dessous ne fonctionnent donc plus telles quelles (`npm run build:demo` → « Missing script »).
+> Les fichiers `src/demo` et `scripts/demo` restent dans le dépôt (`tests/demo-build.test.ts`). Ce document est
+> conservé pour mémoire.
+
 ## À quoi ça sert
 
 Un seul lien statique pour essayer **tout le parcours réel du site** — inscription, connexion, Mon compte,

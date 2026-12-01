@@ -58,6 +58,7 @@ import { fournisseurDepuisConfig, hotesAutorises, installerGarde, lireConfigInfe
 import { effortLecture, effortSynthese } from '../_shared/inference/effort.ts';
 import { MOTIF_VISUEL, consoliderParRegles, lireSouverain, seuilSynthese, synthetiserSouverain, verifierCroise } from '../_shared/inference/documents.ts';
 import type { Effort, Usage } from '../_shared/inference/contrat.ts';
+import { MOTIF_OCR_VIDE, lireCaracteres, pagesNonLues, pieceDepuisOcr, repriseOcr } from '../_shared/inference/ocr.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -110,6 +111,10 @@ if (SOUVERAIN) installerGarde(globalThis, hotesAutorises((n) => Deno.env.get(n))
 // d'une fonction Edge (150 s), un seul travail de lecture ou de synthèse par invocation en mode souverain.
 const INFERENCE_TIMEOUT_MS = Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_MS')) > 0 ? Number(Deno.env.get('MAX_INFERENCE_TIMEOUT_MS')) : 120_000;
 const SOUVERAIN_JOB_MS = 135_000;
+// Lecture des caractères d'un scan ou d'une photo (passerelle, Tesseract) : bornée pour laisser à la lecture du texte
+// reconnu le reste de l'heure limite du travail (SOUVERAIN_JOB_MS, compté depuis le début du travail). Toujours AU-DESSUS
+// du délai de calcul de la passerelle (ocrDelaiMs : 55 s), qui répond donc 422 (définitif) avant cet abandon.
+const OCR_DELAI_MS = 60_000;
 const fournisseur = fournisseurDepuisConfig(INFERENCE, globalThis.fetch, INFERENCE_TIMEOUT_MS);
 
 // Moteur souverain : seuil dérivé du contexte du modèle résident (documents.ts) — le seuil ne peut qu'être abaissé.
@@ -136,7 +141,7 @@ const UNTRUSTED =
 
 /* ── Utilitaires ─────────────────────────────────────────────────────────── */
 
-type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; revision: number | null; created_at: string };
+type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; max_attempts?: number; revision: number | null; created_at: string };
 type ReviewMode = 'manual' | 'auto';
 /** Préfixe de stockage des livrables en attente : hors des dossiers du titulaire (policies « premier dossier = uid »). */
 const REVIEW_PREFIX = 'ai-review/';
@@ -382,18 +387,41 @@ async function pdfText(bytes: Uint8Array): Promise<string[]> {
   return (Array.isArray(r.text) ? r.text : [r.text]).map((t) => String(t));
 }
 
+type Ocr = { pages_lues: number; duree_ms: number };
+
 /**
  * Lecture TEXTE d'une pièce pour le moteur souverain (modèles locaux sans lecture visuelle) : préparation du moteur
- * par règles (type réel, pages, texte par page ou à repères). Scan ou photo : non lu, dit tel quel (MOTIF_VISUEL).
+ * par règles (type réel, pages, texte par page ou à repères). Scan ou photo : `scan`, lu par lireScan APRÈS le
+ * contrôle du quota (aucun calcul partagé pour un compte au quota épuisé ou à l'essai arrêté).
  */
-async function documentTexte(bytes: Uint8Array, fileName: string, mime: string | null): Promise<{ piece: PreparedPiece; pages: number | null } | { unsupported: string }> {
+async function documentTexte(bytes: Uint8Array, fileName: string, mime: string | null): Promise<{ piece: PreparedPiece; pages: number | null } | { scan: PreparedPiece; pages: number | null } | { unsupported: string }> {
   const prep = await preparePiece(bytes, fileName, mime, { pdfText: (b) => pdfText(b).catch(() => []) });
   if (!prep.ok) return { unsupported: prep.reason };
-  if (prep.piece.needsVision) return { unsupported: MOTIF_VISUEL };
-  return { piece: prep.piece, pages: prep.piece.pages };
+  if (!prep.piece.needsVision) return { piece: prep.piece, pages: prep.piece.pages };
+  if (!INFERENCE.moteurs.length) return { unsupported: MOTIF_VISUEL };
+  const tropLong = pagesNonLues(prep.piece);
+  if (tropLong) return { unsupported: tropLong };
+  return { scan: prep.piece, pages: prep.piece.pages };
+}
+
+/**
+ * Scan ou photo : caractères reconnus par la passerelle (POST /v1/ocr) puis lus comme un texte. Lecture des caractères
+ * absente : non lu, dit tel quel (MOTIF_VISUEL) ; pièce refusée (trop lourde, trop longue) ou lue en partie : motif
+ * clair, sans nouvel essai ; panne passagère : `reessayer` (travail repris plus tard, jamais déclaré illisible pour cela).
+ */
+async function lireScan(scan: PreparedPiece, bytes: Uint8Array): Promise<{ piece: PreparedPiece; ocr: Ocr } | { unsupported: string } | { reessayer: string }> {
+  const lu = await lireCaracteres({ moteurs: INFERENCE.moteurs, fetch: globalThis.fetch, octets: bytes, type: scan.mime, delaiMs: OCR_DELAI_MS });
+  if (!lu.ok) return lu.reessayer ? { reessayer: lu.motif } : { unsupported: lu.motifClient ?? MOTIF_VISUEL };
+  const incomplet = pagesNonLues(scan, lu.pages.length);
+  if (incomplet) return { unsupported: incomplet };
+  const piece = pieceDepuisOcr(scan, lu.pages);
+  if (!piece) return { unsupported: MOTIF_OCR_VIDE };
+  return { piece, ocr: { pages_lues: lu.pages.length, duree_ms: lu.dureeMs } };
 }
 
 async function runExtract(job: Job): Promise<void> {
+  // Heure limite du travail souverain comptée dès son début (téléchargement et lecture des caractères compris).
+  const echeance = Date.now() + SOUVERAIN_JOB_MS;
   const { data: doc } = await db.from('dossier_documents').select('id,dossier_id,user_id,file_path,file_name,size_bytes,kind,deleted_at').eq('id', job.document_id!).maybeSingle();
   if (!doc || doc.kind !== 'piece' || doc.deleted_at || !(await processable(doc.dossier_id))) return finish(job, true);
   if (await overBudget(job.user_id)) return finish(job, false, 'BUDGET: plafond mensuel atteint — traitement en pause');
@@ -419,7 +447,7 @@ async function runExtract(job: Job): Promise<void> {
   const claim = await db.rpc('ai_reading_claim', { p_user: doc.user_id, p_sha: sha, p_document: doc.id });
   const holder = claim.error ? null : (claim.data as string | null);
   try {
-    await readPiece(job, doc, dl.data.type || null, bytes, sha, holder, unsupported);
+    await readPiece(job, doc, dl.data.type || null, bytes, sha, holder, unsupported, echeance);
   } finally {
     // Réservation rendue quelle que soit l'issue (lecture réussie, refusée, en échec ou à rejouer) : une
     // pièce identique en attente lit alors normalement. Oubliée (invocation coupée), elle expire en 10 min.
@@ -435,20 +463,21 @@ const EXTRACT_SYSTEM = `Tu es le moteur d'extraction documentaire de ClairDossie
  * Lecture par le moteur souverain (modèle auto-hébergé, puis règles en repli : plan C). Aucun coût fournisseur ;
  * jetons et durée inscrits au registre. Mêmes contrôles des références que la lecture de production.
  */
-async function readSouverain(job: Job, doc: Piece, piece: PreparedPiece, simple: boolean, fingerprint: Record<string, unknown>): Promise<void> {
+async function readSouverain(job: Job, doc: Piece, piece: PreparedPiece, simple: boolean, fingerprint: Record<string, unknown>, echeance: number, ocr?: Ocr): Promise<void> {
   const lu = await lireSouverain({
     fournisseur, piece, fileName: doc.file_name,
     effort: effortLecture({ simple, fileName: doc.file_name, pages: piece.pages, extrait: piece.text ?? piece.pageTexts?.[0] }),
     systeme: `${EXTRACT_SYSTEM} Le texte de la pièce t'est fourni déjà extrait ; les repères [page N] donnent la page. Chaque extrait cité est recopié EXACTEMENT depuis ce texte.`,
-    schemaJson: EXTRACTION_JSON, valider: validateurZod(ExtractionSchema), echeance: Date.now() + SOUVERAIN_JOB_MS,
+    schemaJson: EXTRACTION_JSON, valider: validateurZod(ExtractionSchema), echeance,
   });
-  await noteCalcul(job, 'lecture', lu.modele, lu.usage, lu.dureeMs);
+  // Durée de la lecture des caractères comptée avec celle de la lecture (coût informatique réel du registre).
+  await noteCalcul(job, 'lecture', lu.modele, lu.usage, lu.dureeMs + (ocr?.duree_ms ?? 0));
   const evidences: Evidence[] = collectEvidence(lu.data).map((e) => ({ ...e, document_id: doc.id }));
   const check = checkEvidence(evidences, new Set([doc.id]), new Map([[doc.id, piece.pages]]));
   const saved = await db.from('ai_extractions').upsert({
     dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: lu.modele,
     schema_version: SCHEMA_VERSION, pages: piece.pages,
-    data: { ...lu.data, verification: { ...lu.data.verification, evidence_problems: check.problems, moteur: lu.source, plan: lu.plan, ...(lu.repli ? { repli: lu.repli.slice(0, 300) } : {}) } },
+    data: { ...lu.data, verification: { ...lu.data.verification, evidence_problems: check.problems, moteur: lu.source, plan: lu.plan, ...(lu.repli ? { repli: lu.repli.slice(0, 300) } : {}), ...(ocr ? { ocr } : {}) } },
     input_tokens: lu.usage.entree, output_tokens: lu.usage.sortie, cost_cents: 0, error: null, created_at: new Date().toISOString(),
     ...fingerprint,
   }, { onConflict: 'document_id' });
@@ -457,7 +486,7 @@ async function readSouverain(job: Job, doc: Piece, piece: PreparedPiece, simple:
 }
 
 /** Lecture d'une pièce téléchargée : reprise d'une lecture identique du même compte, sinon appel au modèle. */
-async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8Array, sha: string, holder: string | null, unsupported: (reason: string) => Promise<void>): Promise<void> {
+async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8Array, sha: string, holder: string | null, unsupported: (reason: string) => Promise<void>, echeance: number): Promise<void> {
   // Pièce identique déjà lue dans CE compte (même contenu, octet pour octet) : sa lecture est reprise
   // telle quelle — aucun appel au modèle, aucune page décomptée. Jamais de rapprochement entre comptes.
   // Colonne absente (migration 20261130170000 non installée) : lecture normale, sans empreinte.
@@ -490,7 +519,18 @@ async function readPiece(job: Job, doc: Piece, mime: string | null, bytes: Uint8
   if (quota.error) return finish(job, false, 'BUDGET: quota de l’offre illisible (migration 20261118 manquante ?) — pause par prudence');
   if (quota.data === false) return finish(job, false, 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés');
   if (await stoppedByTrial(job, prepared.pages ?? 1)) return;
-  if ('piece' in prepared) return readSouverain(job, doc, prepared.piece, isSimpleRead(detectInputKind(doc.file_name, mime), prepared.pages, bytes.length), fingerprint);
+  if ('scan' in prepared) {
+    const lu = await lireScan(prepared.scan, bytes);
+    if ('unsupported' in lu) return unsupported(lu.unsupported);
+    // Lecture des caractères en panne passagère : travail repris plus tard (essai compté) ; au dernier essai, la pièce
+    // est annoncée « lecture reportée » (conservée), jamais perdue ni lue par supposition.
+    if ('reessayer' in lu) {
+      const delai = repriseOcr(job.attempts, job.max_attempts ?? 3);
+      return delai === null ? unsupported(MOTIF_VISUEL) : requeue(job, delai, `OCR: ${lu.reessayer}`);
+    }
+    return readSouverain(job, doc, lu.piece, isSimpleRead(detectInputKind(doc.file_name, mime), lu.piece.pages, bytes.length), fingerprint, echeance, lu.ocr);
+  }
+  if ('piece' in prepared) return readSouverain(job, doc, prepared.piece, isSimpleRead(detectInputKind(doc.file_name, mime), prepared.pages, bytes.length), fingerprint, echeance);
   const { res, out } = await structured<Extraction>({
     model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, mime), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
     system: EXTRACT_SYSTEM,

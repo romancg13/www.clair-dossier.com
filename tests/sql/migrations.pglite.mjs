@@ -6419,5 +6419,78 @@ console.log('\nStudio — documents de travail de Max, versionnés, réservés a
   });
 }
 
+// ── Invariant global d'isolation : toutes les tables publiques, tous les profils ──
+// Joué en dernier, sur toutes les données laissées par la suite (dossiers, pièces, travaux,
+// analyses, livrables, échéances, Max, Storage…). Une politique trop large ajoutée à N'IMPORTE
+// QUELLE table (actuelle ou future) fait échouer ce test, sans qu'il faille l'y énumérer.
+console.log('\nIsolation globale — chaque client ne lit que ses lignes (ou celles d’un compte dont il est membre actif)');
+{
+  const PROFILS = ['pme', 'artisan', 'entreprise-individuelle', 'profession-liberale', 'particulier', 'autre'];
+  const PUBLIQUES = new Set(['plan_entitlements']); // catalogue des offres : public par conception
+  // Ligne légitime pour le lecteur (p_ok = lui-même + titulaires dont il est membre actif, p_moi = lui-même).
+  const legitime = (table, cols) => {
+    if (cols.includes('user_id')) return 'user_id::text = any(p_ok)';
+    if (table === 'profiles') return 'id::text = any(p_ok)';
+    if (table === 'account_members') return 'owner_id::text = p_moi or member_id::text = p_moi';
+    if (table === 'trial_slots') return 'exists (select 1 from public.trial_accounts a where a.id = trial_id and a.user_id::text = any(p_ok))';
+    if (cols.includes('dossier_id')) return 'exists (select 1 from public.dossiers d where d.id = dossier_id and d.user_id::text = any(p_ok))';
+    return 'false'; // table interne : aucune ligne visible d'un client
+  };
+
+  await test('RLS active sur toutes les tables du schéma public', async () => {
+    await asSuperuser();
+    const tables = await q(`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                            where n.nspname = 'public' and c.relkind in ('r', 'p')`);
+    assert.ok(tables.length >= 60, `inventaire trop court (${tables.length})`);
+    assert.deepEqual(tables.filter((t) => !t.relrowsecurity).map((t) => t.relname), []);
+  });
+
+  await test('tous profils : aucun client ne lit la ligne ou le fichier d’un autre compte, sur aucune table', async () => {
+    // Un compte de chaque profil, avec dossier, pièce et fichier, en plus des comptes de la suite.
+    for (const p of PROFILS) {
+      const u = await newUser(`isolation-${p}@test.local`, { meta: { company_type: p, first_name: 'Iso', last_name: p } });
+      const d = await insertDossier(u, { title: `Dossier ${p}` });
+      await q(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'piece.pdf', 'piece')`,
+        [d, u, `${u}/${d}/piece.pdf`]);
+      await asSuperuser();
+      await q(`insert into storage.objects (bucket_id, name, owner) values ('documents', $1, $2)`, [`${u}/${d}/piece.pdf`, u]);
+    }
+    await asSuperuser();
+    const [{ n: profils }] = await q(`select count(distinct company_type)::int as n from public.profiles where company_type = any($1)`, [PROFILS]);
+    assert.equal(profils, PROFILS.length, 'chaque profil est représenté');
+    const tables = await q(`select c.relname as t, array_agg(k.column_name::text) as cols
+                            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                            join information_schema.columns k on k.table_schema = 'public' and k.table_name = c.relname
+                            where n.nspname = 'public' and c.relkind in ('r', 'p') group by c.relname order by 1`);
+    const lecteurs = await q(`select u.id::text as id,
+                                array_cat(array[u.id::text], coalesce((select array_agg(m.owner_id::text) from public.account_members m
+                                                                       where m.member_id = u.id and m.status = 'actif'), '{}')) as ok
+                              from auth.users u where not exists (select 1 from public.app_admins a where a.user_id = u.id)`);
+    assert.ok(lecteurs.length > 100, `trop peu de comptes (${lecteurs.length})`);
+    const fuites = [];
+    let lignesPropres = 0;
+    for (const { id, ok } of lecteurs) {
+      await asUser(id);
+      for (const { t, cols } of tables) {
+        if (PUBLIQUES.has(t)) continue;
+        try {
+          const [r] = await q(`select count(*) filter (where ${legitime(t, cols)})::int as propres,
+                                      count(*) filter (where not coalesce(${legitime(t, cols)}, false))::int as autrui
+                               from public.${t} cross join (select $1::text[] as p_ok, $2::text as p_moi) p`, [ok, id]);
+          lignesPropres += r.propres;
+          if (r.autrui) fuites.push(`${id.slice(0, 8)} lit ${r.autrui} ligne(s) d’autrui dans ${t}`);
+        } catch (e) {
+          if (!/permission denied/.test(e.message)) throw e; // pas de droit SELECT : rien de lisible
+        }
+      }
+      const [s] = await q(`select count(*)::int as n from storage.objects where not (split_part(name, '/', 1) = any($1))`, [ok]);
+      if (s.n) fuites.push(`${id.slice(0, 8)} lit ${s.n} fichier(s) d’autrui dans Storage`);
+      await asSuperuser();
+    }
+    assert.ok(lignesPropres > 500, `le contrôle doit porter sur des données réelles (${lignesPropres} lignes propres lues)`);
+    assert.deepEqual(fuites.slice(0, 20), []);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

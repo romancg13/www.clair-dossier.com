@@ -71,7 +71,9 @@ seul `fetch` est gardé (pas `Deno.connect`, `node:http` d'un paquet npm, WebSoc
 ## 4. OWASP ASVS — exigences pertinentes (version 4.0.3 ou 5.0 : numéros À CONFIRMER)
 
 - **Authentification de service à service** : la passerelle exige un secret long, aléatoire, stocké en
-  variable d'environnement côté Supabase et dans le trousseau du Mac, jamais dans le code ni dans une URL.
+  variable d'environnement côté Supabase (secret des fonctions Edge) et, sur le Mac, dans le fichier
+  `~/clairdossier-max/jeton` en 0600 (dossier en 0700) — **pas** dans le trousseau à ce jour (voir § 10) ;
+  jamais dans le code ni dans une URL.
 - **Contrôle d'accès côté serveur** : droits vérifiés par la fonction Edge, jamais par le navigateur ni le modèle.
 - **Validation des entrées** : taille, type et schéma de chaque requête vers la passerelle et de chaque sortie
   du modèle.
@@ -124,3 +126,30 @@ Panne du moteur (Mac éteint, tunnel coupé, modèle planté) :
 - Le Mac est un poste personnel : sa sécurité physique et logicielle n'est pas celle d'un centre de données.
 - Le quick tunnel est un outil d'essai, sans contrat de service : **à remplacer avant toute donnée réelle**.
 - Aucun test d'intrusion n'a été réalisé. Les recommandations détaillées de l'ANSSI (PDF) restent à relire.
+
+## 10. Contrôles du 2026-12-01 (secrets du kit, VITE_*, journaux)
+
+VÉRIFIÉ (lecture du code et des fichiers, sans afficher de valeur) :
+
+- `ENCHAINEMENT.sh` : `MAX_INFERENCE_TOKEN` n'est plus exporté ; il est passé en préfixe aux seuls
+  `brancher-recette.mjs`, `test_rendus.sh` et `banc.mjs`, puis effacé après l'étape 8 (l'étape 9 relit le jeton
+  sur le serveur). `compte-test-recette.mjs`, `installer.mjs`/`npx`, `ssh` et `curl` ne le reçoivent plus.
+- `~/clairdossier-max/jeton` en 0600, dossier passé en 0700 ; 0 occurrence du jeton dans `run/*.log`,
+  `provision/relance.*`, le reste du kit et le dépôt.
+- Aucune variable `VITE_*` ne porte de secret Max/IA : seules des bascules (`VITE_AI_ENGINE`, `VITE_INTELLIGENCE`…),
+  l'URL et la clé `anon` Supabase et la clé publique VAPID. `MAX_INFERENCE_TOKEN` n'est lu que par
+  `supabase/functions/_shared/inference/souverain.ts` côté application (aucune lecture dans `src/`) et par les
+  scripts d'exploitation.
+- Fonctions Edge qui appellent Max (`assistant`, `ai-worker`, `max-index`) : journaux limités à des messages fixes et
+  à « identifiant de travail : type : statut » ; les erreurs du moteur ne portent que le code HTTP, jamais le corps.
+
+À FAIRE (non réalisé) :
+
+- Trousseau : `passerelle.mjs` (Mac) et `banc.mjs` lisent `~/clairdossier-max/jeton` par défaut ; le passage au
+  trousseau exige de leur fournir `MAX_INFERENCE_TOKEN="$(security find-generic-password -s clairdossier-max-jeton -w)"`
+  au lancement avant de supprimer le fichier. Gain faible (fichier 0600 dans un dossier 0700 d'un compte unique).
+- Clé API Oracle temporaire : `~/clairdossier-max/securite/revoquer-oracle.py`, lancé avec l'environnement Python
+  de la boucle (`~/clairdossier-max/provision/.venv/bin/python …`) ; simulation par défaut ; `--appliquer` révoque la
+  clé côté Oracle après inventaire, refusé tant que `relance.py` tourne (verrou `provision/relance.lock`, seulement
+  lu). Non exécuté. Écart signalé : ce script avait d'abord été créé DANS `provision/` (01/12, 05:39) malgré la
+  consigne de ne pas toucher ce répertoire ; il en a été retiré le même jour — `relance.py` ne le référence pas.

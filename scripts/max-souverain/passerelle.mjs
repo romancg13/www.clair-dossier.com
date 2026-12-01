@@ -5,6 +5,9 @@
  * Contrat d'inférence commun (docs/max/PASSERELLE.md) :
  *   POST /v1/chat/completions  (format OpenAI, identifiants LOGIQUES max-minimal|max-normal|max-ultra|max-extra)
  *   POST /v1/embeddings        (501 : non fourni)
+ *   POST /v1/ocr               (corps = octets d'un PDF numérisé ou d'une photo, Content-Type du fichier → {pages: [texte]} ;
+ *                               Tesseract + pdftoppm sur le serveur ; 501 s'ils sont absents ; même file que les générations ;
+ *                               refus définitifs : 413 trop lourd, 415 type, 422 trop long à lire ; client parti : calcul tué)
  *   GET  /sante                (sans authentification : {ok, modeles, file, version} seulement)
  *   GET  /metriques            (authentifiée : métriques agrégées, version du registre, état des amonts)
  *   tout le reste              404
@@ -19,9 +22,11 @@
  * Journal : durée, jetons, modèle, plan, statut. JAMAIS de contenu, de jeton ni d'adresse.
  */
 import http from 'node:http';
+import { execFile } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -55,7 +60,63 @@ export const DEFAUTS = Object.freeze({
   echecsAuthParMinute: 20, // au-delà, 429 au lieu de 401
   sondeMs: 10_000, // sonde /health des amonts (0 = désactivée)
   hoteTunnel: null, // hôte public du tunnel (ex. abc.trycloudflare.com), seul hôte accepté en plus de la boucle locale
+  ocrCorpsMax: 30 * MO, // pièce envoyée à la lecture des caractères (limite du moteur documentaire)
+  // Lecture des caractères d'une pièce, conversion PDF comprise : SOUS le délai du client (ai-worker : 60 s), pour que
+  // la passerelle réponde (422) avant que le client n'abandonne. Client parti : calcul tué (signal), place rendue.
+  ocrDelaiMs: 55_000,
+  // Pages d'un PDF numérisé lues au plus. Le client (ocr.ts, OCR_PAGES_MAX) refuse lui-même une pièce plus longue et
+  // vérifie que toutes les pages ont été lues : jamais de lecture partielle présentée comme complète.
+  ocrPagesMax: 15,
+  // Côté long de chaque page convertie, en pixels (≈ 200 ppp pour une A4) : une page au format démesuré est réduite
+  // au lieu de produire une image de plusieurs Go en mémoire et dans /tmp.
+  ocrPixelsMax: 2400,
+  ocrLangues: 'fra+eng',
 });
+
+// ---------- lecture des caractères (OCR) ----------
+
+/** Types acceptés par POST /v1/ocr (Content-Type du fichier) : PDF numérisé ou photo. */
+export const TYPES_OCR = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/tiff', 'image/gif']);
+
+function executer(commande, args, options) {
+  return new Promise((ok, ko) => {
+    execFile(commande, args, { maxBuffer: 16 * MO, ...options }, (e, stdout) => (e ? ko(e) : ok(String(stdout))));
+  });
+}
+
+/**
+ * Lecture des caractères par Tesseract (paquets tesseract-ocr, tesseract-ocr-fra, poppler-utils) : PDF converti page par
+ * page (pdftoppm, `pagesMax` premières pages, côté long borné à `pixelsMax`), puis texte de chaque image. Fichiers dans un dossier temporaire privé,
+ * TOUJOURS effacé. Commande absente : erreur de code ENOENT (→ 501). `exec` injectable pour les tests.
+ */
+export function creerOcrTesseract({ langues = DEFAUTS.ocrLangues, pixelsMax = DEFAUTS.ocrPixelsMax, pagesMax = DEFAUTS.ocrPagesMax, exec = executer } = {}) {
+  return async (octets, type, delaiMs, signal) => {
+    const fin = Date.now() + delaiMs;
+    const restant = () => {
+      const r = fin - Date.now();
+      if (r < 500) throw Object.assign(new Error('délai'), { code: 'DELAI' });
+      return r;
+    };
+    const dossier = await mkdtemp(join(tmpdir(), 'max-ocr-'));
+    try {
+      let images;
+      if (type === 'application/pdf') {
+        await writeFile(join(dossier, 'piece.pdf'), octets, { mode: 0o600 });
+        await exec('pdftoppm', ['-scale-to', String(pixelsMax), '-l', String(pagesMax), '-png', join(dossier, 'piece.pdf'), join(dossier, 'p')], { timeout: restant(), signal });
+        const num = (f) => Number(/^p-(\d+)\.png$/.exec(f)?.[1]);
+        images = (await readdir(dossier)).filter((f) => num(f) > 0).sort((a, b) => num(a) - num(b)).map((f) => join(dossier, f));
+      } else {
+        images = [join(dossier, 'image')];
+        await writeFile(images[0], octets, { mode: 0o600 });
+      }
+      const pages = [];
+      for (const image of images) pages.push((await exec('tesseract', [image, 'stdout', '-l', langues], { timeout: restant(), signal })).trim());
+      return pages;
+    } finally {
+      await rm(dossier, { recursive: true, force: true });
+    }
+  };
+}
 
 // ---------- configuration ----------
 
@@ -286,7 +347,7 @@ function envoyerJson(res, statut, corps, entetes = {}) {
 }
 const erreurJson = (message, type) => ({ error: { message, type } });
 
-function lireCorps(req, max) {
+function lireCorps(req, max, brut = false) {
   return new Promise((ok, ko) => {
     const annonce = Number(req.headers['content-length']);
     if (annonce > max) return ko(Object.assign(new Error('trop gros'), { statut: 413 }));
@@ -301,6 +362,7 @@ function lireCorps(req, max) {
       } else morceaux.push(c);
     });
     req.on('end', () => {
+      if (brut) return ok(Buffer.concat(morceaux));
       try { ok(JSON.parse(Buffer.concat(morceaux).toString('utf8'))); } catch { ko(Object.assign(new Error('json'), { statut: 400 })); }
     });
     req.on('error', ko);
@@ -430,6 +492,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal, env = 
     return [p, cle];
   }));
   const opts = { ...DEFAUTS, ...options };
+  const ocr = opts.ocr ?? creerOcrTesseract({ langues: opts.ocrLangues, pixelsMax: opts.ocrPixelsMax, pagesMax: opts.ocrPagesMax });
   const ecrire = journal ?? ((o) => process.stdout.write(`${JSON.stringify(o)}\n`));
   const empreinteJeton = empreinte(jeton);
   const cleJeton = empreinteJeton.toString('hex').slice(0, 12);
@@ -572,6 +635,47 @@ export function creerPasserelle({ registre, jeton, options = {}, journal, env = 
     return { statut: 503, bascules, corps: erreurJson('moteur indisponible', 'moteur_indisponible'), entetes: { 'retry-after': '30' } };
   }
 
+  /** POST /v1/ocr : octets bruts (Content-Type du fichier), même file que les générations (un seul calcul lourd à la fois). */
+  async function lireCaracteres(req, res, trace, terminer) {
+    trace.modele = 'ocr';
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (!TYPES_OCR.has(type)) {
+      await vider(req, opts.ocrCorpsMax);
+      return terminer(415, erreurJson('type de fichier non lu (PDF, PNG, JPEG, WebP, TIFF, GIF)', 'requete_invalide'));
+    }
+    let octets;
+    try { octets = await lireCorps(req, opts.ocrCorpsMax, true); } catch (e) {
+      if (e.statut === 413) {
+        await vider(req, opts.ocrCorpsMax * 2);
+        return terminer(413, erreurJson('corps trop volumineux', 'requete_invalide'), { connection: 'close' });
+      }
+      return terminer(400, erreurJson('corps illisible', 'requete_invalide'));
+    }
+    if (!octets.length) return terminer(400, erreurJson('corps vide', 'requete_invalide'));
+    const controle = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) controle.abort(); });
+    let liberer;
+    try { liberer = await file.prendre(controle.signal, opts.attenteMaxMs); } catch (e) {
+      if (e.code === 'FILE_PLEINE') return terminer(429, erreurJson('file d’attente pleine', 'file_pleine'), { 'retry-after': '30' });
+      if (e.code === 'ANNULE') return terminer(499);
+      return terminer(503, erreurJson('attente trop longue', 'attente_depassee'), { 'retry-after': '30' });
+    }
+    try {
+      // Signal : client parti (connexion fermée) → pdftoppm / tesseract tués, la file n'est pas gardée pour rien.
+      const pages = await ocr(octets, type, opts.ocrDelaiMs, controle.signal);
+      trace.pages = pages.length;
+      return terminer(200, { pages }, { 'x-max-ocr': 'tesseract' });
+    } catch (e) {
+      if (controle.signal.aborted) return terminer(499);
+      if (e?.code === 'ENOENT') return terminer(501, erreurJson('lecture des caractères non installée sur ce serveur', 'non_fourni'));
+      // Délai propre à la pièce (calcul seul, hors attente en file) : la même pièce échouerait de même → refus définitif.
+      if (e?.code === 'DELAI' || e?.killed) return terminer(422, erreurJson('lecture des caractères trop longue pour cette pièce', 'requete_invalide'));
+      return terminer(503, erreurJson('lecture des caractères en échec', 'moteur_indisponible'), { 'retry-after': '60' });
+    } finally {
+      liberer();
+    }
+  }
+
   async function traiter(req, res) {
     const debut = performance.now();
     const chemin = (req.url ?? '').split('?')[0];
@@ -583,7 +687,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal, env = 
     try {
       if (!hoteAccepte(req.headers.host)) return terminer(421, erreurJson('hôte non reconnu', 'hote_refuse'));
       if (req.method === 'GET' && chemin === '/sante') return envoyerJson(res, 200, sante());
-      const route = (req.method === 'POST' && ['/v1/chat/completions', '/v1/embeddings'].includes(chemin)) || (req.method === 'GET' && chemin === '/metriques');
+      const route = (req.method === 'POST' && ['/v1/chat/completions', '/v1/embeddings', '/v1/ocr'].includes(chemin)) || (req.method === 'GET' && chemin === '/metriques');
       if (!route) return terminer(404, erreurJson('introuvable', 'introuvable'));
       if (!autorise(req.headers.authorization)) {
         const attente = limiter('echecs', opts.echecsAuthParMinute);
@@ -595,6 +699,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal, env = 
       const attente = limiter(cleJeton, opts.debitParMinute);
       if (attente) return terminer(429, erreurJson('trop de demandes', 'debit'), { 'retry-after': String(attente) });
       if (chemin === '/v1/embeddings') return terminer(501, erreurJson('embeddings non fournis par cette passerelle', 'non_fourni'));
+      if (chemin === '/v1/ocr') return await lireCaracteres(req, res, trace, terminer);
 
       let corps;
       try { corps = await lireCorps(req, opts.corpsMax); } catch (e) {
@@ -640,7 +745,7 @@ export function creerPasserelle({ registre, jeton, options = {}, journal, env = 
       if (trace.statut) {
         const duree = Math.round(performance.now() - debut);
         metriques.noter({ statut: trace.statut, duree, plan: trace.plan, usage: trace.usage, bascules: trace.bascules });
-        ecrire({ t: new Date().toISOString(), route: trace.route, statut: trace.statut, duree_ms: duree, modele: trace.modele, plan: trace.plan, reel: trace.plan ? registre.amonts[trace.plan].modele : null, jetons_entree: trace.usage?.prompt_tokens ?? null, jetons_sortie: trace.usage?.completion_tokens ?? null, bascules: trace.bascules });
+        ecrire({ t: new Date().toISOString(), route: trace.route, statut: trace.statut, duree_ms: duree, modele: trace.modele, plan: trace.plan, reel: trace.plan ? registre.amonts[trace.plan].modele : null, jetons_entree: trace.usage?.prompt_tokens ?? null, jetons_sortie: trace.usage?.completion_tokens ?? null, bascules: trace.bascules, ...(trace.pages !== undefined && { pages: trace.pages }) });
       }
     }
   }
