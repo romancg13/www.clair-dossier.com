@@ -730,7 +730,9 @@ async function runConsolidate(job: Job): Promise<void> {
   // Taille du corpus estimée AVANT tout appel : sous le seuil, un seul appel, strictement comme avant.
   const plan = planSynthesis(corpus, SYNTHESIS_MAX_TOKENS);
   // Anticipation en un seul appel seulement : des lots recalculés sur un corpus qui grandit seraient repayés à chaque passage.
-  if (open > 0 && plan.mode !== 'single') return requeue(job, 60_000);
+  // Synthèse par règles (aucun moteur, ou dossier trop gros pour le moteur auto-hébergé) : gratuite, l'anticipation reste permise.
+  const parRegles = SOUVERAIN && (!fournisseur || plan.mode === 'too_large');
+  if (open > 0 && plan.mode !== 'single' && !parRegles) return requeue(job, 60_000);
   // Motif d'une synthèse par règles (plan C du moteur souverain) ; vide = synthèse par le modèle (toujours vide en production).
   // Moteur souverain : un dossier trop gros même par lots est synthétisé par les règles (aucune limite de contexte).
   let regles = !SOUVERAIN ? '' : !fournisseur ? 'aucun moteur auto-hébergé disponible' : plan.mode === 'too_large' ? `dossier trop volumineux pour le moteur auto-hébergé (${plan.reason})` : '';

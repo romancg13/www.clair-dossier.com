@@ -161,9 +161,10 @@ test('analyse anticipée : e-mail « encore en cours de lecture », jamais « no
   assert.match(n, /complete \? '' : enLecture \? "\\n\\nD'autres pièces sont encore en cours de lecture : les documents seront complétés\." :/);
 });
 
-test('analyse anticipée limitée au mode « single » : jamais de lots sur un corpus qui grandit', () => {
+test('analyse anticipée limitée au mode « single » (ou aux règles, gratuites) : jamais de lots payés sur un corpus qui grandit', () => {
   const c = body('runConsolidate');
-  const garde = c.indexOf("if (open > 0 && plan.mode !== 'single') return requeue(job, 60_000);");
+  assert.match(c, /const parRegles = SOUVERAIN && \(!fournisseur \|\| plan\.mode === 'too_large'\);/);
+  const garde = c.indexOf("if (open > 0 && plan.mode !== 'single' && !parRegles) return requeue(job, 60_000);");
   assert.ok(garde > c.indexOf('const plan = planSynthesis('), 'après le découpage');
   assert.ok(garde < c.indexOf('await largeSynthesisStep('), 'avant toute synthèse par lots');
 });
