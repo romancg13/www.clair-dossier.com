@@ -71,8 +71,8 @@ export interface AnalysisDeadline extends Sourced {
   aliases?: string[];
   /** Pièces d'où la date a été lue, gardées même si leurs extraits de preuve sont écartés à la vérification. */
   documents?: string[];
-  /** Pages (null : inconnue) des autres dates du même jour dans la lecture de la pièce : rapprochement prudent. */
-  sameDay?: (number | null)[];
+  /** « pièce|page » (page « null » : inconnue) des autres dates du même jour dans les lectures : rapprochement prudent. */
+  sameDay?: string[];
 }
 
 export interface ChronoEvent extends Sourced {
@@ -169,7 +169,7 @@ export function uniqueEvidence<E extends EvidenceLike>(ev: E[]): E[] {
  * Deux objets différents le même jour restent deux échéances : le libellé replié complet est aussi
  * comparé, car `deadlineKey` le tronque à 60 caractères.
  */
-export function mergeSameDeadlines<T extends { title: string; date: string | null; evidence: EvidenceLike[]; aliases?: string[]; documents?: string[] }>(deadlines: T[]): T[] {
+export function mergeSameDeadlines<T extends { title: string; date: string | null; evidence: EvidenceLike[]; aliases?: string[]; documents?: string[]; sameDay?: string[] }>(deadlines: T[]): T[] {
   const byKey = new Map<string, T>();
   for (const d of deadlines) {
     const k = `${deadlineKey(d.title, d.date ?? '0000')}|${d.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()}`;
@@ -178,7 +178,9 @@ export function mergeSameDeadlines<T extends { title: string; date: string | nul
     // Anciennes clés (alias) des deux côtés : une correction ou suppression faite sous l'une d'elles reste respectée.
     const aliases = [...new Set([...(prev.aliases ?? []), ...(d.aliases ?? [])])];
     const documents = [...new Set([...(prev.documents ?? []), ...(d.documents ?? [])])];
-    byKey.set(k, { ...prev, evidence: uniqueEvidence([...prev.evidence, ...d.evidence]), ...(aliases.length ? { aliases } : {}), ...(documents.length ? { documents } : {}) });
+    // Autres dates du jour de chaque pièce réunie : le rapprochement ne dépend pas de l'ordre des pièces.
+    const sameDay = [...new Set([...(prev.sameDay ?? []), ...(d.sameDay ?? [])])];
+    byKey.set(k, { ...prev, evidence: uniqueEvidence([...prev.evidence, ...d.evidence]), ...(aliases.length ? { aliases } : {}), ...(documents.length ? { documents } : {}), ...(sameDay.length ? { sameDay } : {}) });
   }
   return [...byKey.values()];
 }

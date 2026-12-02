@@ -422,6 +422,26 @@ function writtenDates(usable: PieceRef[], byDoc: Map<string, ExtractionRow>): Se
   return new Set(usable.flatMap((p) => (byDoc.get(p.id)?.data?.dates ?? []).map((d) => `${p.id}|${d.date}`)));
 }
 
+/**
+ * Révision antérieure à la chaîne d'échéances (cd47944), publiée ou rendue en relecture : échéances refaites à partir des
+ * lectures déjà payées, comme la mise à niveau de runConsolidate, sans appel au modèle (aucune date du modèle non lue ni
+ * recalculée ne devient une ligne). Lecture en échec : erreur, jamais une liste vide qui purgerait les lignes.
+ */
+async function chainDeadlines(dossierId: string, cov: { echeances?: string } | null, data: AnalysisData): Promise<AnalysisData> {
+  if (cov?.echeances === ECHEANCES_VERSION || !data?.deadlines) return data;
+  const [{ data: pieces, error: pError }, { data: readings, error: xError }] = await Promise.all([
+    db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at'),
+    db.from('ai_extractions').select('document_id,status,pages,content_sha256,data').eq('dossier_id', dossierId).eq('status', 'ok'),
+  ]);
+  if (pError || xError) throw new Error(`échéances : lectures illisibles (${(pError ?? xError)!.code})`);
+  const live = (pieces ?? []) as PieceRef[];
+  const byDoc = new Map(((readings ?? []) as ExtractionRow[]).map((e): [string, ExtractionRow] => [e.document_id, e]));
+  const usable = live.filter((p) => byDoc.get(p.id)?.data);
+  const names = new Map(live.map((p) => [p.id, p.file_name]));
+  const proposed = data.model_deadlines ?? data.deadlines;
+  return { ...data, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) };
+}
+
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
   const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
   return (data ?? []) as PieceRef[];
@@ -604,7 +624,8 @@ async function runPublish(job: Job): Promise<void> {
   const { data: a } = await db.from('ai_analyses').select('revision,review_status,coverage,data').eq('dossier_id', d.id).eq('revision', job.revision).maybeSingle();
   if (!a || a.review_status !== 'approved') return finish(job, true); // rejetée ou déjà publiée entre-temps
   // Lignes d'échéances d'abord : en échec (erreur, travail rejoué), rien n'est encore exposé au client.
-  const analysis = a.data as AnalysisData;
+  // Révision antérieure à la chaîne : lignes refaites depuis les lectures (livrables relus inchangés).
+  const analysis = await chainDeadlines(d.id, a.coverage as { echeances?: string } | null, a.data as AnalysisData);
   if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
   const { data: pending } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
   const ids: string[] = [];
@@ -638,7 +659,9 @@ async function runRender(job: Job): Promise<void> {
   if (!last?.data?.summary_short) return finish(job, true);
   if (last.review_status === 'rejected') return finish(job, true); // révision écartée : rien à rendre
   const status = last.review_status === 'published' ? 'approved' : 'pending';
-  await render(dossier, last.revision as number, last.data as AnalysisData, last.coverage as CoverageInfo, await loadPieces(dossier.id), status);
+  // En relecture, révision antérieure à la chaîne : livrables rendus avec les échéances refaites depuis les lectures.
+  const data = status === 'pending' ? await chainDeadlines(dossier.id, last.coverage as { echeances?: string } | null, last.data as AnalysisData) : last.data as AnalysisData;
+  await render(dossier, last.revision as number, data, last.coverage as CoverageInfo, await loadPieces(dossier.id), status);
   await db.from('dossier_events').insert({ dossier_id: dossier.id, user_id: dossier.user_id, type: 'livrables_mis_a_jour', label: `Livrables mis à jour après correction — révision ${last.revision}` });
   await finish(job, true);
 }
@@ -672,7 +695,8 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
   const inherited = plan.inherited.map((ai_key) => ({ dossier_id: dossierId, ai_key }));
   if (inherited.length) {
     const { error } = await db.from('dossier_deadline_dismissals').upsert(inherited, { onConflict: 'dossier_id,ai_key', ignoreDuplicates: true });
-    if (error) console.error('ai-worker échéances écartées', error.code);
+    // Non mémorisé : erreur levée (travail rejoué) ; sinon l'écart serait perdu dès que l'alias disparaît.
+    if (error) throw new Error(`échéances : écart hérité en échec (${error.code})`);
   }
   if (rows.length) {
     const { error } = await db.from('dossier_deadlines').upsert(rows, { onConflict: 'dossier_id,ai_key' });

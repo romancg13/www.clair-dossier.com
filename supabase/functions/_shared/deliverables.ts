@@ -70,7 +70,8 @@ type MergedDeadline = { title: string; date: string | null; time: string | null;
 function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>, dismissed: string[] = []): MergedDeadline[] {
   // Clé déjà tenue par une ligne (faite, corrigée, ajoutée) ou écartée : l'hypothèse sous cette clé ou un alias s'efface.
   const taken = new Set([...(rows ?? []).map((r) => r.ai_key).filter((k): k is string => !!k), ...dismissed]);
-  const fromAnalysis = withoutAliasedHypotheses(mergeSameDeadlines(a.deadlines)).map((d) => ({
+  const closed = new Set([...(rows ?? []).filter((r) => r.ai_key && (r.done || r.user_edited)).map((r) => r.ai_key!), ...dismissed]);
+  const fromAnalysis = withoutAliasedHypotheses(mergeSameDeadlines(a.deadlines), closed).map((d) => ({
     held: !!d.date && (taken.has(deadlineKey(d.title, d.date)) || (d.aliases ?? []).some((k) => taken.has(k))),
     title: d.title, date: d.date, time: null as string | null, origin: KIND_LABEL[d.kind], basis: d.basis, priority: d.priority,
     sources: sources(d.evidence, names), done: false, uid: d.date ? deadlineKey(d.title, d.date) : `nd-${deadlineKey(d.title, '0000')}`,

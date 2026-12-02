@@ -195,6 +195,9 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   // Gel durable : gelée par alias seulement → sa clé actuelle est mémorisée (une synthèse suivante peut perdre l'alias).
   assert.match(u, /const inherited = plan\.inherited\.map\(\(ai_key\) => \(\{ dossier_id: dossierId, ai_key \}\)\);/);
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);
+  // Gel hérité non mémorisé : erreur levée (travail rejoué), jamais un simple journal.
+  assert.match(u, /if \(error\) throw new Error\(`échéances : écart hérité en échec \(\$\{error\.code\}\)`\);/);
+  assert.doesNotMatch(u, /console\.error\('ai-worker échéances écartées'/);
   // En relecture : livrables en attente rendus avec les échéances projetées (mêmes règles de gel).
   const r = body('render');
   // Écarts lus pour tout statut : une hypothèse datée sous une clé écartée ne revient pas dans les livrables publiés.
@@ -208,4 +211,18 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
 
 test('quota : une pièce reprise d’une jumelle puis réellement relue redevient une lecture payée (reused_from remis à vide)', () => {
   assert.match(src, /const fingerprint = twin\.error \? \{\} : \{ content_sha256: sha, reused_from: null \};/);
+});
+
+test('révision antérieure à la chaîne (cd47944) publiée ou rendue en relecture : échéances refaites depuis les lectures', () => {
+  const h = body('chainDeadlines');
+  assert.match(h, /if \(cov\?\.echeances === ECHEANCES_VERSION \|\| !data\?\.deadlines\) return data;/);
+  assert.match(h, /mergeDeadlines\(proposed, pieceDeadlines\(usable, byDoc, names\), writtenDates\(usable, byDoc\)\)/);
+  // Lecture des pièces ou des lectures en échec : erreur (jamais une liste vide qui purgerait les lignes).
+  assert.match(h, /if \(pError \|\| xError\) throw new Error\(/);
+  assert.doesNotMatch(h, /\.message/);
+  const pb = body('runPublish');
+  assert.match(pb, /const analysis = await chainDeadlines\(d\.id, a\.coverage as \{ echeances\?: string \} \| null, a\.data as AnalysisData\);/);
+  assert.ok(pb.indexOf('await chainDeadlines(') < pb.indexOf('await upsertDeadlines('));
+  const rr = body('runRender');
+  assert.match(rr, /status === 'pending' \? await chainDeadlines\(dossier\.id, last\.coverage as \{ echeances\?: string \} \| null, last\.data as AnalysisData\) : last\.data as AnalysisData/);
 });

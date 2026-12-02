@@ -178,7 +178,9 @@ function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | unde
     return i < 0 ? null : left.splice(i, 1)[0];
   };
   const out: MergedDeadline[] = [];
-  for (const d of withoutAliasedHypotheses(analysis.deadlines)) {
+  // Lignes faites : leurs anciennes clés ne font pas revenir l'obligation en hypothèse « à confirmer ».
+  const closed = new Set((rows ?? []).filter((r) => r.done && r.ai_key).map((r) => r.ai_key!));
+  for (const d of withoutAliasedHypotheses(analysis.deadlines, closed)) {
     const row = take(d.title, d.date, d.aliases);
     if (row?.done) continue;
     // Date de calendrier (lue dans une pièce ou recalculée) sans ligne : supprimée par une personne, elle ne revient pas.

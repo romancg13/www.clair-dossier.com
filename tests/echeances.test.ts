@@ -415,7 +415,7 @@ test('audience et paiement le même jour sur la même page : l’audience du mod
     date({ date: '2027-03-15', label: 'Paiement de la provision' }),
     date({ date: '2027-03-15', label: 'Audience', kind: 'event_date' }),
   ] } }], names);
-  assert.deepEqual(P.sameDay, [2]);
+  assert.deepEqual(P.sameDay, ['A|2']);
   const out = mergeDeadlines([{ title: 'Audience de plaidoirie', date: '2027-03-15', kind: 'mentioned', basis: 'm', priority: 'haute', evidence: [{ document_id: 'A', page: 2, quote: 'q' }] }], [P], new Set(['A|2027-03-15']));
   assert.equal(out.length, 2, 'deux lignes : audience et paiement');
   assert.ok(out.every((x) => !x.aliases));
@@ -452,4 +452,17 @@ test('date répétée sur deux pages d’une pièce : ce n’est pas une autre d
   assert.deepEqual(out[0].aliases, [KM]);
   // Ligne de production faite (donc corrigée) sous la clé du modèle : aucune jumelle ouverte.
   assert.deepEqual(planDeadlineRows(aiDeadlineRows(out), [{ ai_key: KM, user_edited: true, done: true }], []).write, []);
+});
+
+test('même échéance dans deux pièces, autre date du jour dans l’une : le résultat ne dépend pas de l’ordre des pièces', () => {
+  const A = { document_id: 'A', data: { dates: [date({ date: '2027-03-15', label: 'Audience devant le tribunal', nature: 'audience', evidence: [{ page: 1, quote: 'a' }] })] } };
+  const B = { document_id: 'B', data: { dates: [
+    date({ date: '2027-03-15', label: 'Audience devant le tribunal', nature: 'audience', evidence: [{ page: 1, quote: 'b' }] }),
+    date({ date: '2027-03-15', label: 'Paiement des frais de consignation', kind: 'event_date', evidence: [{ page: 4, quote: 'frais' }] }),
+  ] } };
+  const m = { title: 'Paiement des frais', date: '2027-03-15', kind: 'mentioned' as const, basis: 'm', priority: 'haute' as const, evidence: [{ document_id: 'B', page: 4, quote: 'frais' }] };
+  for (const order of [[A, B], [B, A]]) {
+    const out = mergeDeadlines([m], deadlinesFromExtractions(order, names), new Set(['A|2027-03-15', 'B|2027-03-15']));
+    assert.deepEqual(out.map((x) => [x.title, x.aliases ?? []]), [['Audience devant le tribunal', []], ['Paiement des frais', []]], order[0].document_id);
+  }
 });

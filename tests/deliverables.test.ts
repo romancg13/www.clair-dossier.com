@@ -306,3 +306,19 @@ test('hypothèse sous l’ancienne clé (alias) d’une échéance faite ou éca
   assert.doesNotMatch(await run([row]), /Délai de paiement/, 'faite');
   assert.doesNotMatch(await run([], [B]), /Délai de paiement/, 'écartée');
 });
+
+test('hypothèse d’une autre pièce sous un libellé générique déjà alias d’une échéance ouverte : toujours affichée', async () => {
+  const a = demoAnalysis();
+  const [P1, P2] = [DEMO_PIECES[0].id, DEMO_PIECES[1].id];
+  const B = deadlineKey('Échéance facture n° 12', '2027-03-15');
+  const A = deadlineKey('Paiement', '2027-03-15');
+  const cal = { title: 'Échéance facture n° 12', date: '2027-03-15', kind: 'mentioned' as const, nature: 'echeance_paiement' as const, basis: 'lue', priority: 'normale' as const, evidence: [{ document_id: P1, page: 1, quote: 'x' }], aliases: [A] };
+  const hyp = { title: 'Paiement', date: '2027-03-15', kind: 'hypothesis' as const, basis: 'facture 13 à 30 jours : à confirmer', priority: 'normale' as const, evidence: [{ document_id: P2, page: 2, quote: 'y' }] };
+  const row = { ai_key: B, title: 'Échéance facture n° 12', due_date: '2027-03-15', due_time: null, priority: 'normale' as const, done: false, user_edited: false, description: null };
+  const run = async (rows: typeof row[]) => {
+    const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, cal, hyp] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: rows });
+    return xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  };
+  assert.match(await run([row]), /;Paiement;/, 'échéance ouverte : l’hypothèse de l’autre pièce reste');
+  assert.match(await run([{ ...row, done: true, user_edited: true }]), /;Paiement;/, 'faite, mais autre pièce : reste');
+});

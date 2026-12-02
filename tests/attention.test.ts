@@ -316,3 +316,14 @@ test('hypothèse sous l’ancienne clé (alias) d’une échéance faite : aucun
   const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
   assert.doesNotMatch(text(buildAttention({ analysis, coverage: chain, today: '2027-03-01', documentNames: names, deadlines: [done] })), /Délai de paiement/);
 });
+
+test('hypothèse d’une autre pièce sous un libellé générique déjà alias d’une échéance ouverte : signalée', () => {
+  const A = '2027-03-15:paiement';
+  const analysis = empty({ deadlines: [
+    { title: 'Échéance facture n° 12', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: ev('p1'), aliases: [A] },
+    { title: 'Paiement', date: '2027-03-15', kind: 'hypothesis', basis: 'facture 13', priority: 'normale', evidence: ev('p2') },
+  ] });
+  const open = { title: 'Échéance facture n° 12', due_date: '2027-03-15', priority: 'normale' as const, done: false, ai_key: '2027-03-15:echeance-facture-n-12' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  assert.match(text(buildAttention({ analysis, coverage: chain, today: '2027-03-01', documentNames: names, deadlines: [open] })), /: Paiement/);
+});

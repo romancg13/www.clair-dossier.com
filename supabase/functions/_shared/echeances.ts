@@ -53,7 +53,7 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
         nature,
         evidence: uniqueEvidence(d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }))),
         documents: [x.document_id],
-        ...sameDayPages(dates, d),
+        ...sameDayPages(dates, d, x.document_id),
       };
       mine.push(dl);
     }
@@ -73,9 +73,9 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
  * Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. La même date
  * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci.
  */
-function sameDayPages(dates: ExtractedDate[], d: ExtractedDate): { sameDay?: (number | null)[] } {
+function sameDayPages(dates: ExtractedDate[], d: ExtractedDate, documentId: string): { sameDay?: string[] } {
   const key = deadlineKey(d.label ?? '', d.date);
-  const pages = dates.filter((o) => o.date === d.date && deadlineKey(o.label ?? '', o.date) !== key).map((o) => o.evidence.find((e) => e.page != null)?.page ?? null);
+  const pages = dates.filter((o) => o.date === d.date && deadlineKey(o.label ?? '', o.date) !== key).map((o) => `${documentId}|${o.evidence.find((e) => e.page != null)?.page ?? null}`);
   return pages.length ? { sameDay: pages } : {};
 }
 
@@ -92,6 +92,8 @@ function joinCopy(copy: AnalysisDeadline[], original: AnalysisDeadline[]): Analy
     used.add(twin);
     twin.evidence = uniqueEvidence([...twin.evidence, ...dl.evidence]);
     twin.documents = [...new Set([...(twin.documents ?? []), ...(dl.documents ?? [])])];
+    const sameDayAll = [...new Set([...(twin.sameDay ?? []), ...(dl.sameDay ?? [])])];
+    if (sameDayAll.length) twin.sameDay = sameDayAll;
     const own = keyOf(twin);
     twin.aliases = [...new Set([...(twin.aliases ?? []), keyOf(dl), ...(dl.aliases ?? [])])].filter((k) => k !== own);
     if (!twin.aliases.length) delete twin.aliases;
@@ -135,15 +137,15 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
     // dans une pièce ne sont jamais confondues (un doublon visible vaut mieux qu'un alias posé sur la mauvaise).
     // Pièce de la date : extraits de preuve ou pièce de lecture (un extrait écarté ne coupe pas le lien).
     const docs = new Set(m.evidence.map((e) => e.document_id));
-    const pagesCited = new Set(m.evidence.map((e) => e.page));
     const at = new Set(m.evidence.map((e) => `${e.document_id}|${e.page}`));
     const sameDoc = m.kind === 'mentioned' && m.date ? merged.filter((p) => p.date === m.date && (p.evidence.some((e) => docs.has(e.document_id)) || (p.documents ?? []).some((id) => docs.has(id)))) : [];
     const samePage = sameDoc.filter((p) => p.evidence.some((e) => at.has(`${e.document_id}|${e.page}`)));
-    // Libellé différent : rapprochement seulement sans autre date ce jour-là dans la pièce (pièce seule) ou sur la page
-    // citée (page), sinon une audience et un paiement du même jour seraient confondus ; dans le doute, deux lignes.
+    // Libellé différent : rapprochement seulement sans autre date ce jour-là dans les pièces citées (pièce seule) ou sur
+    // la page citée (page), sinon une audience et un paiement du même jour seraient confondus ; dans le doute, deux lignes.
+    const other = (p: AnalysisDeadline) => (p.sameDay ?? []).filter((s) => docs.has(s.slice(0, s.lastIndexOf('|'))));
     const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!))
-      ?? (sameDoc.length === 1 && !sameDoc[0].sameDay?.length ? sameDoc[0] : undefined)
-      ?? (samePage.length === 1 && !(samePage[0].sameDay ?? []).some((pg) => pg == null || pagesCited.has(pg)) ? samePage[0] : undefined);
+      ?? (sameDoc.length === 1 && !other(sameDoc[0]).length ? sameDoc[0] : undefined)
+      ?? (samePage.length === 1 && !other(samePage[0]).some((s) => s.endsWith('|null') || at.has(s)) ? samePage[0] : undefined);
     if (!twin) { extra.push(unwritten(m, written) ? { ...m, kind: 'hypothesis', basis: `${m.basis} — date non retrouvée dans la lecture de la pièce citée : à confirmer.` } : m); continue; }
     const own = deadlineKey(twin.title, twin.date!);
     for (const alias of [deadlineKey(m.title, m.date!), ...(m.aliases ?? [])]) if (alias !== own && !twin.aliases.includes(alias)) twin.aliases.push(alias);
@@ -217,12 +219,20 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
 export const isCalendarDeadline = (d: AnalysisDeadline) => d.date != null && isRealDay(d.date) && !(d.kind === 'hypothesis' && !d.nature);
 
 /**
- * Hypothèse dont la clé est l'ancienne clé (alias) d'une autre échéance de l'analyse : la même obligation, déjà tenue par
- * celle-ci (sa ligne, faite, corrigée ou écartée). Jamais affichée en double, ni « à confirmer » à côté d'une échéance faite.
+ * Hypothèse du modèle sous l'ancienne clé (alias) d'une échéance faite, corrigée ou écartée (`closed` : clés de ces
+ * lignes et clés écartées) : la même obligation, déjà tenue ; jamais « à confirmer » à côté. Seulement si elle cite une
+ * pièce de cette échéance ou ne cite rien : sous un libellé générique (« Paiement »), l'hypothèse d'une autre pièce est
+ * une autre obligation et reste affichée. Limite : une hypothèse sans source sous ce libellé est masquée.
  */
-export function withoutAliasedHypotheses<T extends AnalysisDeadline>(deadlines: T[]): T[] {
-  const aliases = new Set(deadlines.flatMap((d) => d.aliases ?? []));
-  return deadlines.filter((d) => isCalendarDeadline(d) || !d.date || !aliases.has(deadlineKey(d.title, d.date)));
+export function withoutAliasedHypotheses<T extends AnalysisDeadline>(deadlines: T[], closed: ReadonlySet<string>): T[] {
+  const docsOf = (d: AnalysisDeadline) => new Set([...d.evidence.map((e) => e.document_id), ...(d.documents ?? [])]);
+  const holders = deadlines.filter((d) => d.date && d.aliases?.length && (closed.has(deadlineKey(d.title, d.date)) || d.aliases.some((k) => closed.has(k))));
+  return deadlines.filter((h) => {
+    if (isCalendarDeadline(h) || !h.date) return true;
+    const key = deadlineKey(h.title, h.date);
+    const mine = docsOf(h);
+    return !holders.some((d) => d !== h && d.aliases!.includes(key) && (mine.size === 0 || [...docsOf(d)].some((id) => mine.has(id))));
+  });
 }
 
 export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: string; due_date: string; priority: AnalysisDeadline['priority']; description: string }
