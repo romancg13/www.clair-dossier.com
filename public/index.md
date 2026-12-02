@@ -1,27 +1,50 @@
 ---
-title: "ClairDossier — Votre dossier administratif et juridique, clair, structuré et suivi"
-description: "Plateforme legaltech française pour les PME, artisans, entreprises individuelles et professions libérales."
+title: "ClairDossier — Dossiers juridiques organisés, temps retrouvé"
+description: "ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive."
 url: https://www.clair-dossier.com/
 ---
 
-# ClairDossier
+# ClairDossier organise et analyse vos documents pour vous faire gagner du temps.
 
-**Votre dossier administratif et juridique, clair, structuré et suivi.**
+Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
-Centralisez vos documents, retrouvez vos dossiers et suivez vos échéances au même endroit. Pour les entreprises, indépendants et cabinets.
+> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
-## Comment ça fonctionne
+## Du dépôt au résultat, en cinq étapes
 
-1. **Déposez vos documents** — devis, factures, courriers, photos rejoignent votre dossier, dans un espace privé.
-2. **Organisez votre dossier** — création guidée en 5 étapes (profil, nature, informations, pièces, récapitulatif), relue par vous avant validation.
-3. **Suivez l'essentiel** — état du suivi, échéances et prochaine action sur la page du dossier. Rappels automatiques : à l'étude.
+1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
+2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
+3. **Les informations sont organisées.** Faits, dates et échéances sont classés, chacun relié à sa pièce source.
+4. **Votre dossier est actualisé.** Une nouvelle pièce relance l’analyse. Vos documents restent disponibles.
+5. **Vous consultez vos résultats.** Six documents à voir ou à télécharger.
+
+## Les six documents (comptes où l'analyse est activée)
+
+- **Résumé IA** (PDF, DOCX) — L’essentiel, sources citées. Synthèse courte et détaillée, faits sourcés, points d’attention et prochaines actions.
+- **Tableau de bord** (PDF) — Échéances et pièces manquantes. Vue d’ensemble : couverture documentaire, échéances proches, contradictions, pièces manquantes.
+- **Chronologie** (PDF, XLSX, CSV) — Les faits dans l’ordre. Événements datés et sourcés, date du document distinguée de la date de l’événement.
+- **Dates modifiables** (XLSX, CSV) — Corriger une date, historique gardé. Date extraite, date retenue, motif, source, auteur et historique des corrections.
+- **Échéances et calendrier** (PDF, ICS, XLSX) — Dates à tenir, pour votre agenda. Dates mentionnées, calculées ou à confirmer ; calendrier ICS à importer.
+- **Relances e-mails** (DOCX, PDF) — Brouillons, jamais envoyés à votre place. Projets de messages contextualisés — brouillons, jamais envoyés automatiquement.
+
+Documents générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources et restent à vérifier. Ni conseil ni acte juridique. ClairDossier n'est pas un cabinet d'avocats et ne donne pas de conseil juridique.
+
+## Le travail répétitif est automatisé. Vous gardez la maîtrise de vos décisions.
+
+- Relances : ce sont des brouillons, vous les envoyez vous-même
+- Envois à des tiers : rien ne part sans votre validation
+- Paiements : aucun paiement n'est déclenché
+- Décisions juridiques : sous votre contrôle ou celui de votre professionnel
 
 ## Garanties
 
 - Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)
 - Pièces en stockage privé, ouvertes par des liens signés temporaires
-- Aucun envoi automatique à un tiers : vous transmettez le dossier vous-même (CGV, art. 6)
-- Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite
+- Données hébergées dans l'Union européenne (Francfort)
+- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt
+- Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite ; conditions : https://www.clair-dossier.com/cgv et https://www.clair-dossier.com/politique-confidentialite
+
+Création guidée en 5 étapes : profil, nature, informations, pièces, récapitulatif.
 
 ## Suivi du dossier — 4 états
 
@@ -60,35 +83,41 @@ Détail complet : https://www.clair-dossier.com/tarifs
 
 ### Qui prépare les dossiers sur ClairDossier ?
 
-C'est vous. ClairDossier vous guide pour constituer votre dossier en 5 étapes (profil, nature, informations, dépôt des pièces, récapitulatif) et le garder organisé. L'outil structure et conserve votre dossier dans un espace privé ; vous restez seul maître de son contenu et de ce que vous en faites.
+Vous. ClairDossier vous guide en 5 étapes (profil, nature, informations, pièces, récapitulatif) et garde votre dossier dans un espace privé. Vous restez maître de son contenu.
 
 ### Mes données sont-elles vraiment sécurisées ?
 
-Vos échanges passent en HTTPS (chiffrement en transit) et vos données sont chiffrées au repos côté hébergeur. Vos pièces sont déposées dans un stockage privé, accessible uniquement après authentification, via des liens temporaires. Chaque compte est isolé des autres, et nos sous-traitants techniques sont nommés sur la page Sécurité.
+Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.
 
-### Suis-je obligé de passer par un tiers via ClairDossier ?
+### Dois-je passer par un intermédiaire ?
 
-Non. ClairDossier vous sert à constituer et organiser votre dossier, enregistré dans votre compte. Vous le transmettez ensuite vous-même, quand vous le décidez, au destinataire de votre choix. Rien n'est envoyé sans votre action explicite, et vous n'êtes obligé de passer par aucun intermédiaire imposé.
+Non. Vous transmettez vous-même votre dossier, à qui vous voulez, quand vous le décidez. Rien n'est envoyé sans votre action.
 
 ### Comment je récupère ou partage mes dossiers ?
 
-Depuis la liste de vos dossiers, ouvrez la page détail « Suivi du dossier » : vous y consultez les 4 états du suivi, téléchargez chaque pièce et voyez les échéances. Quand vous le souhaitez, vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix — rien ne part automatiquement.
+Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.
 
 ### Comment je suis l'avancement de mon dossier ?
 
-La page détail « Suivi du dossier » affiche 4 états cliquables : dossier créé, traitement en cours, documents disponibles, dossier clôturé. Vous y voyez où en est votre dossier, les pièces déjà déposées (téléchargeables) et les échéances à venir. Si une pièce manque, vous complétez le dossier directement depuis l'app, puis vous le transmettez quand il est prêt.
+La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Vous y retrouvez vos pièces et vos échéances. Une pièce manque ? Ajoutez-la depuis cette page.
+
+### L'analyse automatique est-elle disponible sur mon compte ?
+
+Pas encore sur tous les comptes : elle ouvre progressivement, compte par compte (phase pilote). Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue. L'analyse est confiée au sous-traitant Anthropic (États-Unis), donc hors de l'Union européenne. Les documents sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Conditions complètes : CGV, article 6.
 
 ### La facturation est par utilisateur ou par dossier ?
 
-Par formule, selon le nombre de dossiers. Les formules Essentiel à Business PME 50 incluent un nombre défini de dossiers ; les plans Pro et Premium passent en dossiers illimités. Chaque abonnement correspond aujourd'hui à un compte utilisateur. Vous montez en gamme quand votre volume augmente — jamais pénalisé à l'usage.
+Par formule, selon le nombre de dossiers. De Essentiel à Business PME 50, le nombre de dossiers est défini ; Pro et Premium sont en dossiers illimités. Un abonnement correspond aujourd'hui à un compte utilisateur.
 
 ### Puis-je récupérer mes pièces et mon dossier ?
 
-Oui. Depuis la page détail du dossier, chaque pièce déposée est téléchargeable. Vous pouvez ainsi transmettre le dossier au destinataire de votre choix, au moment où vous le décidez. Pour une copie complète de vos données personnelles, une demande d'export RGPD est possible via le contact (traitement sous 30 jours).
+Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est activée, les six documents aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).
 
 ### Conformité RGPD : comment exercer mes droits sur mes données ?
 
-Vos données sont chiffrées au repos chez notre hébergeur, et chaque compte est isolé des autres. Vous gardez vos droits d'accès, d'export et de suppression : il suffit d'en faire la demande via le contact. Une demande est traitée dans un délai raisonnable, sous 30 jours.
+Demandez l'accès, l'export ou la suppression de vos données via le contact. Réponse sous 30 jours.
+
+ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.
 
 ## Contact
 

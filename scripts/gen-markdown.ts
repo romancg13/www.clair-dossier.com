@@ -26,6 +26,7 @@ import {
 } from '../src/data/pricing';
 import { TIMELINE_STEPS } from '../packages/core/src/dossiers';
 import { TUNNEL_STEPS } from '../src/components/landing/demo-dossier';
+import { DELIVERABLES, JOURNEY } from '../src/components/landing/demo-ultratech';
 import {
   TRUST_UPDATED,
   openTodos,
@@ -59,29 +60,43 @@ function footer(path: string): string {
 function generateHome(): void {
   const lines: string[] = [
     '---',
-    'title: "ClairDossier — Votre dossier administratif et juridique, clair, structuré et suivi"',
-    'description: "Plateforme legaltech française pour les PME, artisans, entreprises individuelles et professions libérales."',
+    'title: "ClairDossier — Dossiers juridiques organisés, temps retrouvé"',
+    'description: "ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive."',
     `url: ${SITE}/`,
     '---',
     '',
-    '# ClairDossier',
+    '# ClairDossier organise et analyse vos documents pour vous faire gagner du temps.',
     '',
-    '**Votre dossier administratif et juridique, clair, structuré et suivi.**',
+    'Vous n\'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.',
     '',
-    'Centralisez vos documents, retrouvez vos dossiers et suivez vos échéances au même endroit. Pour les entreprises, indépendants et cabinets.',
+    '> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n\'est lue.',
     '',
-    '## Comment ça fonctionne',
+    '## Du dépôt au résultat, en cinq étapes',
     '',
-    `1. **Déposez vos documents** — devis, factures, courriers, photos rejoignent votre dossier, dans un espace privé.`,
-    `2. **Organisez votre dossier** — création guidée en ${TUNNEL_STEPS.length} étapes (${TUNNEL_STEPS.join(', ').toLowerCase()}), relue par vous avant validation.`,
-    '3. **Suivez l\'essentiel** — état du suivi, échéances et prochaine action sur la page du dossier. Rappels automatiques : à l\'étude.',
+    ...JOURNEY.map((s, i) => `${i + 1}. **${s.title}** ${s.body}`),
+    '',
+    '## Les six documents (comptes où l\'analyse est activée)',
+    '',
+    ...DELIVERABLES.map((d) => `- **${d.label}** (${d.formats.join(', ').toUpperCase()}) — ${d.use}. ${d.description}`),
+    '',
+    'Documents générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources et restent à vérifier. Ni conseil ni acte juridique. ClairDossier n\'est pas un cabinet d\'avocats et ne donne pas de conseil juridique.',
+    '',
+    '## Le travail répétitif est automatisé. Vous gardez la maîtrise de vos décisions.',
+    '',
+    '- Relances : ce sont des brouillons, vous les envoyez vous-même',
+    '- Envois à des tiers : rien ne part sans votre validation',
+    '- Paiements : aucun paiement n\'est déclenché',
+    '- Décisions juridiques : sous votre contrôle ou celui de votre professionnel',
     '',
     '## Garanties',
     '',
     '- Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)',
     '- Pièces en stockage privé, ouvertes par des liens signés temporaires',
-    '- Aucun envoi automatique à un tiers : vous transmettez le dossier vous-même (CGV, art. 6)',
-    `- Sous-traitants techniques nommés sur ${SITE}/securite`,
+    '- Données hébergées dans l\'Union européenne (Francfort)',
+    '- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l\'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt',
+    `- Sous-traitants techniques nommés sur ${SITE}/securite ; conditions : ${SITE}/cgv et ${SITE}/politique-confidentialite`,
+    '',
+    `Création guidée en ${TUNNEL_STEPS.length} étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}.`,
     '',
   ];
 
@@ -124,6 +139,9 @@ function generateHome(): void {
     lines.push(q.answer);
     lines.push('');
   }
+
+  lines.push('ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.');
+  lines.push('');
 
   lines.push('## Contact');
   lines.push('');

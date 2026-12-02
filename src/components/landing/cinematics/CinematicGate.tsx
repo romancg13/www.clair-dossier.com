@@ -23,9 +23,11 @@ import { useQuality } from './hooks/useQuality';
  *  1. Pré-rendu : rend un conteneur vide (aucune frontière Suspense dans le
  *     HTML statique, aucun écart d'hydratation : le premier rendu client rend
  *     exactement la même chose).
- *  2. Chemin critique : le moteur 3D n'est importé qu'après le chargement de
- *     la page (event `load`) ET un temps d'inactivité (requestIdleCallback),
- *     ou à l'approche de la section pour les scènes non-hero.
+ *  2. Chemin critique : le moteur 3D n'est JAMAIS importé avant le chargement
+ *     de la page (event `load`) ET un temps d'inactivité (requestIdleCallback) —
+ *     sur tactile, avant la première interaction. Les scènes non-hero attendent
+ *     EN PLUS l'approche de leur section (V3 : une scène placée juste sous le
+ *     hero ne part plus dès l'hydratation).
  *  3. Qualité : tier `fallback` → rien n'est chargé (la composition HTML/CSS
  *     existante reste seule). Flag VITE_CINEMATICS=false → idem.
  *  4. Contextes vivants : au plus MAX_LIVE canvas montés simultanément ; les
@@ -125,21 +127,18 @@ export function CinematicGate({
 
   const enabled = CINEMATICS && quality.tier !== 'fallback';
 
-  // 1. Armement : hero → load + idle ; lazy → approche, avec hystérésis.
+  // 1. Armement : toujours load + idle (première interaction sur tactile) ;
+  //    lazy → en plus, approche de la section, avec hystérésis.
   useEffect(() => {
     if (!enabled) return;
-    if (priority === 'hero') {
-      const coarse = window.matchMedia('(pointer: coarse)').matches;
-      return coarse ? afterFirstInteraction(() => setArmed(true)) : afterLoad(() => setArmed(true));
-    }
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const cancelArm = (coarse ? afterFirstInteraction : afterLoad)(() => setArmed(true));
+    if (priority === 'hero') return cancelArm;
     const host = hostRef.current;
-    if (!host) return;
+    if (!host) return cancelArm;
     const nearIo = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          setArmed(true);
-        }
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
       },
       { rootMargin: `${nearMargin} 0px` },
     );
@@ -152,6 +151,7 @@ export function CinematicGate({
     nearIo.observe(host);
     farIo.observe(host);
     return () => {
+      cancelArm();
       nearIo.disconnect();
       farIo.disconnect();
     };

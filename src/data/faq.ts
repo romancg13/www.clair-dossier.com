@@ -9,48 +9,54 @@ export const homeFaq: FaqEntry[] = [
     id: "qui-valide",
     question: "Qui prépare les dossiers sur ClairDossier ?",
     answer:
-      "C'est vous. ClairDossier vous guide pour constituer votre dossier en 5 étapes (profil, nature, informations, dépôt des pièces, récapitulatif) et le garder organisé. L'outil structure et conserve votre dossier dans un espace privé ; vous restez seul maître de son contenu et de ce que vous en faites.",
+      "Vous. ClairDossier vous guide en 5 étapes (profil, nature, informations, pièces, récapitulatif) et garde votre dossier dans un espace privé. Vous restez maître de son contenu.",
   },
   {
     id: "donnees-securisees",
     question: "Mes données sont-elles vraiment sécurisées ?",
     answer:
-      "Vos échanges passent en HTTPS (chiffrement en transit) et vos données sont chiffrées au repos côté hébergeur. Vos pièces sont déposées dans un stockage privé, accessible uniquement après authentification, via des liens temporaires. Chaque compte est isolé des autres, et nos sous-traitants techniques sont nommés sur la page Sécurité.",
+      "Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.",
   },
   {
     id: "obligation-avocat",
-    question: "Suis-je obligé de passer par un tiers via ClairDossier ?",
+    question: "Dois-je passer par un intermédiaire ?",
     answer:
-      "Non. ClairDossier vous sert à constituer et organiser votre dossier, enregistré dans votre compte. Vous le transmettez ensuite vous-même, quand vous le décidez, au destinataire de votre choix. Rien n'est envoyé sans votre action explicite, et vous n'êtes obligé de passer par aucun intermédiaire imposé.",
+      "Non. Vous transmettez vous-même votre dossier, à qui vous voulez, quand vous le décidez. Rien n'est envoyé sans votre action.",
   },
   {
     id: "compatible-cabinet",
     question: "Comment je récupère ou partage mes dossiers ?",
     answer:
-      "Depuis la liste de vos dossiers, ouvrez la page détail « Suivi du dossier » : vous y consultez les 4 états du suivi, téléchargez chaque pièce et voyez les échéances. Quand vous le souhaitez, vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix — rien ne part automatiquement.",
+      "Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.",
   },
   {
     id: "refus-avocat",
     question: "Comment je suis l'avancement de mon dossier ?",
     answer:
-      "La page détail « Suivi du dossier » affiche 4 états cliquables : dossier créé, traitement en cours, documents disponibles, dossier clôturé. Vous y voyez où en est votre dossier, les pièces déjà déposées (téléchargeables) et les échéances à venir. Si une pièce manque, vous complétez le dossier directement depuis l'app, puis vous le transmettez quand il est prêt.",
+      "La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Vous y retrouvez vos pièces et vos échéances. Une pièce manque ? Ajoutez-la depuis cette page.",
+  },
+  {
+    id: "analyse-automatique",
+    question: "L'analyse automatique est-elle disponible sur mon compte ?",
+    answer:
+      "Pas encore sur tous les comptes : elle ouvre progressivement, compte par compte (phase pilote). Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue. L'analyse est confiée au sous-traitant Anthropic (États-Unis), donc hors de l'Union européenne. Les documents sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Conditions complètes : CGV, article 6.",
   },
   {
     id: "tarification-cabinet",
     question: "La facturation est par utilisateur ou par dossier ?",
     answer:
-      "Par formule, selon le nombre de dossiers. Les formules Essentiel à Business PME 50 incluent un nombre défini de dossiers ; les plans Pro et Premium passent en dossiers illimités. Chaque abonnement correspond aujourd'hui à un compte utilisateur. Vous montez en gamme quand votre volume augmente — jamais pénalisé à l'usage.",
+      "Par formule, selon le nombre de dossiers. De Essentiel à Business PME 50, le nombre de dossiers est défini ; Pro et Premium sont en dossiers illimités. Un abonnement correspond aujourd'hui à un compte utilisateur.",
   },
   {
     id: "export-possible",
     question: "Puis-je récupérer mes pièces et mon dossier ?",
     answer:
-      "Oui. Depuis la page détail du dossier, chaque pièce déposée est téléchargeable. Vous pouvez ainsi transmettre le dossier au destinataire de votre choix, au moment où vous le décidez. Pour une copie complète de vos données personnelles, une demande d'export RGPD est possible via le contact (traitement sous 30 jours).",
+      "Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est activée, les six documents aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).",
   },
   {
     id: "rgpd-donnees",
     question: "Conformité RGPD : comment exercer mes droits sur mes données ?",
     answer:
-      "Vos données sont chiffrées au repos chez notre hébergeur, et chaque compte est isolé des autres. Vous gardez vos droits d'accès, d'export et de suppression : il suffit d'en faire la demande via le contact. Une demande est traitée dans un délai raisonnable, sous 30 jours.",
+      "Demandez l'accès, l'export ou la suppression de vos données via le contact. Réponse sous 30 jours.",
   },
 ];

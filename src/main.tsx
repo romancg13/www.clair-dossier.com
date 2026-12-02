@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App, { preloadForPath } from './App';
 import { AuthProvider } from './lib/auth';
 import { initAnalytics } from './lib/analytics';
+import { appPath, routerBasename } from './lib/base-path';
 import './index.css';
 
 // Mesure d'audience sans cookie (Lot 2.1) — no-op tant que
@@ -17,7 +18,7 @@ if (!container) throw new Error('Missing #root element');
 
 const app = (
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
       <AuthProvider>
         <App />
         <MiseAJourDisponible />
@@ -33,7 +34,7 @@ const app = (
 // classique, comportement inchangé.
 demarrerPwa();
 if (container.firstElementChild) {
-  void preloadForPath(window.location.pathname).finally(() => hydrateRoot(container, app));
+  void preloadForPath(appPath(window.location.pathname, import.meta.env.BASE_URL)).finally(() => hydrateRoot(container, app));
 } else {
   createRoot(container).render(app);
 }

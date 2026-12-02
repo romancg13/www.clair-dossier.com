@@ -12,7 +12,7 @@ export function FaqBlock({ entries = homeFaq }: { entries?: FaqEntry[] }) {
             Foire aux questions
           </p>
           <h2 className="mt-3 font-display text-4xl font-semibold leading-tight text-navy-900 sm:text-5xl">
-            {entries === homeFaq ? 'Huit questions qui reviennent.' : 'Questions fréquentes.'}
+            {entries === homeFaq ? 'Les questions qui reviennent.' : 'Questions fréquentes.'}
           </h2>
         </div>
 
