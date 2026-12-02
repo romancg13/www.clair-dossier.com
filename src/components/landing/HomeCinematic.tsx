@@ -53,9 +53,9 @@ const faqSchema = {
   })),
 };
 
-const HOME_TITLE = 'ClairDossier — Vos dossiers organisés, votre temps retrouvé';
+const HOME_TITLE = 'ClairDossier — Dossiers juridiques organisés, temps retrouvé';
 const HOME_DESCRIPTION =
-  'ClairDossier centralise, organise et analyse vos documents : informations essentielles, échéances et résultats de votre dossier, dans un seul espace privé.';
+  'ClairDossier organise vos dossiers administratifs et juridiques : pièces, échéances et résultats dans un espace privé. Analyse automatique en pilote.';
 
 export function HomeCinematic() {
   return (

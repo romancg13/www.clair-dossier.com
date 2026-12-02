@@ -13,7 +13,7 @@ export function FinalCinematic() {
     <section aria-labelledby="final-titre" className="relative isolate overflow-hidden bg-navy-900 text-cream-50">
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-500/60 to-transparent" />
       <div className="mx-auto max-w-5xl px-5 py-24 text-center sm:px-8 sm:py-28 lg:px-12 lg:py-32">
-        <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-400">ClairDossier Ultra-Tech</p>
+        <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-400">ClairDossier</p>
         <h2 id="final-titre" className="mx-auto mt-4 max-w-4xl font-display text-[clamp(2.3rem,5.2vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
           Votre intelligence professionnelle. <span className="text-gold-400">Votre temps retrouvé.</span>
         </h2>

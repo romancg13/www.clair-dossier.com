@@ -23,13 +23,13 @@ const AUTOMATIQUE = [
 
 const SOUS_ACCORD = [
   { title: 'Envois à des tiers', body: 'Les relances sont des brouillons. Vous les relisez et les envoyez vous-même.' },
-  { title: 'Validations juridiques', body: 'Les dates incertaines restent « à confirmer » tant que vous, ou un professionnel, ne les avez pas vérifiées.' },
+  { title: 'Validations juridiques', body: 'Les dates incertaines restent « à confirmer » tant que vous, ou un professionnel, ne les avez pas vérifiées.' },
   { title: 'Paiements', body: 'ClairDossier n’en déclenche aucun.' },
   { title: 'Engagements', body: 'Aucune signature, aucun accord donné à votre place.' },
 ];
 
 const PILOTE =
-  'Ouverture progressive : l’analyse n’est pas encore disponible sur tous les comptes. Elle suppose votre acceptation expresse, désactivable à tout moment dans « Mon compte », et un abonnement actif. Sans acceptation, aucune pièce n’est lue.';
+  'Ouverture progressive (pilote) : sur acceptation expresse et abonnement actif (CGV, art. 6). Sans acceptation, aucune pièce n’est lue.';
 
 export function AutomationChapter() {
   return (
@@ -81,7 +81,6 @@ const CAPACITES = [
   'Comparer des éléments du dossier',
   'Préparer une relance, en brouillon',
   'Retrouver vos six documents',
-  'Proposer un rappel, créé après votre confirmation',
 ];
 
 export function AssistantChapter() {
@@ -119,9 +118,8 @@ export function AssistantChapter() {
           </div>
 
           <p className="mt-10 text-[0.8rem] leading-relaxed text-silver-400">
-            En pilote : réservé aux comptes ouverts au pilote, ayant accepté l’analyse et disposant d’un abonnement
-            actif. Réponses générées par
-            intelligence artificielle, à vérifier ; elles ne constituent pas un conseil juridique.
+            En pilote : réservé aux comptes ouverts au pilote. Réponses générées par intelligence artificielle,
+            à vérifier ; elles ne constituent pas un conseil juridique.
           </p>
         </div>
 
@@ -129,7 +127,7 @@ export function AssistantChapter() {
           <div className="rounded-2xl border border-cream-50/10 bg-navy-950/50 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-50/10 pb-3">
               <span className="text-sm font-semibold">ClairDossier IA</span>
-              <span className="font-mono text-[0.6rem] uppercase tracking-[0.16em] text-silver-400">{DEMO_LABEL}</span>
+              <span className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-silver-400">{DEMO_LABEL}</span>
             </div>
             <ul className="mt-4 space-y-3">
               {DEMO_UT.assistant.map((turn) => (

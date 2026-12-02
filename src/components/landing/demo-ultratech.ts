@@ -9,7 +9,8 @@
  *  - formats des documents = fichiers réellement produits (deliverables.ts),
  *    vérifié par tests/home-landing.test.ts ;
  *  - l'analyse automatique et l'assistant sont en pilote : la page le dit à
- *    chaque endroit où elle les montre (voir HeroCinematic, DemoParcours).
+ *    chaque endroit où elle les montre (HeroCinematic, DemoParcours,
+ *    ProductChapters, FAQ « analyse-automatique »).
  */
 
 import { DELIVERABLE_CATALOG, KIND_LABEL, type DeliverableKey } from '../../../supabase/functions/_shared/analysis-model.ts';
@@ -36,7 +37,8 @@ export const DOSSIER_TABS = ["Vue d'ensemble", 'Pièces', 'Échéances', 'Tablea
 export type UtPiece = { name: string; type: DemoDocType; meta: string };
 
 export const DEMO_UT = {
-  title: 'Impayé chantier — facture F-2026-118',
+  // U+2060 (gluon) après chaque trait d'union : la référence ne se coupe pas en fin de ligne.
+  title: 'Impayé chantier — facture F-\u20602026-\u2060118',
   category: 'Facture / paiement',
   updated: '2 déc. 2026',
   revision: 2,
@@ -61,7 +63,7 @@ export const DEMO_UT = {
     {
       date: '15 déc. 2026',
       iso: '2026-12-15',
-      title: 'Échéance de paiement de la facture F-2026-118',
+      title: 'Échéance de paiement de la facture F-\u20602026-\u2060118',
       origin: KIND_LABEL.mentioned,
       source: 'Facture F-2026-118.pdf, p. 1',
     },
@@ -83,7 +85,7 @@ export const DEMO_UT = {
     { from: 'vous', text: 'Prépare une relance pour le client.' },
     {
       from: 'ia',
-      text: 'Brouillon prêt dans « Relances e-mails ». Rien n’est envoyé : relisez-le, puis envoyez-le vous-même.',
+      text: 'Voici le brouillon de relance tiré de votre document « Relances e-mails ». Rien n’est envoyé : relisez-le, puis envoyez-le vous-même.',
       source: 'Facture F-2026-118.pdf',
     },
   ],
@@ -119,6 +121,6 @@ export const JOURNEY = [
   {
     id: 'resultats',
     title: 'Consultation des résultats',
-    body: 'Six documents à voir ou télécharger, et ClairDossier IA pour poser vos questions.',
+    body: 'Six documents à voir ou télécharger, et ClairDossier IA pour poser vos questions (comptes pilotes).',
   },
 ] as const;

@@ -1,14 +1,14 @@
 ---
-title: "ClairDossier — Vos dossiers organisés, votre temps retrouvé"
-description: "ClairDossier centralise, organise et analyse vos documents : informations essentielles, échéances et résultats de votre dossier, dans un seul espace privé."
+title: "ClairDossier — Dossiers juridiques organisés, temps retrouvé"
+description: "ClairDossier organise vos dossiers administratifs et juridiques : pièces, échéances et résultats dans un espace privé. Analyse automatique en pilote."
 url: https://www.clair-dossier.com/
 ---
 
-# ClairDossier Ultra-Tech
+# Vos documents sont déposés. Votre dossier prend forme automatiquement.
 
-**Vos documents sont déposés. Votre dossier prend forme automatiquement.**
+ClairDossier centralise et organise vos documents. Sur les comptes ouverts au pilote, il les analyse : informations essentielles, échéances et résultats de votre dossier, dans un seul espace.
 
-ClairDossier centralise, organise et analyse vos documents pour vous permettre de retrouver rapidement les informations essentielles, les échéances et les résultats de votre dossier dans un seul espace.
+Plus de tri, de recopie ni de recherche de dates : vous consultez le résultat.
 
 > Analyse automatique en ouverture progressive (pilote) : activée compte par compte, après votre acceptation expresse et avec un abonnement actif (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
@@ -18,7 +18,7 @@ ClairDossier centralise, organise et analyse vos documents pour vous permettre d
 2. **Traitement** — Les pièces sont lues. L’avancement affiché est réel : pièces lues sur pièces déposées.
 3. **Analyse et organisation** — Faits, dates et échéances sont extraits, classés par nature et rattachés à leur pièce source.
 4. **Actualisation** — Chaque nouvelle pièce relance l’analyse. Vos documents restent disponibles pendant la mise à jour.
-5. **Consultation des résultats** — Six documents à voir ou télécharger, et ClairDossier IA pour poser vos questions.
+5. **Consultation des résultats** — Six documents à voir ou télécharger, et ClairDossier IA pour poser vos questions (comptes pilotes).
 
 ## Les six documents (comptes où l'analyse est activée)
 
@@ -29,7 +29,7 @@ ClairDossier centralise, organise et analyse vos documents pour vous permettre d
 - **Échéances et calendrier** (PDF, ICS, XLSX) — Dates mentionnées, calculées ou à confirmer ; calendrier ICS à importer.
 - **Relances e-mails** (DOCX, PDF) — Projets de messages contextualisés — brouillons, jamais envoyés automatiquement.
 
-Documents générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources et restent à vérifier. Ils ne constituent pas un conseil juridique.
+Documents générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources et restent à vérifier. Ils ne constituent ni un conseil juridique, ni un acte juridique. ClairDossier n'est ni un cabinet d'avocats ni un service de conseil juridique.
 
 ## Soumis à votre accord
 
@@ -41,7 +41,7 @@ Documents générés par intelligence artificielle, sans relecture humaine : ils
 - Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)
 - Pièces en stockage privé, ouvertes par des liens signés temporaires
 - Données hébergées dans l'Union européenne (Francfort)
-- Analyse confiée au sous-traitant Anthropic (États-Unis), uniquement si vous l'avez acceptée
+- Analyse confiée au sous-traitant Anthropic (États-Unis), uniquement si vous l'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt
 - Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite
 
 Création guidée en 5 étapes : profil, nature, informations, pièces, récapitulatif.
@@ -99,7 +99,7 @@ Depuis la liste de vos dossiers, ouvrez la page détail « Suivi du dossier » :
 
 ### Comment je suis l'avancement de mon dossier ?
 
-La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Le détail des quatre étapes (dossier créé, traitement en cours, documents disponibles, dossier clôturé) s'ouvre à la demande. Vous y retrouvez aussi vos pièces, téléchargeables, et vos échéances. Si une pièce manque, vous l'ajoutez directement : elle est prise en compte dès son dépôt.
+La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Le détail des quatre étapes (dossier créé, traitement en cours, documents disponibles, dossier clôturé) s'ouvre à la demande. Vous y retrouvez aussi vos pièces, téléchargeables, et vos échéances. Si une pièce manque, vous l'ajoutez directement depuis la page du dossier.
 
 ### L'analyse automatique est-elle disponible sur mon compte ?
 

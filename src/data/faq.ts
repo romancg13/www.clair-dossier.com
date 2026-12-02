@@ -33,7 +33,7 @@ export const homeFaq: FaqEntry[] = [
     id: "refus-avocat",
     question: "Comment je suis l'avancement de mon dossier ?",
     answer:
-      "La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Le détail des quatre étapes (dossier créé, traitement en cours, documents disponibles, dossier clôturé) s'ouvre à la demande. Vous y retrouvez aussi vos pièces, téléchargeables, et vos échéances. Si une pièce manque, vous l'ajoutez directement : elle est prise en compte dès son dépôt.",
+      "La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Le détail des quatre étapes (dossier créé, traitement en cours, documents disponibles, dossier clôturé) s'ouvre à la demande. Vous y retrouvez aussi vos pièces, téléchargeables, et vos échéances. Si une pièce manque, vous l'ajoutez directement depuis la page du dossier.",
   },
   {
     id: "analyse-automatique",

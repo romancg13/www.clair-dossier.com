@@ -12,8 +12,8 @@ export const DEMO_ANCHOR = 'demonstration';
  * Le H1 s'affiche immédiatement (élément LCP) ; seule la carte produit entre
  * en CSS (.rise-in, neutralisé en mouvement réduit).
  *
- * Exactitude : l'analyse automatique est en pilote (ai_auto_gate) — la mention
- * « ouverture progressive » est placée sous les CTA, à côté de la promesse.
+ * Exactitude : l'analyse automatique est en pilote (ai_auto_gate) — l'introduction le
+ * dit avant les CTA ; le détail (acceptation, abonnement, CGV) suit les CTA.
  */
 export function HeroCinematic() {
   const { session } = useAuth();
@@ -43,10 +43,20 @@ export function HeroCinematic() {
           </h1>
 
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
-            ClairDossier centralise, organise et analyse vos documents pour vous permettre de retrouver
-            rapidement les informations essentielles, les échéances et les résultats de votre dossier dans
-            un seul espace.
+            ClairDossier centralise et organise vos documents. Sur les comptes ouverts au pilote, il les analyse :
+            informations essentielles, échéances et résultats de votre dossier, dans un seul espace.
           </p>
+          <p className="mt-3 max-w-xl text-[1.05rem] font-medium text-navy-900">
+            Plus de tri, de recopie ni de recherche de dates : vous consultez le résultat.
+          </p>
+          {/* Sous lg, la carte passe sous les CTA : les six documents restent identifiables dès le premier écran. */}
+          <ul aria-label="Les six documents produits" className="mt-4 flex flex-wrap gap-1.5 lg:hidden">
+            {DELIVERABLES.map((d) => (
+              <li key={d.key} className="rounded-full border hairline bg-white px-2.5 py-1 text-[0.75rem] font-medium text-navy-900">
+                {d.label}
+              </li>
+            ))}
+          </ul>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
@@ -69,8 +79,8 @@ export function HeroCinematic() {
 
           <p className="mt-5 text-[0.8rem] text-slate-500">Compte gratuit · Sans engagement</p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
-            Analyse automatique en ouverture progressive : activée compte par compte, après votre accord
-            exprès et avec un abonnement actif (
+            Analyse automatique en ouverture progressive : activée compte par compte, après votre
+            acceptation expresse et avec un abonnement actif (
             <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
               CGV, art. 6
             </Link>
@@ -94,11 +104,11 @@ function ResultCard() {
   return (
     <div className="relative mx-auto max-w-[540px] rounded-2xl border hairline bg-white p-5 shadow-card sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border hairline-gold bg-gold-500/12 px-2.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-gold-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full border hairline-gold bg-gold-500/12 px-2.5 py-0.5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-gold-700">
           <span className="h-1 w-1 rounded-full bg-gold-500" aria-hidden="true" />
           {DEMO_LABEL}
         </span>
-        <span className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">
+        <span className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">
           Mis à jour le {DEMO_UT.updated}
         </span>
       </div>
@@ -123,14 +133,14 @@ function ResultCard() {
         </p>
       </div>
 
-      <p className="mt-5 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-slate-500">Vos résultats · 6 documents</p>
+      <p className="mt-5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Vos résultats · 6 documents</p>
       <ul className="mt-2 divide-y divide-navy-900/8 border-y border-navy-900/8">
         {DELIVERABLES.map((d) => (
           <li key={d.key} className="flex items-center justify-between gap-3 py-2">
             <span className="text-[0.85rem] font-medium text-navy-900">{d.label}</span>
             <span className="flex flex-wrap justify-end gap-1">
               {d.formats.map((f) => (
-                <span key={f} className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-[0.6rem] font-semibold uppercase text-slate-600">
+                <span key={f} className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-[0.68rem] font-semibold uppercase text-slate-600">
                   {f}
                 </span>
               ))}
@@ -139,7 +149,8 @@ function ResultCard() {
         ))}
       </ul>
       <p className="mt-3 text-[0.72rem] leading-relaxed text-slate-500">
-        Générés par intelligence artificielle, sources citées, à vérifier. Les relances restent des brouillons.
+        Générés par intelligence artificielle, sans relecture humaine : sources citées, à vérifier. Ni conseil
+        juridique, ni acte juridique. Les relances restent des brouillons.
       </p>
     </div>
   );

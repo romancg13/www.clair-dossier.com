@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRightIcon, AuditIcon, BackupIcon, ComplianceRinIcon, VaultIcon } from '../icons';
+import { ArrowRightIcon, ComplianceRinIcon, EncryptionIcon, LockIcon, VaultIcon } from '../icons';
 
 /**
  * Sécurité — quatre faits vérifiables (src/data/trust.ts, SecurityBlock,
@@ -9,24 +9,24 @@ import { ArrowRightIcon, AuditIcon, BackupIcon, ComplianceRinIcon, VaultIcon } f
  */
 const FACTS = [
   {
-    Icon: AuditIcon,
+    Icon: LockIcon,
     title: 'Chaque compte est cloisonné',
-    body: 'Un compte ne voit que ses propres dossiers ; l’isolation est appliquée par la base de données.',
+    body: 'Un compte ne voit que ses propres dossiers ; l’isolation est appliquée par la base de données.',
   },
   {
-    Icon: BackupIcon,
+    Icon: VaultIcon,
     title: 'Pièces en stockage privé',
     body: 'Elles s’ouvrent par des liens signés temporaires, jamais par une adresse publique. Échanges chiffrés en HTTPS.',
   },
   {
-    Icon: VaultIcon,
+    Icon: EncryptionIcon,
     title: 'Données hébergées dans l’UE',
     body: 'Base de données et pièces sont hébergées à Francfort (Allemagne).',
   },
   {
     Icon: ComplianceRinIcon,
     title: 'L’IA seulement avec votre accord',
-    body: 'L’analyse est confiée au sous-traitant Anthropic (États-Unis), sous clauses contractuelles types, uniquement si vous l’avez acceptée.',
+    body: 'L’analyse est confiée au sous-traitant Anthropic (États-Unis), sous clauses contractuelles types, uniquement si vous l’avez acceptée, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
   },
 ];
 
@@ -42,7 +42,7 @@ export function TrustChapter() {
             </h2>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-600">
               Accès, export et suppression de vos données sur demande, sous 30 jours. Sous-traitants et détails datés
-              sur le centre de confiance.
+              sur le centre de confiance. ClairDossier n’est ni un cabinet d’avocats ni un service de conseil juridique.
             </p>
             <Link
               to="/securite"

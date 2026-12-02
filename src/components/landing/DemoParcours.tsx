@@ -22,6 +22,9 @@ import {
  * Le temps 5 monte le VRAI composant DeliverablesGrid, rendu inerte (aucun
  * fichier derrière les boutons d'une démonstration).
  */
+const PILOTE_DEMO =
+  'Ouverture progressive (pilote) : l’analyse n’est pas encore disponible sur tous les comptes (CGV, art. 6). Documents générés par intelligence artificielle, sans relecture humaine, à vérifier ; ils ne constituent pas un conseil juridique.';
+
 export function DemoParcours() {
   const [active, setActive] = useState(0);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -51,6 +54,7 @@ export function DemoParcours() {
           <p className="mt-4 text-base leading-relaxed text-slate-600">
             Un dossier fictif, suivi du premier dépôt jusqu’aux six documents. Choisissez une étape.
           </p>
+          <p className="mt-4 border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">{PILOTE_DEMO}</p>
         </div>
 
         <div className="mt-12 grid gap-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-12">
@@ -114,14 +118,14 @@ function DossierWindow({ step }: { step: number }) {
     <div className="overflow-hidden rounded-2xl border hairline bg-cream-50/70 shadow-card">
       <div className="border-b hairline bg-white px-5 pt-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border hairline-gold bg-gold-500/12 px-2.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.16em] text-gold-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full border hairline-gold bg-gold-500/12 px-2.5 py-0.5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-gold-700">
             <span className="h-1 w-1 rounded-full bg-gold-500" aria-hidden="true" />
             {DEMO_LABEL}
           </span>
-          <span className="font-mono text-[0.62rem] uppercase tracking-[0.14em] text-slate-500">{DEMO_FICTIVE}</span>
+          <span className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-slate-500">{DEMO_FICTIVE}</span>
         </div>
         <p className="mt-3 font-display text-xl font-semibold text-navy-900 sm:text-2xl">{DEMO_UT.title}</p>
-        <div aria-hidden="true" className="-mx-1 mt-3 flex gap-1 overflow-x-auto">
+        <div aria-hidden="true" className="-mx-1 mt-3 flex flex-wrap gap-x-1 gap-y-1">
           {tabLabels.map((label, i) => (
             <span
               key={label}
@@ -211,7 +215,7 @@ function TrackerStep({
       <Message>{message}</Message>
       {next && (
         <div className="mt-4 rounded-lg bg-cream-100 px-4 py-3">
-          <p className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-gold-700">Ce que vous devez faire maintenant</p>
+          <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-gold-700">Ce que vous devez faire maintenant</p>
           <p className="mt-1 text-[0.83rem] leading-relaxed text-navy-900">{next}</p>
         </div>
       )}
@@ -223,7 +227,7 @@ function AnalysisStep() {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <p className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-slate-500">Échéances</p>
+        <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Échéances</p>
         <ul className="mt-2 space-y-2">
           {DEMO_UT.deadlines.map((d) => (
             <li key={d.iso} className="rounded-xl border hairline bg-white px-4 py-3">
@@ -236,7 +240,7 @@ function AnalysisStep() {
         </ul>
       </div>
       <div>
-        <p className="font-mono text-[0.62rem] uppercase tracking-[0.16em] text-slate-500">Chronologie</p>
+        <p className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Chronologie</p>
         <ol className="mt-2 space-y-2">
           {DEMO_UT.events.map((e) => (
             <li key={e.date} className="rounded-xl border hairline bg-white px-4 py-3">
@@ -274,8 +278,10 @@ function ResultsStep() {
         />
       </div>
       <Message>
-        Chaque document existe en PDF, Word, Excel, CSV ou calendrier ICS selon son usage. Aperçu non cliquable :
-        dans votre espace, « Voir » ouvre le document et « Tout télécharger » produit un seul fichier .zip.
+        Chaque document existe en PDF, Word, Excel, CSV ou calendrier ICS selon son usage. Aperçu non cliquable :
+        sur un compte où l’analyse est activée, « Voir » ouvre le document et « Tout télécharger » produit un seul
+        fichier .zip. Générés par intelligence artificielle, sans relecture humaine, à vérifier ; ni conseil juridique, ni
+        acte juridique.
       </Message>
     </>
   );

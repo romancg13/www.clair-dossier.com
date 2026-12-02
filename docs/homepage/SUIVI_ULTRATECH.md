@@ -7,7 +7,8 @@ Branche `feat/homepage-ultratech-refresh`, partie de `origin/main` 62f010e (code
 | Sujet | Décision | Statut |
 |---|---|---|
 | Promesse | Vendre le temps gagné. H1 du fondateur : « Vos documents sont déposés. Votre dossier prend forme automatiquement. » Signature : « Votre intelligence professionnelle. Votre temps retrouvé. » (H2 final). | Appliqué |
-| Analyse automatique | Elle est en **pilote** (`ai_auto_gate = pilote`, journaux du 28/11). La page le dit à chaque endroit où elle la montre : sous les CTA du hero, sous l'automatisation, sous ClairDossier IA et dans la FAQ. | Appliqué. **À valider par Roman** : un H1 qui dit « automatiquement » alors que l'analyse n'est ouverte qu'au pilote. |
+| Analyse automatique | Elle est en **pilote** (`ai_auto_gate = pilote`, journaux du 28/11). La page le dit à chaque endroit où elle la montre : dans l'introduction du hero (avant les CTA), sous les CTA (version complète, lien CGV), en tête de la démonstration et sous son temps 5, sous l'automatisation, sous ClairDossier IA, dans la FAQ, la meta description et `index.md`. Terme unique : « acceptation expresse ». | Appliqué. **À valider par Roman** : le H1 du fondateur dit « automatiquement » alors que l'analyse n'est ouverte qu'au pilote ; il est gardé tel quel en attendant. |
+| Libellé « ClairDossier Ultra-Tech » | Demandé par le mandat du fondateur : gardé une fois, en pastille du hero. Retiré du surtitre final (« ClairDossier ») et du H1 de `index.md`/`page.md`, qui reprend le vrai H1 de la page. | **À valider par Roman** : nom de code interne affiché comme sous-marque (relecture). |
 | CTA | « Créer un dossier » en principal. « Découvrir la démonstration » en secondaire, qui pointe vers l'ancre `#demonstration` (aucune nouvelle route). Le CTA final « Demander une démonstration » est retiré pour ne pas multiplier les CTA. | Appliqué |
 | Bandeau ClairNova | Conservé tel quel : une ligne discrète, campagne DROIT10 active jusqu'au 09/11/2027, figé par `tests/campagne-droit10.test.ts`. Pas d'autre bannière supérieure, pour ne pas détourner l'attention. | Inchangé |
 | Mouvement | Retirés de l'accueil : 3D (three.js), scènes épinglées de 340vh et 240vh, parallaxe, flottements, animation du H1 mot par mot. Il ne reste qu'une entrée CSS sur la carte du hero. | Appliqué |
@@ -45,7 +46,7 @@ Fichiers retirés, qui ne servaient qu'à l'accueil : `StoryScene.tsx`, `Chapter
 | Dates classées : mentionnées, calculées, à confirmer | `KIND_LABEL` (`analysis-model.ts`) |
 | Chaque nouvelle pièce relance l'analyse | `STEP_MESSAGES[3]`, ETAT_FONCTIONNALITES E-11 |
 | Relances = brouillons, aucun envoi | `deliverables.ts` (« BROUILLONS : aucun envoi automatique »), CGV art. 6 |
-| Assistant : résumer, démarches, échéances, rechercher, comparer, relance en brouillon, six documents, rappel après confirmation ; jamais d'envoi, de paiement, de suppression, de signature ou d'accès | `supabase/functions/_shared/intelligence/core.ts` (registre fermé, niveau 3 refusé) |
+| Assistant : résumer, démarches, échéances, rechercher, comparer, relance en brouillon (le premier brouillon déjà produit par l'analyse, document « Relances e-mails » joint), six documents ; jamais d'envoi, de paiement, de suppression, de signature ou d'accès | `supabase/functions/_shared/intelligence/core.ts` (registre fermé, niveau 3 refusé) |
 | L'assistant interroge l'analyse, pas le texte intégral | `docs/recette/INTELLIGENCE.md` |
 | Pilote, acceptation expresse désactivable, abonnement actif ; sans acceptation, aucune lecture | migrations `20261128120000`, `20261130120000` ; `assistant/index.ts` ; CGV art. 6 (`src/data/legal.ts`) |
 | Généré par IA, sans relecture humaine, sources citées, à vérifier, pas un conseil juridique | CGV art. 6 |
@@ -58,7 +59,7 @@ Fichiers retirés, qui ne servaient qu'à l'accueil : `StoryScene.tsx`, `Chapter
 Volontairement absents de l'accueil :
 - les chiffres de délai ou de volume, mesurés seulement sur des pièces fictives ;
 - les quotas par offre (grille de recette) ;
-- les rappels et alertes par e-mail, la synchronisation d'agenda, Gmail et Outlook ;
+- les rappels (création F-06 et alertes G-03 : « DV » en production, ETAT_FONCTIONNALITES.md) et les alertes par e-mail, la synchronisation d'agenda, Gmail et Outlook ;
 - Max, le moteur souverain et l'OCR souverain (recette, non fusionnés) ;
 - les collaborateurs, les certifications et la validation par un avocat.
 
@@ -66,8 +67,8 @@ Volontairement absents de l'accueil :
 
 ## SEO
 
-- **title** : « ClairDossier — Vos dossiers organisés, votre temps retrouvé » (59 caractères ; 74 avant).
-- **description** : 155 caractères (243 avant).
+- **title** : « ClairDossier — Dossiers juridiques organisés, temps retrouvé » (60 caractères ; 74 avant). Le mot-clé « juridiques » revient dans le title.
+- **description** : « ClairDossier organise vos dossiers administratifs et juridiques : pièces, échéances et résultats dans un espace privé. Analyse automatique en pilote. » (149 caractères ; 243 avant). Plus aucune analyse présentée comme acquise.
 - **Titres** : un seul H1. H2 et H3 hiérarchisés, avec un H2 par section.
 - **JSON-LD** :
   - `SoftwareApplication` : `applicationCategory` passe de `LegalService` (un type schema.org, pas une catégorie) à `BusinessApplication`. Le prix est inchangé (19 EUR).
@@ -78,19 +79,45 @@ Volontairement absents de l'accueil :
 
 ## Mesures (Lighthouse 12.8.2, médiane de 3 passes, serveur local gzip)
 
-| | Avant | Après |
-|---|---|---|
-| Mobile : Performance / LCP / TBT / CLS | 85 / 3 721 ms / 9 ms / 0,0001 | 87 / 3 459 ms / 0 ms / 0,0001 |
-| Mobile : requêtes / transfert | 18 / 457,4 Ko | 17 / 453,3 Ko |
-| Ordinateur : Performance / LCP / CLS / TBT | 99 / 775 ms / 0,0002 / 0 ms | 99 / 775 ms / 0,0032 / 0 ms |
-| Ordinateur : requêtes / transfert (JS) | 23 / 699 Ko (475,8 Ko) | 17 / 447,4 Ko (225,3 Ko) |
-| Accessibilité / Bonnes pratiques / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
+« Après » = commit fd1c3a2 ; « Final » = après corrections de la relecture (même script `mesure.mjs`, label `final`).
 
-Playwright, Chrome réel : aucune erreur console. Pas de débordement horizontal à 390 px ni à 1 440 px. L'ancre `#demonstration` est atteinte dans les deux formats.
+| | Avant (62f010e) | Après (fd1c3a2) | Final |
+|---|---|---|---|
+| Mobile : Performance / LCP / TBT / CLS | 85 / 3 721 ms / 9 ms / 0,0001 | 87 / 3 459 ms / 0 ms / 0,0001 | 87 / 3 471 ms / 0 ms / 0,0001 |
+| Mobile : requêtes / transfert | 18 / 457,4 Ko | 17 / 453,3 Ko | 17 / 453,6 Ko |
+| Ordinateur : Performance / LCP / CLS / TBT | 99 / 775 ms / 0,0002 / 0 ms | 99 / 775 ms / 0,0032 / 0 ms | 99 / 813 ms / 0,0024 / 0 ms |
+| Ordinateur : requêtes / transfert (JS) | 23 / 699 Ko (475,8 Ko) | 17 / 447,4 Ko (225,3 Ko) | 17 / 447,8 Ko (225,4 Ko) |
+| Accessibilité / Bonnes pratiques / SEO | 100 / 100 / 100 | 100 / 100 / 100 | 100 / 100 / 100 |
 
-L'écart vient surtout du retrait de three.js et des scènes, qui ne sont plus chargés sur l'accueil.
+Passes finales : mobile 87 / 87 / 86 (LCP 3 471, 3 457, 3 629 ms) ; ordinateur 99 / 99 / 99 (LCP 777, 813, 778 ms). Élément LCP : le H1 dans les deux formats. Une première version de l'introduction, plus longue, devenait l'élément LCP mobile (3 631 ms, score 86) et repoussait le CTA sous le premier écran : elle a été raccourcie.
+
+Playwright, Chrome réel (`verif-final.mjs`) : aucune erreur console ; pas de débordement horizontal à 390 px ni à 1 440 px ; un seul H1. À 390 × 844 : les six documents finissent à 749 px et le CTA principal à 829 px, tous deux dans le premier écran. Barre d'onglets de la démonstration : `scrollWidth` = `clientWidth` (316 px) aux cinq étapes, onglet actif toujours visible ; Tab depuis le panneau mène à « Centre de confiance » (plus d'arrêt sur un élément `aria-hidden`). Textes de moins de 10,8 px : 3, tous dans `PricingCinematic` (gelé) ; avant : 26.
+
+L'écart avant/après vient surtout du retrait de three.js et des scènes, qui ne sont plus chargés sur l'accueil.
 
 Le LCP mobile simulé reste supérieur à 2,5 s. Il est borné par le FCP (environ 2,7 s : polices et JS d'entrée communs à tout le site, donc hors périmètre de l'accueil). L'INP n'a pas été mesuré ; le TBT sert de substitut.
+
+## Relecture du 02/12 : défauts traités
+
+| Défaut | Suite |
+|---|---|
+| « Proposer un rappel » parmi les capacités (F-06 et G-03 « DV » en production) | Ligne supprimée. « Rappels automatiques : à l'étude » n'est pas repris : le test `home-landing` interdit « rappels automatiques » sur l'accueil. |
+| Démonstration sans mention pilote ni mention IA | Mention en tête de section et sous le temps 5 ; « dans votre espace » → « sur un compte où l'analyse est activée » ; temps 5 : « (comptes pilotes) ». |
+| Meta description, OG, `index.md` sans réserve | Nouvelle description (149 caractères), `index.md`/`page.md` régénérés. |
+| Introduction du hero sans condition | « Sur les comptes ouverts au pilote, il les analyse… », avant les CTA. H1 gardé (à valider). |
+| Mentions légales IA incomplètes | Carte du hero : « sans relecture humaine », « ni conseil juridique, ni acte juridique ». Sécurité : volume de l'offre, secret professionnel, « ni un cabinet d'avocats ni un service de conseil juridique ». |
+| Libellé « Ultra-Tech » | Gardé une fois (mandat du fondateur), retiré ailleurs ; voir Décisions. |
+| Échange de l'assistant (« Brouillon prêt ») | Reformulé selon `preparer_relance` (`core.ts`). |
+| FAQ : pièce « prise en compte dès son dépôt » | « vous l'ajoutez directement depuis la page du dossier ». |
+| Barre d'onglets défilante, focusable et `aria-hidden` | `flex-wrap` : plus de défilement, plus d'arrêt de focus. |
+| Temps gagné absent du premier écran | Phrase ajoutée sous l'introduction, sans chiffre. |
+| Six documents hors du premier écran mobile | Rangée compacte des six libellés sous `lg`. |
+| « F-2026-118 » coupé au trait d'union | Gluon U+2060 après chaque trait d'union. |
+| Coupures avant « ; » et dans « » | Espaces insécables dans les chaînes citées. |
+| Condition du pilote répétée | Version complète : hero et FAQ ; ailleurs, une ligne. « abonnement actif » : 3 occurrences dans le texte rendu (hero, automatisation, FAQ) au lieu de 4 ; « accord exprès » : 0. |
+| Icônes de la sécurité | `LockIcon`, `VaultIcon`, `EncryptionIcon`. |
+| Textes de 9,6 à 9,9 px | Pastilles de format 0,68 rem, libellés mono 0,7 rem. |
+| Mot-clé « juridique » absent du title et de la description | Réintroduit dans les deux. |
 
 ## Hors périmètre, signalé
 
