@@ -6598,6 +6598,46 @@ console.log('\nPerf — reprise des pauses de plafond, lecture par règles hors 
   });
 }
 
+console.log('\nPerf — échéance IA supprimée par une personne : jamais recréée (20261205140000)');
+{
+  const lire = (dossier, f) => readFileSync(join(root, 'supabase', dossier, f), 'utf8');
+  const ECARTS = lire('migrations', '20261205140000_echeances_ecartees.sql');
+  const ECARTS_RETOUR = lire('rollback', '20261205140000_echeances_ecartees.down.sql');
+  const U = await newUser('echeances-ecartees@test.fr');
+  const D = await insertDossier(U, { title: 'Échéances écartées' });
+  const ecartees = async () => { await asSuperuser(); return (await q(`select ai_key from public.dossier_deadline_dismissals where dossier_id = $1 order by ai_key`, [D])).map((r) => r.ai_key); };
+  const echeance = async (cle) => {
+    await asSuperuser();
+    return (await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date, ai_key) values ($1, $2, $3, '2026-12-10', $3) returning id`, [D, U, cle]))[0].id;
+  };
+
+  await test('suppression par le client → clé mémorisée ; retrait par le worker ou ligne manuelle → rien ; le client ne lit pas la table', async () => {
+    const ia = await echeance('2026-12-10:paiement-loyer');
+    const perimee = await echeance('2026-12-10:ancienne');
+    await asUser(U);
+    await q(`delete from public.dossier_deadlines where id = $1`, [ia]);
+    await asSuperuser(); // le worker (sans auth.uid) retire une échéance périmée
+    await q(`delete from public.dossier_deadlines where id = $1`, [perimee]);
+    await asUser(U);
+    const [man] = await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Manuelle', '2026-12-11') returning id`, [D, U]);
+    await q(`delete from public.dossier_deadlines where id = $1`, [man.id]);
+    await rejects(q(`select * from public.dossier_deadline_dismissals`), /permission denied/);
+    assert.deepEqual(await ecartees(), ['2026-12-10:paiement-loyer']);
+  });
+
+  await test('suppression du dossier : clés effacées en cascade, aucune erreur ; retour arrière puis réinstallation rejouables', async () => {
+    await asSuperuser();
+    await q(`delete from public.dossiers where id = $1`, [D]);
+    assert.equal((await q(`select count(*)::int as n from public.dossier_deadline_dismissals where dossier_id = $1`, [D]))[0].n, 0);
+    await db.exec(ECARTS_RETOUR);
+    await db.exec(ECARTS_RETOUR);
+    assert.equal((await q(`select to_regclass('public.dossier_deadline_dismissals') as t`))[0].t, null);
+    await db.exec(ECARTS);
+    await db.exec(ECARTS);
+    assert.ok((await q(`select to_regclass('public.dossier_deadline_dismissals') as t`))[0].t);
+  });
+}
+
 // ── Invariant global d'isolation : toutes les tables publiques, tous les profils ──
 // Joué en dernier, sur toutes les données laissées par la suite (dossiers, pièces, travaux,
 // analyses, livrables, échéances, Max, Storage…). Une politique trop large ajoutée à N'IMPORTE

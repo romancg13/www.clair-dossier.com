@@ -936,8 +936,15 @@ async function runRender(job: Job): Promise<void> {
  */
 async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisData): Promise<void> {
   const dated = a.deadlines.filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date));
-  const { data: existing } = await db.from('dossier_deadlines').select('ai_key,user_edited').eq('dossier_id', dossierId).not('ai_key', 'is', null);
-  const frozen = new Set((existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string));
+  const [{ data: existing }, { data: ecartees }] = await Promise.all([
+    db.from('dossier_deadlines').select('ai_key,user_edited').eq('dossier_id', dossierId).not('ai_key', 'is', null),
+    // Échéances supprimées par une personne (20261205140000) : jamais recréées. Table absente : aucune.
+    db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossierId),
+  ]);
+  const frozen = new Set([
+    ...(existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string),
+    ...(ecartees ?? []).map((r) => r.ai_key as string),
+  ]);
   const unique = [...new Map(dated.map((d) => {
     const r = { dossier_id: dossierId, user_id: userId, ai_key: deadlineKey(d.title, d.date!), title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${d.kind === 'mentioned' ? 'Date mentionnée dans une pièce' : d.kind === 'computed' ? 'Date calculée' : 'Hypothèse à confirmer'} — ${d.basis}`.slice(0, 1000) };
     return [r.ai_key, r] as const;

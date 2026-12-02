@@ -168,3 +168,10 @@ test('analyse anticipée limitée au mode « single » (ou aux règles, gratuite
   assert.ok(garde > c.indexOf('const plan = planSynthesis('), 'après le découpage');
   assert.ok(garde < c.indexOf('await largeSynthesisStep('), 'avant toute synthèse par lots');
 });
+
+test('échéances supprimées par une personne (20261205140000) : jamais recréées par une nouvelle analyse', () => {
+  const u = body('upsertDeadlines');
+  assert.match(u, /from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossierId\)/);
+  assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
+  assert.match(u, /const rows = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\)\);/);
+});
