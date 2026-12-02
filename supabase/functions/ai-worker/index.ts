@@ -443,7 +443,9 @@ async function chainDeadlines(dossierId: string, cov: { echeances?: string } | n
 }
 
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
-  const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
+  const { data, error } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
+  // En échec : erreur (travail rejoué), jamais une liste vide lue comme « aucune pièce ».
+  if (error) throw new Error(`pièces illisibles (${error.code})`);
   return (data ?? []) as PieceRef[];
 }
 
@@ -454,14 +456,17 @@ async function runConsolidate(job: Job): Promise<void> {
   if (await stoppedByTrial(job, null)) return;
 
   // Lectures ouvertes comptées AVANT tout chargement : un passage d'attente ne relit aucune lecture.
-  const [open, { data: latest }] = await Promise.all([
+  const [open, { data: latest, error: latestError }] = await Promise.all([
     openReadings(dossier.id),
     db.from('ai_analyses').select('revision,review_status,coverage').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle(),
   ]);
+  // Lecture en échec : erreur avant tout appel payant (travail rejoué), jamais une révision vide ni un numéro réutilisé.
+  if (latestError) throw new Error(`synthèse : révision précédente illisible (${latestError.code})`);
   if (open > 0 && latest) return requeue(job, 60_000); // une analyse existe : on attend la fin des lectures
   const revision = ((latest?.revision as number | undefined) ?? 0) + 1;
   const live = await loadPieces(dossier.id);
-  const { data: states } = await db.from('ai_extractions').select('document_id,status,pages,content_sha256').eq('dossier_id', dossier.id);
+  const { data: states, error: statesError } = await db.from('ai_extractions').select('document_id,status,pages,content_sha256').eq('dossier_id', dossier.id);
+  if (statesError) throw new Error(`synthèse : états des lectures illisibles (${statesError.code})`);
   const stateOf = new Map(((states ?? []) as Omit<ExtractionRow, 'data'>[]).map((e) => [e.document_id, e]));
   const cov = coverage(live.map((p) => (stateOf.get(p.id)?.status as 'ok' | 'unsupported' | 'error' | undefined) ?? null));
   const ready = live.filter((p) => stateOf.get(p.id)?.status === 'ok');
@@ -472,7 +477,8 @@ async function runConsolidate(job: Job): Promise<void> {
   // Fin réussie : travail clos, puis nouvelle consolidation si les pièces ont bougé ou si des lectures étaient ouvertes (followUp).
   const done = async () => { await finish(job, true); await followUp(dossier.id, live, open); };
   // Contenu des lectures chargé seulement maintenant, pour les pièces exploitables.
-  const { data: texts } = await db.from('ai_extractions').select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok');
+  const { data: texts, error: textsError } = await db.from('ai_extractions').select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok');
+  if (textsError) throw new Error(`synthèse : lectures illisibles (${textsError.code})`);
   const textOf = new Map(((texts ?? []) as { document_id: string; data: Extraction | null }[]).map((e) => [e.document_id, e.data]));
   const byDoc = new Map([...stateOf].map(([id, e]): [string, ExtractionRow] => [id, { ...e, data: textOf.get(id) ?? null }]));
   const usable = ready.filter((p) => byDoc.get(p.id)?.data);
@@ -581,7 +587,7 @@ async function openReadings(dossierId: string): Promise<number> {
  * pour les reprendre). Jamais sinon : des pièces seulement en pause BUDGET ne relancent rien.
  */
 async function followUp(dossierId: string, before: PieceRef[], openAtStart: number): Promise<void> {
-  const [after, open] = await Promise.all([loadPieces(dossierId), openReadings(dossierId)]);
+  const [after, open] = await Promise.all([loadPieces(dossierId).catch(() => [] as PieceRef[]), openReadings(dossierId)]);
   const changed = after.map((p) => p.id).join() !== before.map((p) => p.id).join();
   if (openAtStart > 0 || open > 0 || changed) {
     // Aucun temps mort seulement quand des lectures se sont closes pendant l'appel, liste des pièces inchangée.

@@ -82,6 +82,8 @@ function sameDayPages(dates: ExtractedDate[], d: ExtractedDate, documentId: stri
 /** Dates d'une copie identique : rattachées à la première copie (alias + sources) ; renvoie celles restées sans jumelle. */
 function joinCopy(copy: AnalysisDeadline[], original: AnalysisDeadline[]): AnalysisDeadline[] {
   const used = new Set<AnalysisDeadline>();
+  // Une clé de la copie déjà rattachée : ses autres mentions (libellé répété sur deux pages) vont à la même jumelle.
+  const joined = new Map<string, AnalysisDeadline>();
   const keyOf = (d: AnalysisDeadline) => deadlineKey(d.title, d.date!);
   return copy.filter((dl) => {
     if (!dl.date) return true;
@@ -89,9 +91,10 @@ function joinCopy(copy: AnalysisDeadline[], original: AnalysisDeadline[]): Analy
     // Clés distinctes du jour (un libellé répété sur deux pages reste une seule date).
     const distinct = (list: AnalysisDeadline[]) => new Set(list.filter((x) => x.date === dl.date).map(keyOf)).size;
     const alone = distinct(copy) === 1 && distinct(original) === 1;
-    const twin = sameDay.find((o) => keyOf(o) === keyOf(dl)) ?? (alone ? sameDay[0] : undefined);
+    const twin = joined.get(keyOf(dl)) ?? sameDay.find((o) => keyOf(o) === keyOf(dl)) ?? (alone ? sameDay[0] : undefined);
     if (!twin) return true;
     used.add(twin);
+    joined.set(keyOf(dl), twin);
     twin.evidence = uniqueEvidence([...twin.evidence, ...dl.evidence]);
     twin.documents = [...new Set([...(twin.documents ?? []), ...(dl.documents ?? [])])];
     const sameDayAll = [...new Set([...(twin.sameDay ?? []), ...(dl.sameDay ?? [])])];

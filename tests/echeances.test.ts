@@ -491,3 +491,17 @@ test('héritage des clés : une hypothèse du modèle sous l’ancienne clé ne 
   assert.deepEqual(planDeadlineRows(rows, [], [KA]).write, [], 'supprimée sous KA : jamais recréée');
   assert.deepEqual(planDeadlineRows(rows, [{ ai_key: KA, user_edited: true, done: true }], []).write, [], 'faite sous KA : aucune jumelle ouverte');
 });
+
+test('copie identique qui répète son propre libellé sur deux pages : une seule échéance, l’ancienne clé gardée', () => {
+  const out = deadlinesFromExtractions([
+    { document_id: 'A', sha: 'h1', data: { dates: [date({ date: '2027-01-15', label: 'Paiement de la facture F-102' })] } },
+    { document_id: 'B', sha: 'h1', data: { dates: [
+      date({ date: '2027-01-15', label: 'Règlement facture F-102', evidence: [{ page: 1, quote: 'en-tête' }] }),
+      date({ date: '2027-01-15', label: 'Règlement facture F-102', evidence: [{ page: 4, quote: 'corps' }] }),
+    ] } },
+  ], names);
+  const KA = deadlineKey('Paiement de la facture F-102', '2027-01-15'), KB = deadlineKey('Règlement facture F-102', '2027-01-15');
+  const rows = aiDeadlineRows(mergeDeadlines([], out));
+  assert.deepEqual(rows.map((r) => [r.ai_key, r.aliases]), [[KA, [KB]]]);
+  assert.deepEqual(planDeadlineRows(rows, [{ ai_key: KA, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
+});

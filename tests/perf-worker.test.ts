@@ -229,3 +229,16 @@ test('révision antérieure à la chaîne (cd47944) publiée ou rendue en relect
   const rr = body('runRender');
   assert.match(rr, /status === 'pending' \? await chainDeadlines\(dossier\.id, last\.coverage as \{ echeances\?: string \} \| null, last\.data as AnalysisData\) : last\.data as AnalysisData/);
 });
+
+test('synthèse : une lecture en échec (pièces, états, lectures, révision précédente) est rejouée, jamais une révision vide', () => {
+  const c = body('runConsolidate');
+  // Code SQL seul dans le message (jamais de contenu de dossier).
+  assert.match(c, /if \(latestError\) throw new Error\(`[^`]*\(\$\{latestError\.code\}\)`\);/);
+  assert.match(c, /if \(statesError\) throw new Error\(`[^`]*\(\$\{statesError\.code\}\)`\);/);
+  assert.match(c, /if \(textsError\) throw new Error\(`[^`]*\(\$\{textsError\.code\}\)`\);/);
+  assert.ok(c.indexOf('if (textsError)') < c.indexOf("note: 'aucune pièce exploitable'"));
+  assert.ok(c.indexOf('if (textsError)') < c.indexOf('await anthropic.messages.parse('));
+  assert.match(body('loadPieces'), /if \(error\) throw new Error\(`pièces illisibles \(\$\{error\.code\}\)`\);/);
+  // Relance après une synthèse close : comportement inchangé (liste vide = pièces changées = nouvelle consolidation).
+  assert.match(body('followUp'), /loadPieces\(dossierId\)\.catch\(\(\) => \[\] as PieceRef\[\]\)/);
+});
