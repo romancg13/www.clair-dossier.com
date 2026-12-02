@@ -4,6 +4,7 @@ import { applyOverrides, type AnalysisData, type CoverageInfo, type EventOverrid
 import { AnalysisView } from "./AnalysisView";
 import { ChronologyEditor } from "./ChronologyEditor";
 import { firstResults, unreadPieces, type ExtractionRow } from "../../lib/ai-first-results";
+import { PAUSE_LIMITE, decomptePieces, piecesEnPause } from "../../lib/suivi-analyse";
 
 /**
  * Traitement automatique d'un dossier (moteur documentaire IA, migration
@@ -17,7 +18,13 @@ import { firstResults, unreadPieces, type ExtractionRow } from "../../lib/ai-fir
 /** Version des conditions acceptées à l'activation (journalisée en base). */
 export const AI_TERMS_VERSION = "ia-2026-11";
 
-export type AiProgress = { processing: boolean; detail: string | null; enabled: boolean };
+export type AiProgress = {
+  processing: boolean;
+  detail: string | null;
+  enabled: boolean;
+  /** Lecture suspendue : limite mensuelle atteinte, ou essai gratuit épuisé (jamais renouvelé). */
+  paused: "limite" | "essai" | null;
+};
 
 type Props = {
   dossierId: string;
@@ -26,6 +33,8 @@ type Props = {
   isAdmin: boolean;
   closed: boolean;
   pieceCount: number;
+  /** Pièces encore présentes (hors corbeille) : seules leurs pauses comptent. */
+  pieceIds: readonly string[];
   documentNames: Record<string, string>;
   onProgress?: (p: AiProgress) => void;
   onPublished?: () => void;
@@ -34,7 +43,7 @@ type Props = {
 type Settings = { enabled_at: string | null; terms_version: string | null };
 /** Usage du mois et plafonds de l'offre (RPC get_my_ai_quota, migration 20261118) — null si indisponible. */
 type QuotaRow = { pages_limit: number | null; actions_limit: number | null; pages_used: number; actions_used: number };
-type JobRow = { id: string; kind: "extract" | "consolidate" | "render"; status: string; last_error: string | null };
+type JobRow = { id: string; kind: "extract" | "consolidate" | "render"; status: string; last_error: string | null; updated_at: string | null; document_id: string | null };
 type AnalysisRow = { revision: number; created_at: string; cost_cents: number | string; coverage: CoverageInfo; data: AnalysisData };
 type OverrideRow = Omit<EventOverride, "author"> & { author_role: "titulaire" | "equipe" };
 
@@ -49,7 +58,7 @@ const ERRORS: Record<string, string> = {
   ANALYSE_FERMEE: "L'analyse automatique n'est pas encore ouverte pour votre compte.",
 };
 
-export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceCount, documentNames, onProgress, onPublished }: Props) {
+export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceCount, pieceIds, documentNames, onProgress, onPublished }: Props) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [jobs, setJobs] = useState<JobRow[]>([]);
@@ -74,13 +83,17 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
     }
     setAvailable(true);
     setSettings((s.data as Settings | null) ?? { enabled_at: null, terms_version: null });
-    const [j, x, a, o, xr, rm] = await Promise.all([
-      supabase.from("ai_jobs").select("id,kind,status,last_error").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(400),
+    const [j, x, a, o, xr, rm, acc, qr] = await Promise.all([
+      supabase.from("ai_jobs").select("id,kind,status,last_error,updated_at,document_id").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(400),
       supabase.from("ai_extractions").select("id", { count: "exact", head: true }).eq("dossier_id", dossierId).in("status", ["ok", "unsupported"]),
       supabase.from("ai_analyses").select("revision,created_at,cost_cents,coverage,data").eq("dossier_id", dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("ai_event_overrides").select("event_key,retained_date,label,hidden,reason,author_role,created_at").eq("dossier_id", dossierId).order("created_at"),
       supabase.from("ai_extractions").select("document_id,status,error,created_at,doc_type:data->>document_type,summary:data->>summary,dates:data->dates").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(60),
       supabase.from("dossier_ai_settings").select("review_mode").eq("dossier_id", dossierId).maybeSingle(),
+      supabase.rpc("my_ai_account"),
+      // Usage restant de l'offre : lecture du TITULAIRE uniquement (la RPC renvoie
+      // le quota du compte connecté). Migration 20261118 absente → rien d'affiché.
+      isAdmin ? Promise.resolve(null) : supabase.rpc("get_my_ai_quota"),
     ]);
     setExtractions(xr.error ? [] : ((xr.data as unknown as ExtractionRow[] | null) ?? []));
     setAutoReview(!rm.error && (rm.data as { review_mode?: string } | null)?.review_mode === "auto");
@@ -88,13 +101,9 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
     setExtracted(x.count ?? 0);
     setAnalysis((a.data as AnalysisRow | null) ?? null);
     setOverrides((o.data as OverrideRow[] | null) ?? []);
-    const acc = await supabase.rpc("my_ai_account");
     const accRow = Array.isArray(acc.data) ? acc.data[0] : acc.data;
     setAccount(acc.error || !accRow ? null : { gateAllows: accRow.gate_allows === true, enabled: accRow.enabled === true });
-    // Usage restant de l'offre : lecture du TITULAIRE uniquement (la RPC renvoie
-    // le quota du compte connecté). Migration 20261118 absente → rien d'affiché.
-    if (!isAdmin) {
-      const qr = await supabase.rpc("get_my_ai_quota");
+    if (qr) {
       const row = Array.isArray(qr.data) ? (qr.data[0] as QuotaRow | undefined) : (qr.data as QuotaRow | null);
       setQuota(qr.error ? null : row ?? null);
     }
@@ -107,29 +116,54 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
 
   const open = jobs.filter((j) => j.status === "queued" || j.status === "running");
   const hasOpen = open.length > 0;
+  // Onglet du navigateur caché : aucune interrogation ; au retour, relecture immédiate puis reprise du suivi.
+  const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.hidden);
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+  const wasHidden = useRef(hidden);
+  useEffect(() => {
+    if (wasHidden.current && !hidden && hasOpen) void load();
+    wasHidden.current = hidden;
+  }, [hidden, hasOpen, load]);
   // Suivi en direct tant que des travaux sont ouverts ; l'état vit en base (reprise après fermeture du navigateur).
   useEffect(() => {
+    if (hidden) return;
     if (!hasOpen) return;
     const id = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(id);
-  }, [hasOpen, load]);
+  }, [hidden, hasOpen, load]);
 
-  const budgetPaused = jobs.some((j) => j.status === "failed" && (j.last_error ?? "").startsWith("BUDGET"));
+  // En pause : la dernière lecture d'au moins une pièce a été refusée pour limite atteinte (pièce par pièce),
+  // ou la dernière synthèse l'a été sans synthèse aboutie depuis.
+  const latest = (keep: (j: JobRow) => boolean) => jobs.filter(keep).reduce((max, j) => ((j.updated_at ?? "") > max ? (j.updated_at ?? "") : max), "");
+  const budgetAt = latest((j) => j.kind === "consolidate" && j.status === "failed" && (j.last_error ?? "").startsWith("BUDGET"));
+  const enLigne = new Set(pieceIds);
+  const synthesePausee = budgetAt !== "" && budgetAt > latest((j) => j.kind === "consolidate" && j.status === "done");
+  const budgetPaused = synthesePausee || piecesEnPause(jobs, enLigne) > 0;
+  // Essai gratuit : jamais renouvelé (la reprise quotidienne l'exclut) — aucune reprise automatique à promettre.
+  const essai =
+    piecesEnPause(jobs, enLigne, "BUDGET: essai") > 0 ||
+    (synthesePausee && jobs.some((j) => j.kind === "consolidate" && j.updated_at === budgetAt && (j.last_error ?? "").startsWith("BUDGET: essai")));
   const failed = jobs.filter((j) => j.status === "failed" && !(j.last_error ?? "").startsWith("BUDGET"));
   const reading = open.some((j) => j.kind === "extract");
+  const read = Math.min(extracted, pieceCount);
   const detail = !settings?.enabled_at
     ? null
     : budgetPaused
-      ? "Traitement en pause : plafond mensuel atteint."
+      ? `${PAUSE_LIMITE} ${decomptePieces(read, pieceCount) ?? ""}`.trim()
       : reading
         ? `${Math.min(extracted, pieceCount)}/${pieceCount} pièce${pieceCount > 1 ? "s" : ""} lue${pieceCount > 1 ? "s" : ""} — l’analyse suit`
         : hasOpen
           ? "Analyse et préparation de vos documents en cours."
           : null;
 
+  const paused = !settings?.enabled_at ? null : budgetPaused ? (essai ? "essai" : "limite") : null;
   useEffect(() => {
-    onProgress?.({ processing: Boolean(settings?.enabled_at) && hasOpen, detail, enabled: Boolean(settings?.enabled_at) });
-  }, [settings, hasOpen, detail, onProgress]);
+    onProgress?.({ processing: Boolean(settings?.enabled_at) && hasOpen, detail, enabled: Boolean(settings?.enabled_at), paused });
+  }, [settings, hasOpen, detail, paused, onProgress]);
 
   // Rafraîchit documents et échéances de la page dès qu'une révision paraît (la PREMIÈRE comprise)
   // et à la fin des travaux (les documents sont publiés juste après l'analyse).
@@ -188,17 +222,20 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
             <h3 id="ai-panel-title" className="font-display text-lg text-navy-900">
               Traitement automatique
             </h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              {settings?.enabled_at
-                ? "Vos pièces sont lues et consolidées automatiquement ; vos documents paraissent ici dès qu'ils sont prêts et sont actualisés à chaque nouvelle pièce."
-                : "Sur activation, ClairDossier lit vos pièces et prépare vos documents : résumé, tableau de bord, chronologie, dates, échéances et projets de relance."}
-            </p>
+            {/* Explication utile avant la première analyse ; ensuite, les résultats parlent d'eux-mêmes. */}
+            {(!settings?.enabled_at || !analysis) && (
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                {settings?.enabled_at
+                  ? "Vos pièces sont lues et consolidées automatiquement ; vos documents paraissent ici dès qu'ils sont prêts et sont actualisés à chaque nouvelle pièce."
+                  : "Sur activation, ClairDossier lit vos pièces et prépare vos documents : résumé, tableau de bord, chronologie, dates, échéances et projets de relance."}
+              </p>
+            )}
             {detail && <p className="mt-2 font-mono text-xs text-gold-700">{detail}</p>}
             {settings?.enabled_at && quota && quota.pages_limit !== null && (
               <p className="mt-2 text-xs text-slate-500">
                 Pages incluses ce mois-ci : {Math.min(quota.pages_used, quota.pages_limit)} / {quota.pages_limit} utilisées
                 {quota.actions_limit !== null && quota.actions_limit > 0
-                  ? ` · actions : ${Math.min(quota.actions_used, quota.actions_limit)} / ${quota.actions_limit}`
+                  ? ` · questions à l’assistant : ${Math.min(quota.actions_used, quota.actions_limit)} / ${quota.actions_limit}`
                   : ""}
               </p>
             )}
@@ -307,6 +344,7 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
             coverage={analysis.coverage}
             revision={analysis.revision}
             createdAt={analysis.created_at}
+            today={new Date().toLocaleDateString("sv-SE")}
             documentNames={documentNames}
             costLabel={isAdmin ? `Coût estimé de cette révision : ${(Number(analysis.cost_cents) / 100).toFixed(2)} €.` : null}
           />

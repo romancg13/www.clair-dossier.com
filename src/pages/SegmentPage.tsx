@@ -84,7 +84,8 @@ export function SegmentPage({ data }: { data: SegmentPageData }) {
       </section>
 
       {/* Points de friction du métier */}
-      <Reveal as="section" className="bg-cream-50">
+      {/* Sans Reveal : le haut de cette section tombe dans le premier écran mobile ; prérendue masquée, elle reportait le LCP à l'hydratation. */}
+      <section className="bg-cream-50">
         <div className="mx-auto max-w-7xl px-5 py-14 sm:py-16 sm:px-8 lg:px-12">
           <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
             Ce qui coûte du temps aujourd'hui
@@ -102,7 +103,7 @@ export function SegmentPage({ data }: { data: SegmentPageData }) {
             ))}
           </Stagger>
         </div>
-      </Reveal>
+      </section>
 
       {/* Preuves vérifiables — et où les vérifier */}
       <Reveal as="section" className="premium-tech-section bg-navy-900 text-cream-50">

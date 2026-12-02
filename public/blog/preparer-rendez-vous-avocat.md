@@ -1,6 +1,6 @@
 ---
 title: "Préparer son rendez-vous avocat : la checklist en 8 étapes"
-description: "Une consultation se prépare en amont. Voici les 8 étapes pour arriver chez votre avocat avec un dossier structuré."
+description: "Une consultation se prépare : les 8 étapes pour arriver chez votre avocat avec vos pièces réunies, une chronologie des faits et trois questions claires."
 date: 2026-05-20
 author: Rédaction ClairDossier
 category: Méthode

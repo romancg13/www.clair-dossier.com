@@ -121,10 +121,44 @@ type ExtractedDate = {
   evidence: { page: number | null; quote: string; locator?: string | null; status?: 'found' | 'not_found' | 'unknown' }[];
 };
 
+type EvidenceLike = { document_id: string; page: number | null; quote: string; locator?: string | null };
+
+/** Union de références sans doublon (même pièce, même page ou repère, même extrait), ordre conservé. */
+export function uniqueEvidence<E extends EvidenceLike>(ev: E[]): E[] {
+  const seen = new Set<string>();
+  return ev.filter((e) => {
+    const k = `${e.document_id}\u0000${e.page ?? ''}\u0000${e.locator ?? ''}\u0000${e.quote}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * Échéances identiques (même date, même objet normalisé = même `deadlineKey`, celle des ai_key) relevées
+ * dans plusieurs pièces : une seule ligne, champs de la première, preuves réunies sans doublon.
+ * Deux objets différents le même jour restent deux échéances : le libellé replié complet est aussi
+ * comparé, car `deadlineKey` le tronque à 60 caractères.
+ */
+export function mergeSameDeadlines<T extends { title: string; date: string | null; evidence: EvidenceLike[] }>(deadlines: T[]): T[] {
+  const byKey = new Map<string, T>();
+  for (const d of deadlines) {
+    const k = `${deadlineKey(d.title, d.date ?? '0000')}|${d.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()}`;
+    const prev = byKey.get(k);
+    byKey.set(k, prev ? { ...prev, evidence: uniqueEvidence([...prev.evidence, ...d.evidence]) } : d);
+  }
+  return [...byKey.values()];
+}
+
 /**
  * Chronologie construite SANS modèle à partir des extractions par pièce :
- * aucune date n'est inventée, chaque événement garde toutes ses sources et
+ * aucune date n'est inventée, chaque événement garde toutes ses sources (sans doublon) et
  * les doublons (même date, même libellé) sont fusionnés.
+ *
+ * La clé (`deadlineKey(libellé, date)`) est celle des corrections humaines (ai_event_overrides.event_key) :
+ * elle ne change pas. Elle ignore la nature (date du document / événement) et tronque le libellé à
+ * 60 caractères : scinder ces cas créerait des clés nouvelles et rattacherait une correction existante
+ * à l'un des deux événements selon l'ordre des pièces. Fusion laissée telle quelle, à dessein.
  */
 export function buildChronology(extractions: { document_id: string; data: { dates?: ExtractedDate[] } | null }[]): ChronoEvent[] {
   const byKey = new Map<string, ChronoEvent>();
@@ -142,8 +176,9 @@ export function buildChronology(extractions: { document_id: string; data: { date
         ...(e.status ? { status: e.status } : {}),
       }));
       const prev = byKey.get(key);
-      if (prev) prev.evidence.push(...evidence);
-      else byKey.set(key, { key, date: d.date, precision: d.precision, kind: d.kind, label: d.label, evidence });
+      byKey.set(key, prev
+        ? { ...prev, evidence: uniqueEvidence([...prev.evidence, ...evidence]) }
+        : { key, date: d.date, precision: d.precision, kind: d.kind, label: d.label, evidence: uniqueEvidence(evidence) });
     }
   }
   return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label, 'fr'));

@@ -53,13 +53,13 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - **Conservation** : Journaux d’envoi côté prestataire : durée à confirmer.
 - **DPA** : DPA Resend : référence à publier ici. *(À CONFIRMER)*
 
-### GitHub Pages (GitHub, Inc.)
+### Vercel (Vercel Inc.)
 
-- **Finalité** : Diffusion du site public (fichiers statiques) sur le domaine clair-dossier.com.
+- **Finalité** : Hébergement et diffusion du site public (fichiers statiques) sur le domaine clair-dossier.com.
 - **Données** : Aucune donnée de dossier — journaux techniques de diffusion (dont l’adresse IP) côté hébergeur.
-- **Localisation** : Société américaine, réseau de diffusion mondial (contenu public uniquement) — encadrement des transferts : à confirmer. *(À CONFIRMER)*
+- **Localisation** : Société américaine, réseau de diffusion mondial (contenu public uniquement) — transferts encadrés par les clauses contractuelles types (décision 2021/914).
 - **Conservation** : Journaux techniques selon la politique de l’hébergeur.
-- **DPA** : Conditions de traitement des données de GitHub : référence à publier ici. *(À CONFIRMER)*
+- **DPA** : Accord de traitement des données de Vercel : https://vercel.com/legal/dpa
 
 ### Plausible Insights OÜ (Plausible Analytics)
 
@@ -112,7 +112,7 @@ Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@ic
 - À CONFIRMER : Analyse d’impact (AIPD) de l’analyse automatique : projet rédigé, conclusion à signer.
 - À CONFIRMER : Procédure d’incident rédigée et publiée (l’engagement réglementaire s’applique déjà — voir Continuité).
 - À CONFIRMER : Test de restauration des sauvegardes : à réaliser puis dater ici.
-- À CONFIRMER : Encadrement des transferts hors Union européenne (Resend, GitHub) : mécanisme à confirmer puis afficher.
+- À CONFIRMER : Encadrement des transferts hors Union européenne (Resend) : mécanisme à confirmer puis afficher.
 
 ## Divulgation responsable
 

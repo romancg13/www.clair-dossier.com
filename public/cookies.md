@@ -1,6 +1,6 @@
 ---
 title: "Cookies"
-description: "Politique cookies ClairDossier — cookies techniques uniquement, aucun cookie de mesure d'audience ou marketing tiers."
+description: "Politique cookies ClairDossier : uniquement le stockage strictement nécessaire au service, aucun cookie marketing ou publicitaire, audience mesurée sans cookie."
 lastUpdate: 2026-11-04
 url: https://www.clair-dossier.com/cookies
 ---

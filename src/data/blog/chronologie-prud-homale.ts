@@ -6,7 +6,7 @@ export const chronologiePrudHomale: BlogPostInput = {
   title: "Préparer un dossier prud'homal : la chronologie qui fait la différence",
   metaTitle: "Dossier prud'homal : la chronologie qui décide",
   metaDescription:
-    "Pourquoi la chronologie compte autant que les arguments en prud'hommes. Méthode, pièges classiques et exemple illustré.",
+    "Pourquoi la chronologie compte autant que les arguments en prud'hommes : méthode en trois temps, pièges classiques et exemple illustré.",
   summary:
     "Dans un dossier prud'homal, la chronologie reconstituée pèse souvent autant que la qualité des arguments juridiques. Voici comment la construire correctement, dès le premier rendez-vous client, et pourquoi cette discipline peut changer la stratégie.",
   author: 'redaction',

@@ -65,7 +65,7 @@ Cela dépend de leur nature : voir notre article sur la conservation des documen
 
 - [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
 - [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech)
+- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists)
 
 
 ---

@@ -13,8 +13,8 @@ import {
 export const TRUST = [
   {
     Icon: HostingFranceIcon,
-    title: "Hébergeur conforme RGPD",
-    body: "Vos données sont hébergées chez un sous-traitant conforme au RGPD. Aucune lecture automatique de vos pièces sans votre acceptation expresse.",
+    title: "Données hébergées dans l'UE",
+    body: "Vos comptes, dossiers et pièces sont hébergés chez Supabase, dans l'Union européenne (Francfort). Aucune lecture automatique de vos pièces sans votre acceptation expresse.",
   },
   {
     Icon: EncryptionIcon,

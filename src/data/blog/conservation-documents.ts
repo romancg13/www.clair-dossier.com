@@ -4,7 +4,7 @@ import type { BlogPostInput } from './types';
 export const conservationDocuments: BlogPostInput = {
   slug: 'conservation-documents',
   title: 'Conservation des documents : combien de temps garder chaque pièce selon sa nature',
-  metaTitle: 'Conservation des documents — durées selon leur nature',
+  metaTitle: 'Durées de conservation des documents par nature',
   metaDescription:
     'Bulletins de paie, relevés, factures, pièces comptables : les durées de conservation selon la nature du document, avec les textes officiels et leurs nuances.',
   summary:

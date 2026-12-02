@@ -5,15 +5,32 @@
 # privés est contrôlé par l'authentification et par les règles d'accès de
 # la base de données, pas par ce fichier (qui est public).
 #
+# Politique (choix du site, conservé le 2 décembre 2026) : tout le contenu
+# public est ouvert à tous les robots, y compris aux robots d'IA. Les robots
+# d'IA sont nommés par fonction pour rendre ce choix explicite :
+#   - recherche et citation (réponses qui renvoient vers le site) :
+#     OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User,
+#     Claude-SearchBot, Claude-User, Claude-Web (ancien nom) ;
+#   - entraînement de modèles (déjà autorisé, conservé) :
+#     GPTBot, Google-Extended, ClaudeBot.
+# Googlebot et Bingbot relèvent de « * » (inchangé).
+# Refuser un jour l'entraînement sans perdre la recherche : sortir les trois
+# robots d'entraînement de ce groupe et leur donner un groupe « Disallow: / ».
+#
 # Un seul groupe : un robot n'applique que le groupe le plus spécifique qui
-# le nomme ; les robots IA cités (sources citées) reçoivent donc exactement
-# les mêmes règles que les autres.
+# le nomme ; tous les robots cités reçoivent donc exactement les mêmes règles
+# que les autres.
 User-agent: *
-User-agent: GPTBot
+User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
 User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
 User-agent: Claude-Web
+User-agent: GPTBot
 User-agent: Google-Extended
+User-agent: ClaudeBot
 Allow: /
 # Espaces privés et écrans d'authentification (routes réelles du routeur src/App.tsx)
 Disallow: /dossier/

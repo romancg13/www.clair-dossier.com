@@ -22,7 +22,7 @@ const mentionsLegales: LegalPage = {
   slug: "mentions-legales",
   title: "Mentions légales",
   metaDescription:
-    "Mentions légales du site clair-dossier.com — éditeur, hébergeur, directeur de publication, propriété intellectuelle.",
+    "Mentions légales de clair-dossier.com : éditeur (siège à Marseille), directeur de la publication, hébergeur, propriété intellectuelle et responsabilité.",
   lastUpdate: "2026-09-18",
   intro:
     "Conformément à la loi pour la confiance dans l'économie numérique (LCEN, n° 2004-575 du 21 juin 2004), il est précisé aux utilisateurs du site clair-dossier.com l'identité des différents intervenants dans le cadre de sa réalisation et de son suivi.",
@@ -69,7 +69,7 @@ const mentionsLegales: LegalPage = {
       blocks: [
         {
           type: "p",
-          text: "Le site clair-dossier.com est hébergé sur l'infrastructure GitHub Pages, opérée par GitHub Inc. (88 Colin P Kelly Jr St, San Francisco, CA 94107, États-Unis).",
+          text: "Le site clair-dossier.com est hébergé par Vercel Inc. (440 N Barranca Ave #4133, Covina, CA 91723, États-Unis — https://vercel.com).",
         },
         {
           type: "p",
@@ -332,7 +332,7 @@ const politiqueConfidentialite: LegalPage = {
             "Stripe Payments Europe Ltd. (gestion des paiements) — Irlande.",
             "Resend, pour l'envoi des e-mails : confirmation de compte, avis qu'un document de travail est disponible (sans contenu de dossier), notifications internes à l'équipe.",
             "Anthropic, sous-traitant d'intelligence artificielle, uniquement si vous avez accepté l'analyse automatique : contenu des pièces analysées et extraits utiles à vos questions. Traitement aux États-Unis.",
-            "GitHub (GitHub Pages), pour la diffusion du site public : journaux techniques de connexion, dont l'adresse IP.",
+            "Vercel, pour l'hébergement et la diffusion du site public : journaux techniques de connexion, dont l'adresse IP.",
             "Plausible Insights OÜ (Estonie, Union européenne), pour la mesure d'audience sans cookie du site public.",
             "WhatsApp (Meta), uniquement si vous choisissez de contacter l'équipe par ce canal.",
             "Les destinataires auxquels vous choisissez de transmettre vous-même vos pièces, en dehors du Service.",
@@ -340,7 +340,7 @@ const politiqueConfidentialite: LegalPage = {
         },
         {
           type: "p",
-          text: "Resend et GitHub sont des sociétés établies aux États-Unis : l'encadrement de ces transferts hors de l'Union européenne est en cours de confirmation et sera précisé ici. Pour Anthropic, le transfert vers les États-Unis est encadré par les clauses contractuelles types de la Commission européenne, intégrées à l'accord de traitement des données d'Anthropic ; d'après ses engagements publics, Anthropic n'utilise pas ces données pour entraîner ses modèles et les supprime sous 30 jours, sauf exceptions prévues par ses conditions (obligations légales, lutte contre les abus). Les pièces peuvent mentionner des tiers : il vous appartient de ne déposer que les documents que vous êtes en droit de nous confier. La liste détaillée des sous-traitants (finalité, données, localisation, conservation) est publiée sur la page Sécurité du site.",
+          text: "Resend et Vercel sont des sociétés établies aux États-Unis. Pour Vercel, le transfert est encadré par les clauses contractuelles types de la Commission européenne (décision 2021/914), intégrées à son accord de traitement des données (https://vercel.com/legal/dpa) ; pour Resend, l'encadrement est en cours de confirmation et sera précisé ici. Pour Anthropic, le transfert vers les États-Unis est encadré par les clauses contractuelles types de la Commission européenne, intégrées à l'accord de traitement des données d'Anthropic ; d'après ses engagements publics, Anthropic n'utilise pas ces données pour entraîner ses modèles et les supprime sous 30 jours, sauf exceptions prévues par ses conditions (obligations légales, lutte contre les abus). Les pièces peuvent mentionner des tiers : il vous appartient de ne déposer que les documents que vous êtes en droit de nous confier. La liste détaillée des sous-traitants (finalité, données, localisation, conservation) est publiée sur la page Sécurité du site.",
         },
         {
           type: "p",
@@ -406,7 +406,7 @@ const cookies: LegalPage = {
   slug: "cookies",
   title: "Cookies",
   metaDescription:
-    "Politique cookies ClairDossier — cookies techniques uniquement, aucun cookie de mesure d'audience ou marketing tiers.",
+    "Politique cookies ClairDossier : uniquement le stockage strictement nécessaire au service, aucun cookie marketing ou publicitaire, audience mesurée sans cookie.",
   lastUpdate: "2026-11-04",
   intro:
     "Le site clair-dossier.com utilise un nombre minimal de cookies, strictement nécessaires au fonctionnement du service. Aucun cookie marketing, publicitaire ou de mesure d'audience n'est déposé ; la mesure d'audience du site public fonctionne sans cookie.",

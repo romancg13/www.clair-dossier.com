@@ -32,7 +32,7 @@ export function FeatureDetail() {
     <>
       <Seo
         title={feature.title}
-        description={feature.blurb}
+        description={feature.metaDescription ?? feature.blurb}
         path={`/fonctionnalites/${feature.slug}`}
         jsonLd={[
           breadcrumbSchema([
