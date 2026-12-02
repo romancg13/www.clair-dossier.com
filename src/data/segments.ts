@@ -135,7 +135,7 @@ export const segmentPages: SegmentPageData[] = [
     title: 'Un cadre unique pour vos dossiers à fort volume.',
     metaTitle: 'Grands comptes : dossiers à fort volume',
     metaDescription:
-      "ClairDossier pour les grands comptes : dossiers cloisonnés par compte, validation humaine systématique, état du produit public. Démonstration sur rendez-vous.",
+      "ClairDossier pour les grands comptes : dossiers cloisonnés par compte, transmission validée par vous, état du produit public. Démonstration sur rendez-vous.",
     promesse:
       "À partir d'un certain volume, le sujet n'est plus l'outil mais le cadre : qui accède à quoi, ce qui est appliqué techniquement plutôt que promis, et ce que le produit fait réellement aujourd'hui. C'est exactement ce que nous montrons en démonstration — preuves à l'appui.",
     frictions: [

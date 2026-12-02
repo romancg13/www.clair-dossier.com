@@ -99,7 +99,7 @@ export function Footer() {
             © 2026 ClairDossier · Édité par Roman Gomes · SIREN 105 490 734
           </span>
           <span>
-            Hébergeur conforme RGPD · Pièces chiffrées au repos ·{" "}
+            Données hébergées dans l'UE (Francfort) · Pièces chiffrées au repos ·{" "}
             <Link
               to="/securite"
               className="border-b hairline-gold hover:text-navy-900"

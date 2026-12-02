@@ -93,13 +93,29 @@ campagne du 09/11/2027 (`deploy.yml`) ne reconstruit que GitHub Pages : **redép
 
 1. **Prérequis** : branche fusionnée sur `main` ; `vercel login` (compte membre de l'équipe Pro
    `clair-dossier`) ; `gh auth status` OK.
+   **Bloquant — textes légaux avant tout changement DNS** : une fois Vercel en service, l'hébergeur réel
+   du site public est Vercel Inc. (États-Unis), qui reçoit les journaux de connexion (adresses IP). Avant
+   l'étape 5, mettre à jour, faire valider par le fondateur, puis fusionner sur `main` :
+   - `src/data/legal.ts` (mentions légales, identification de l'hébergeur — LCEN, texte exact À CONFIRMER
+     sur Légifrance) : Vercel Inc., adresse À CONFIRMER sur le site de Vercel ;
+   - `src/data/legal.ts` (politique de confidentialité, sous-traitants et transferts hors UE) : Vercel,
+     journaux techniques, États-Unis, encadrement du transfert (DPA, clauses contractuelles types ou DPF)
+     À CONFIRMER ;
+   - `src/data/trust.ts` (page /securite, liste des sous-traitants et transferts) et `public/llms.txt`
+     (section « Sécurité et données ») ;
+   - garder la mention GitHub tant que GitHub Pages reste le secours (§5).
+   `deployer.sh --production` refuse l'envoi tant que `src/data/legal.ts` ne cite pas Vercel.
 2. **J-1 — TTL** : dans whois.com, passer `www` (CNAME) et l'apex (A) de 7200 à **300** s. Attendre au moins
    2 h (ancien TTL) avant l'étape 5.
 3. **Déployer** : `deploy/vercel-production/deployer.sh --production` → URL `clairdossier-production-….vercel.app`.
    Vercel → projet → *Settings → Deployment Protection* : laisser **Standard Protection** (protège les URL
    `*.vercel.app`, **jamais** le domaine de production) ; ne pas choisir « All Deployments ». Recette
    connecté à Vercel sur l'URL `.vercel.app` : `/version.json`, `/tarifs/`, `/compte/dossier/x/`,
-   une URL inconnue (404), `curl -sI` des en-têtes. La connexion client ne se teste qu'après l'étape 6
+   une URL inconnue (404), `curl -sI` des en-têtes sur `/`, `/tarifs` (308), `/assets/<fichier>.js`
+   (immuable), `/investisseurs/clairdossier-pitch-deck.pdf` (`X-Robots-Tag`), `/compte/dossier/test/` (200),
+   `/vercel.json` (attendu : 404). Avant le premier envoi, vérifier que `npx -y vercel@65.17.0 deploy --help`
+   connaît `--project` et `--create-if-missing`. Après l'étape 4, vérifier que la redirection apex de
+   `/v?utm_content=t` conserve la chaîne de requête. Non vérifiés à ce jour sur la vraie plateforme. La connexion client ne se teste qu'après l'étape 6
    (l'URL `.vercel.app` n'est pas dans les redirections Supabase, et ne doit pas y être ajoutée pour rien).
 4. **Domaines** : Vercel → projet → *Settings → Domains* : ajouter `www.clair-dossier.com` (production)
    puis `clair-dossier.com` en **« Redirect to www.clair-dossier.com »** (301). Vercel affiche
@@ -159,3 +175,6 @@ campagne du 09/11/2027 (`deploy.yml`) ne reconstruit que GitHub Pages : **redép
   a été validé par simulation (§2).
 - Plan Vercel Pro de l'équipe `clair-dossier` : indiqué actif par le fondateur (le connecteur ne le lit pas).
 - `includeSubDomains` / `preload` HSTS : décision ultérieure (sous-domaines `send`/`mail` sans HTTP).
+- Après la bascule (en-tête `X-Robots-Tag` servi aussi sur le PDF) : retirer `Disallow: /investisseurs/` de
+  `public/robots.txt` pour que le `noindex` soit lu. Rien à changer avant : sur GitHub Pages, cette ligne
+  est la seule protection du PDF.

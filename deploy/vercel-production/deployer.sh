@@ -41,6 +41,7 @@ fi
 COMMIT="$(git rev-parse HEAD)"
 if [ "$MODE" = --production ]; then
   git fetch -q origin main
+  grep -q 'Vercel' src/data/legal.ts || echec "src/data/legal.ts ne cite pas Vercel : mentions légales et sous-traitants à mettre à jour avant la bascule (BASCULE_VERCEL.md §4.1)."
   git merge-base --is-ancestor "$COMMIT" origin/main || echec "HEAD ${COMMIT:0:7} n'est pas sur origin/main : la production Vercel doit servir ce que sert GitHub Pages (secours)."
 fi
 echo "commit ${COMMIT:0:7}"
