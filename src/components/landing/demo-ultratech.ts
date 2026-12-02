@@ -134,3 +134,16 @@ export const JOURNEY = [
     body: 'Six documents à voir ou à télécharger.',
   },
 ] as const;
+
+/**
+ * V3 — les six temps de la séquence cinématique (StoryScene) : l'état de départ,
+ * puis le parcours ci-dessus vu de loin. Libellés courts, sans promesse nouvelle.
+ */
+export const STORY_PHASES = [
+  'Documents dispersés',
+  'Traitement',
+  'Organisation',
+  'Analyse',
+  'Dossier actualisé',
+  'Résultats disponibles',
+] as const;

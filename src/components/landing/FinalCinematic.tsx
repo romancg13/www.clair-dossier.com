@@ -4,8 +4,10 @@ import { useAuth } from '../../lib/auth';
 import { newDossierHref } from '../../lib/cta';
 
 /**
- * Appel final — la signature, une seule action. Statique (pas de 3D, pas
- * d'apparition au scroll) : lisible dans le HTML pré-rendu.
+ * Appel final — la signature de marque (V3 : elle remplace le titre V2, qui
+ * disait la même chose), une seule action. Statique (pas de 3D, pas
+ * d'apparition au scroll) : lisible dans le HTML pré-rendu. La séquence
+ * cinématique de l'accueil reste unique (StoryScene) : pas de scène finale.
  */
 export function FinalCinematic() {
   const { session } = useAuth();
@@ -13,9 +15,8 @@ export function FinalCinematic() {
     <section aria-labelledby="final-titre" className="relative isolate overflow-hidden bg-navy-900 text-cream-50">
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-500/60 to-transparent" />
       <div className="mx-auto max-w-5xl px-5 py-24 text-center sm:px-8 sm:py-28 lg:px-12 lg:py-32">
-        <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-400">ClairDossier</p>
-        <h2 id="final-titre" className="mx-auto mt-4 max-w-4xl font-display text-[clamp(2.3rem,5.2vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
-          Moins de temps à chercher. <span className="text-gold-400">Plus de temps pour votre activité.</span>
+        <h2 id="final-titre" className="mx-auto max-w-4xl font-display text-[clamp(2.3rem,5.2vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
+          ClairDossier — <span className="text-gold-400">Votre intelligence professionnelle. Votre temps retrouvé.</span>
         </h2>
         <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-silver-200">
           Vos documents, vos informations et vos échéances réunis au même endroit. ClairDossier s’occupe du travail

@@ -1,16 +1,27 @@
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import { motion, useScroll, useTransform } from 'motion/react';
 import { ArrowRightIcon, CheckIcon } from '../icons';
 import { useAuth } from '../../lib/auth';
 import { newDossierHref } from '../../lib/cta';
 import { DEMO_FICTIVE, DEMO_LABEL, DEMO_UT, DELIVERABLES, TRACKER_DONE } from './demo-ultratech';
+// V3 — couche 3D historique (HeroScene), amélioration progressive hors chemin critique.
+import { CinematicGate } from './cinematics/CinematicGate';
+import { CINEMATIC_SCENES } from './cinematics/scenes';
 
 export const DEMO_ANCHOR = 'demonstration';
 
 /**
- * Hero « Ultra-Tech » — sobre : aucun JavaScript d'animation, aucune 3D.
- * Le H1 s'affiche immédiatement (élément LCP) ; seule la carte produit entre
- * en CSS (.rise-in, neutralisé en mouvement réduit).
+ * Hero « Ultra-Tech ». Le H1 est du texte pré-rendu, affiché sans animation
+ * (élément LCP) ; seule la carte produit entre en CSS (.rise-in, neutralisé
+ * en mouvement réduit).
+ *
+ * V3 : la couche 3D d'origine (HeroScene : feuilles en profondeur autour de la
+ * carte) revient DERRIÈRE le contenu, via CinematicGate : importée après le
+ * chargement + un temps d'inactivité (après la première interaction sur
+ * tactile), jamais en motion réduite, en économie de données ou sans WebGL2
+ * (tier « fallback » : rien n'est chargé), pointer-events: none, fondu au
+ * défilement. Le contenu HTML reste identique avec ou sans elle.
  *
  * Exactitude : l'analyse automatique est en pilote (ai_auto_gate). Le hero le dit
  * une fois, court, collé aux CTA (analyse sur abonnement, en ouverture progressive),
@@ -20,8 +31,14 @@ export const DEMO_ANCHOR = 'demonstration';
 export function HeroCinematic() {
   const { session } = useAuth();
 
+  // Progression de sortie du hero (0 en haut de page → 1 quand il a quitté l'écran) :
+  // parallaxe de la scène 3D, fondu du calque côté DOM (compositeur).
+  const sectionRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: heroProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end start'], layoutEffect: false });
+  const layerOpacity = useTransform(heroProgress, [0, 0.75], [1, 0]);
+
   return (
-    <section className="relative isolate overflow-hidden bg-cream-50">
+    <section ref={sectionRef} className="relative isolate overflow-hidden bg-cream-50">
       <div aria-hidden="true" className="cd-grid-light pointer-events-none absolute inset-0 -z-10" />
       <div
         aria-hidden="true"
@@ -31,8 +48,13 @@ export function HeroCinematic() {
             'radial-gradient(55% 45% at 80% 10%, rgba(179,210,239,0.22), transparent 60%), radial-gradient(45% 40% at 6% 92%, rgba(196,164,86,0.10), transparent 65%)',
         }}
       />
+      {CINEMATIC_SCENES.hero.enabled && (
+        <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ opacity: layerOpacity }}>
+          <CinematicGate load={CINEMATIC_SCENES.hero.load} progress={heroProgress} priority="hero" />
+        </motion.div>
+      )}
 
-      <div className="mx-auto max-w-7xl px-5 pb-16 pt-12 sm:px-8 sm:pt-16 lg:grid lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-14 lg:px-12 lg:pb-24 lg:pt-20">
+      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-16 pt-12 sm:px-8 sm:pt-16 lg:grid lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-14 lg:px-12 lg:pb-24 lg:pt-20">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border hairline-gold bg-white/70 px-3 py-1.5 font-mono text-[0.68rem] uppercase tracking-[0.18em] text-gold-700">
             <span className="h-1 w-1 rounded-full bg-gold-500" aria-hidden="true" />
@@ -45,7 +67,7 @@ export function HeroCinematic() {
           </h1>
 
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
-            Vous n’avez pas besoin d’un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.
+            Vous n’avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
           </p>
           {/* Sous lg, la carte passe sous les CTA : les six documents restent identifiables dès le premier écran. */}
           <ul aria-label="Les six documents produits" className="mt-4 flex flex-wrap gap-1.5 lg:hidden">

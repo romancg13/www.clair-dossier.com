@@ -2,6 +2,7 @@ import { Seo, orgSchema, websiteSchema } from '../../lib/seo';
 import { homeFaq } from '../../data/faq';
 import { FaqBlock } from '../sections/FaqBlock';
 import { HeroCinematic } from './HeroCinematic';
+import { StoryScene } from './StoryScene';
 import { DemoParcours } from './DemoParcours';
 import { AssistantChapter, AutomationChapter, SuiviChapter } from './ProductChapters';
 import { TrustChapter } from './TrustChapter';
@@ -10,19 +11,23 @@ import { FinalCinematic } from './FinalCinematic';
 import { OffreClairNova } from './OffreClairNova';
 
 /**
- * Accueil « ClairDossier Ultra-Tech » (02/12/2026) — vendre le temps gagné :
- *   1. Hero : promesse, deux CTA, mention courte du pilote, aperçu des six documents
- *   2. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
- *   3. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
- *   4. ClairDossier IA : capacités réelles, limites, pilote
- *   5. Suivi des dossiers
- *   6. Sécurité
- *   7. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, appel final
+ * Accueil « ClairDossier Ultra-Tech » — vendre le temps gagné :
+ *   1. Hero : promesse, deux CTA, mention courte du pilote, aperçu des six documents,
+ *      couche 3D d'origine (HeroScene) en amélioration progressive (V3)
+ *   2. Séquence cinématique (V3, StoryScene) : documents dispersés → traitement →
+ *      organisation → analyse → dossier actualisé → résultats disponibles
+ *   3. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
+ *   4. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
+ *   5. ClairDossier IA : capacités réelles, limites, pilote
+ *   6. Suivi des dossiers
+ *   7. Sécurité
+ *   8. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, appel final (signature)
  *
- * Plus de 3D ni de scènes épinglées au scroll sur l'accueil. Le nom du
- * fichier est conservé (drapeau HOME_CINEMATIC, src/pages/Home.tsx).
- * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md (V2 : textes simplifiés,
- * condition du pilote dite une fois en haut et en entier dans la FAQ).
+ * Une seule séquence épinglée (StoryScene, ordinateur uniquement) ; la 3D n'est
+ * jamais sur le chemin critique (CinematicGate). Le nom du fichier est conservé
+ * (drapeau HOME_CINEMATIC, src/pages/Home.tsx).
+ * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md (V2 : textes simplifiés ;
+ * V3 : cinématiques historiques réintégrées).
  */
 
 const softwareSchema = {
@@ -67,6 +72,7 @@ export function HomeCinematic() {
       <OffreClairNova />
 
       <HeroCinematic />
+      <StoryScene />
       <DemoParcours />
       <AutomationChapter />
       <AssistantChapter />

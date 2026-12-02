@@ -2,11 +2,13 @@
  * Tiers de qualité 3D (Phase 4b) — règles testées sans navigateur.
  */
 import { strict as assert } from 'node:assert';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { classify, dprFor, type DeviceSignals } from '../src/components/landing/cinematics/quality/DeviceTier.ts';
 import { budgetFor } from '../src/components/landing/cinematics/quality/QualityManager.ts';
 import { damp, expoOut, power4Out, segment } from '../src/components/landing/cinematics/hooks/useProgressRef.ts';
+import { CINEMATIC_SCENES } from '../src/components/landing/cinematics/scenes.ts';
 
 const base: DeviceSignals = {
   reducedMotion: false,
@@ -71,4 +73,23 @@ test('utilitaires de progression : bornes et easings', () => {
   assert.equal(power4Out(1), 1);
   const d = damp(0, 10, 4, 0.5);
   assert.ok(d > 8 && d < 10, `damp devrait approcher la cible sans la dépasser (${d})`);
+});
+
+test('V3 : chaque scène active est réellement montée par son hôte, les autres ne le sont nulle part', () => {
+  const read = (rel: string) => readFileSync(new URL(`../src/components/${rel}`, import.meta.url), 'utf8');
+  for (const [id, entry] of Object.entries(CINEMATIC_SCENES)) {
+    const hostPath = new URL(`../src/components/${entry.host}`, import.meta.url);
+    const mounted = existsSync(hostPath) && read(entry.host).includes(`CINEMATIC_SCENES.${id}.load`);
+    assert.equal(mounted, entry.enabled, `${id} : enabled=${entry.enabled} mais montée=${mounted}`);
+  }
+  assert.deepEqual(Object.keys(CINEMATIC_SCENES).filter((k) => CINEMATIC_SCENES[k as keyof typeof CINEMATIC_SCENES].enabled), ['hero', 'story']);
+});
+
+test('V3 : appareil non capable → aucune 3D (motion réduite, économie de données, sans WebGL2, rendu logiciel)', () => {
+  // Un téléphone puissant reste exclu dès que l'une de ces conditions est vraie.
+  const phone: DeviceSignals = { ...base, cores: 8, memoryGb: 8, coarsePointer: true, width: 390, ios: true };
+  assert.equal(classify(phone), 'medium');
+  for (const off of [{ reducedMotion: true }, { saveData: true }, { webgl2: false }, { renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))' }]) {
+    assert.equal(classify({ ...phone, ...off }), 'fallback', JSON.stringify(off));
+  }
 });

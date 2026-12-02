@@ -67,7 +67,7 @@ function generateHome(): void {
     '',
     '# ClairDossier organise et analyse vos documents pour vous faire gagner du temps.',
     '',
-    'Vous n\'avez pas besoin d\'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.',
+    'Vous n\'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.',
     '',
     '> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n\'est lue.',
     '',
@@ -139,6 +139,9 @@ function generateHome(): void {
     lines.push(q.answer);
     lines.push('');
   }
+
+  lines.push('ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.');
+  lines.push('');
 
   lines.push('## Contact');
   lines.push('');

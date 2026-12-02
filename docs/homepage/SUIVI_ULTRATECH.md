@@ -240,3 +240,83 @@ Absents à dessein : urgence, rareté, compte à rebours, témoignages, chiffres
 | 13 | Légende « Données fictives » sous le pli à 1 440 × 900 | **Écarté** | Changer la mise en page de la carte serait une modification de design ; la légende commence à 884 px (visible) et le badge « Dossier de démonstration » est dans la carte. |
 
 `build-v2.sh` est dans le dossier de travail de la session (hors dépôt), comme les builds de démo précédents ; il n'a pas été relancé (il lit un jeton dans le trousseau) : seule l'étape 4 a été exécutée sur une copie.
+
+## V3 — cinématiques historiques réintégrées (02/12/2026)
+
+Mandat : remettre dans la V2 validée les **vraies** cinématiques 3D du site en production (`origin/main` 62f010e), sans refonte, avec une seule séquence principale, la phrase principale et la signature de marque. Branche `feat/homepage-ultratech-v3`, partie de `b72f293` (V2).
+
+### Composants historiques réutilisés
+
+| Composant (origin/main) | Rôle en V3 | Adaptation |
+|---|---|---|
+| `cinematics/CinematicGate.tsx` | Porte unique de toute scène 3D | Inchangée, sauf l'armement : **toute** scène attend `load` + `requestIdleCallback` (première interaction sur tactile) ; une scène non-hero attend **en plus** l'approche de sa section. Avant, une scène placée juste sous le hero partait dès l'hydratation. |
+| `cinematics/CinematicCanvas.tsx`, `quality/DeviceTier.ts`, `quality/QualityManager.ts`, `quality/FpsGovernor.tsx`, `hooks/*`, `camera/CameraRig.tsx`, `primitives/*` | Moteur, tiers de qualité, arrêt hors écran (`frameloop 'never'`), gouverneur de framerate, repli | Inchangés |
+| `cinematics/scenes/HeroScene.tsx` | Couche 3D du hero : feuilles en profondeur autour de la carte, dolly-in, parallaxe pointeur et défilement | Inchangée ; remontée dans `HeroCinematic.tsx` comme en production (calque `pointer-events-none`, fondu au défilement, contenu en `z-10`) |
+| `cinematics/scenes/StoryConvergenceScene.tsx` | Arrière-plan 3D de la séquence : champ de feuilles dispersé qui converge en pile ordonnée, puis se retire | Inchangée |
+| `StoryScene.tsx` (scène épinglée des documents qui convergent) | **Séquence principale**, entre le hero et la démonstration | Reprise sur le dossier fictif V2 (`DEMO_UT`, décembre 2026) au lieu des douze pièces d'octobre ; six temps (`STORY_PHASES`) ; 260 vh au lieu de 340 ; ni le titre « Trois gestes… » ni les légendes d'origine |
+| `useCinematic.ts` (`useCinematic`, `useSectionProgress`), `Stage.tsx` (`DemoBadge`), `DocumentGlyph.tsx` | Choix épinglé / statique, progression liée au défilement figée en motion réduite, badge de démonstration, pictogrammes | Inchangés |
+| `cinematics/scenes.ts` | Registre | `hero` et `story` actives ; `final` désactivée (une seule séquence) ; test : toute scène active est montée par son hôte, aucune autre ne l'est |
+
+Non repris, à dessein : `ChapterStructure`, `ChapterDeadlines`, `ChapterOverview` (textes obsolètes — « Cinq étapes guidées », démo d'octobre — et trois défilements de plus) et `FinalConvergenceScene` (deuxième séquence). Leur rôle (organisation, échéances, vue d'ensemble) est porté par les temps 3 à 6 de la séquence.
+
+### La séquence (StoryScene)
+
+Ordinateur (≥ 1 024 px), mouvement autorisé : scène épinglée de 260 vh, défilement natif, jamais captif.
+
+| Temps | Progression | Ce qui bouge |
+|---|---|---|
+| Documents dispersés | 0 → 0,14 | Cinq pièces du dossier fictif flottent, inclinées, en dérive ; champ 3D dispersé en profondeur |
+| Traitement | 0,14 → 0,30 | Les pièces se regroupent au centre ; une ligne de lecture dorée se remplit ; le champ 3D converge |
+| Organisation | 0,30 → 0,46 | Le panneau « Pièces du dossier » apparaît (échelle 0,94 → 1) ; chaque pièce prend sa place |
+| Analyse | 0,46 → 0,62 | Les deux échéances apparaissent avec leur nature réelle (« Date calculée », « Date mentionnée dans une pièce ») |
+| Dossier actualisé | 0,62 → 0,78 | La sixième pièce (relevé bancaire, `DEMO_UT.newPieceIndex`) arrive ; « Mise à jour en cours — vos documents restent disponibles. » (libellé réel du suivi) |
+| Résultats disponibles | 0,78 → 1 | Les six documents apparaissent en cascade ; « Analyse terminée » ; « Générés par intelligence artificielle : à vérifier. » |
+
+Un rail des six temps s'allume au fil de la progression. Mobile, tablette et motion réduite : composition statique compacte (rail, six pièces dans le panneau, « Analyse terminée », « Données fictives ») ; les pièces se rangent au fil du défilement (`useSectionProgress`), état final immédiat en motion réduite ; pas de 3D pour la séquence.
+
+### Textes
+
+- Hero : « Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer. » **remplace** « Vous n'avez pas besoin d'un outil de plus… » (pas de doublon de psychologie inversée). La psychologie inversée de la démonstration (« Si votre organisation actuelle… ») est conservée, une fois.
+- Conclusion : le titre devient la signature « ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé. » ; l'ancien titre V2 « Moins de temps à chercher. Plus de temps pour votre activité. » est retiré (il disait la même chose), ainsi que le sur-titre « ClairDossier » (doublon). Paragraphe, « Créer mon premier dossier » et « Se connecter » conservés.
+- Apostrophes typographiques (’) comme partout sur la page ; les tests comparent après normalisation.
+- `public/index.md` et `public/page.md` (miroir pour les robots, `scripts/gen-markdown.ts`) : phrase principale et signature mises à jour.
+- Aucun ancien texte (test) : « Des documents dispersés », « Un dossier clair », « Trois gestes », « Cinq étapes guidées », « à l'étude », « jamais automatique », « Transmission par vous », « Vos documents sont partout », « Chaque pièce trouve sa place », « octobre 2026 », « oct. 2026 », « Voir comment ça fonctionne », et pas de `SCATTERED_DOCS` / `DEMO` (démo d'octobre) dans les fichiers de l'accueil. HTML prérendu vérifié : phrase 1 fois, signature 1 fois, anciens textes 0.
+
+### Performance et garde-fous
+
+- LCP = H1 texte prérendu, sans animation ; CTA dans le HTML. La 3D n'est jamais importée avant `load` + inactivité (tactile : première interaction) ; `three` reste un chunk séparé (905 ko non compressés), absent de `index.html`.
+- Tier `fallback` (motion réduite, économie de données, pas de WebGL2, rendu logiciel, < 2 Go) : rien n'est chargé. Vérifié à 1 440 × 900 en motion réduite : aucune requête `three-*`, pas de scène épinglée, portes `idle`. Mobile émulé (tactile) : porte du hero `idle` tant qu'il n'y a pas d'interaction.
+- Rendu suspendu hors écran (`frameloop 'never'`), au plus deux contextes WebGL, gouverneur de framerate.
+- Rien ne capte les clics : calques `pointer-events-none` ; vérifié par `elementFromPoint` sur « Créer un dossier » avec la 3D chargée.
+- Aucun écran de chargement (porte vide, fondu de 900 ms à la première image), aucun défilement bloqué, pas de débordement horizontal à 390 px.
+
+### Mesures V2 → V3 (Lighthouse 12.8.2, médiane de 3 passes, build de prod à la racine, serveur local gzip, `mesure.mjs`)
+
+| | V2 (b72f293) | V3 |
+|---|---|---|
+| Mobile — performance (3 passes) | 87 (87, 87, 87) | 86 (86, 85, 86) |
+| Mobile — LCP / FCP | 3 457 ms / 2 717 ms | 3 534 ms / 2 719 ms |
+| Mobile — TBT / CLS | 0 ms / 0,0001 | 0 ms / 0,0001 |
+| Mobile — JS transféré | 225 ko | 230 ko (pas de 3D : aucune interaction pendant l'audit) |
+| Ordinateur — performance (3 passes) | 99 (99, 99, 99) | 99 (99, 99, 99) |
+| Ordinateur — LCP / FCP | 776 ms / 547 ms | 779 ms / 549 ms |
+| Ordinateur — TBT / CLS | 0 ms / 0,0002 | 0 ms / 0,0002 |
+| Ordinateur — JS transféré | 225 ko | 476,5 ko (la 3D se charge après `load` + inactivité, pendant l'audit) |
+| Accessibilité / bonnes pratiques / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
+| Élément LCP | H1 | H1 |
+| Navigateur 1 440 px : LCP, CLS après défilement complet | 104 ms, 0,0002 | 112 ms, 0,0002 |
+| Navigateur 390 px : LCP, CLS après défilement complet | 112 ms, 0,0001 | 76 ms, 0,0001 |
+| Hauteur de page 1 440 / 390 px | 8 017 / 12 684 px | 10 558 / 13 451 px |
+| Erreurs console / page | 0 | 0 |
+
+Images par seconde (Chrome fenêtré, GPU réel Apple M4, écran 120 Hz) : 120 i/s pendant 3 s de défilement continu dans la séquence, 95e centile d'image 9–10 ms ; les deux portes passent `ready`.
+
+Non atteint : **mobile 95+ et LCP ≤ 2,5 s**. L'écart existe déjà en V2 (87, FCP 2,7 s en simulation 4G lente, « render delay » de 3 s sur le H1 sans ressource bloquante signalée) ; la 3D ne se charge pas pendant l'audit mobile. La V3 coûte 5 ko de JS au premier chargement (+77 ms de LCP simulé, −1 point). Piste pour une passe dédiée, hors de ce mandat (elle touche `index.html`, donc toutes les pages) : le chemin du premier rendu en simulation (fonte Cormorant préchargée, CSS en ligne, scripts module).
+
+Audit « valid-source-maps » signalé sur ordinateur en V3 (le chunk `three` n'a pas de carte de source) : informatif, score bonnes pratiques 100.
+
+### Vérifications
+
+- `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 578 tests, 578 réussis, 0 échec.
+- Tests ajoutés (`tests/home-landing.test.ts`) : phrase principale et signature exactes et uniques (hero sous le H1 et avant les CTA ; conclusion) ; anciens textes absents ; une seule scène épinglée (260 vh), six temps, données V2 ; deux portes 3D seulement (hero, séquence), conclusion statique ; aucun import statique de `three`, `@react-three/*` ni d'une scène ; armement après `load` + inactivité, IntersectionObserver, `React.lazy`, repli `fallback` ; rendu suspendu hors écran ; calques inertes ; H1 sans animation ; motion réduite → composition statique et état final. `tests/cinematics-quality.test.ts` : registre cohérent avec les hôtes ; téléphone puissant exclu en motion réduite, en économie de données, sans WebGL2 ou en rendu logiciel.
+- `npm run build` : OK ; `public/` restauré sauf `index.md` et `page.md`, régénérés volontairement.

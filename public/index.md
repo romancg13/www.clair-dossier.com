@@ -6,7 +6,7 @@ url: https://www.clair-dossier.com/
 
 # ClairDossier organise et analyse vos documents pour vous faire gagner du temps.
 
-Vous n'avez pas besoin d'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.
+Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
 > Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
@@ -116,6 +116,8 @@ Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est a
 ### Conformité RGPD : comment exercer mes droits sur mes données ?
 
 Demandez l'accès, l'export ou la suppression de vos données via le contact. Réponse sous 30 jours.
+
+ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.
 
 ## Contact
 
