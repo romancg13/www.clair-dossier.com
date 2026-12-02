@@ -3,7 +3,7 @@ import type { BlogPostInput } from './types';
 export const miseEnDemeure: BlogPostInput = {
   slug: 'mise-en-demeure',
   title: "Mise en demeure : le courrier qui débloque (souvent) la situation",
-  metaTitle: "Mise en demeure — guide pratique et erreurs à éviter",
+  metaTitle: "Mise en demeure : guide et erreurs à éviter",
   metaDescription:
     "La mise en demeure est l'étape qui précède le contentieux. Pourquoi elle fonctionne, comment la rédiger, les cinq erreurs à éviter.",
   summary:
@@ -146,5 +146,5 @@ export const miseEnDemeure: BlogPostInput = {
       { name: 'Envoyer en LRAR ou LRE certifiée', text: "Utiliser la lettre recommandée avec accusé de réception (papier, 6-8 €) ou une lettre recommandée électronique certifiée. Un email simple ne suffit pas." },
     ],
   },
-  relatedSlugs: ['preparer-rendez-vous-avocat', 'conservation-documents', 'mediation-contentieux'],
+  relatedSlugs: ['preparer-rendez-vous-avocat', 'kit-documentaire-checklists', 'mediation-contentieux'],
 };

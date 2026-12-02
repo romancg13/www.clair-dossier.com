@@ -4,9 +4,9 @@ import type { BlogPostInput } from './types';
 export const preparerRendezVousAvocat: BlogPostInput = {
   slug: 'preparer-rendez-vous-avocat',
   title: "Préparer son rendez-vous avocat : la checklist en 8 étapes",
-  metaTitle: "Préparer son rendez-vous avocat — checklist 8 étapes",
+  metaTitle: "Préparer son rendez-vous avocat en 8 étapes",
   metaDescription:
-    "Une consultation se prépare en amont. Voici les 8 étapes pour arriver chez votre avocat avec un dossier structuré.",
+    "Une consultation se prépare : les 8 étapes pour arriver chez votre avocat avec vos pièces réunies, une chronologie des faits et trois questions claires.",
   summary:
     "Une consultation chez un avocat a un coût. La passer à reconstruire votre chronologie ou à chercher une facture, c'est du temps perdu. Voici les huit étapes qui transforment un premier rendez-vous brouillon en consultation efficace.",
   author: 'redaction',

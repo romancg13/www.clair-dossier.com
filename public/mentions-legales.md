@@ -1,6 +1,6 @@
 ---
 title: "Mentions légales"
-description: "Mentions légales du site clair-dossier.com — éditeur, hébergeur, directeur de publication, propriété intellectuelle."
+description: "Mentions légales de clair-dossier.com : éditeur (siège à Marseille), directeur de la publication, hébergeur, propriété intellectuelle et responsabilité."
 lastUpdate: 2026-09-18
 url: https://www.clair-dossier.com/mentions-legales
 ---

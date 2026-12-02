@@ -22,7 +22,7 @@ const mentionsLegales: LegalPage = {
   slug: "mentions-legales",
   title: "Mentions légales",
   metaDescription:
-    "Mentions légales du site clair-dossier.com — éditeur, hébergeur, directeur de publication, propriété intellectuelle.",
+    "Mentions légales de clair-dossier.com : éditeur (siège à Marseille), directeur de la publication, hébergeur, propriété intellectuelle et responsabilité.",
   lastUpdate: "2026-09-18",
   intro:
     "Conformément à la loi pour la confiance dans l'économie numérique (LCEN, n° 2004-575 du 21 juin 2004), il est précisé aux utilisateurs du site clair-dossier.com l'identité des différents intervenants dans le cadre de sa réalisation et de son suivi.",
@@ -406,7 +406,7 @@ const cookies: LegalPage = {
   slug: "cookies",
   title: "Cookies",
   metaDescription:
-    "Politique cookies ClairDossier — cookies techniques uniquement, aucun cookie de mesure d'audience ou marketing tiers.",
+    "Politique cookies ClairDossier : uniquement le stockage strictement nécessaire au service, aucun cookie marketing ou publicitaire, audience mesurée sans cookie.",
   lastUpdate: "2026-11-04",
   intro:
     "Le site clair-dossier.com utilise un nombre minimal de cookies, strictement nécessaires au fonctionnement du service. Aucun cookie marketing, publicitaire ou de mesure d'audience n'est déposé ; la mesure d'audience du site public fonctionne sans cookie.",

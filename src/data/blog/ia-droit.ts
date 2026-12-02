@@ -3,7 +3,7 @@ import type { BlogPostInput } from './types';
 export const iaDroit: BlogPostInput = {
   slug: 'ia-droit',
   title: "L'IA dans le droit : assistante de préparation, pas substitut",
-  metaTitle: "IA et droit — assistante de préparation, pas substitut",
+  metaTitle: "IA et droit : assistante, pas substitut",
   metaDescription:
     "Ce que l'IA peut et ne doit pas faire dans le droit : synthèses, chronologies, recherche jurisprudentielle vs conseil, validation, plaidoirie. Position de fond.",
   summary:

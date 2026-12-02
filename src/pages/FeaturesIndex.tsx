@@ -31,7 +31,7 @@ export function FeaturesIndex() {
     <>
       <Seo
         title="Tout pour organiser et suivre vos dossiers"
-        description="Créer et nommer un dossier en 5 étapes, déposer et retrouver vos pièces dans un espace privé, suivre étapes et échéances, valider puis transmettre vous-même : les fonctionnalités ClairDossier disponibles aujourd'hui."
+        description="Les fonctionnalités ClairDossier : dossier créé en 5 étapes, pièces dans un espace privé, suivi des échéances et de l'avancement, transmission par vous."
         path="/fonctionnalites"
         jsonLd={[
           breadcrumbSchema([

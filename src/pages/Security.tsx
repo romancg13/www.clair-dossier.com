@@ -331,8 +331,8 @@ export function Security() {
   return (
     <>
       <Seo
-        title="Sécurité : vos données, leur protection et vos droits"
-        description="Accès, protection des documents, traitement des données, exercice de vos droits : ce que ClairDossier fait réellement, avec des indicateurs datés et des engagements documentés."
+        title="Sécurité : protection des données et vos droits"
+        description="Accès, protection des documents, traitement des données et exercice de vos droits : ce que ClairDossier fait réellement, avec des engagements documentés."
         path="/securite"
         jsonLd={breadcrumbSchema([
           { name: "Accueil", path: "/" },

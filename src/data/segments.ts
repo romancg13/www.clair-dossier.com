@@ -73,9 +73,9 @@ export const segmentPages: SegmentPageData[] = [
     navLabel: "Cabinets d'avocats",
     surtitre: 'Parcours dédié · cabinets d’avocats',
     title: 'Des dossiers clients qui arrivent déjà structurés.',
-    metaTitle: "Cabinets d'avocats",
+    metaTitle: "Cabinets d'avocats : dossiers clients structurés",
     metaDescription:
-      "ClairDossier pour les cabinets d'avocats : des dossiers clients constitués, datés et ordonnés avant le premier rendez-vous. Cloisonnement par compte, validation humaine, aucune lecture automatique des pièces sans votre accord.",
+      "ClairDossier pour les cabinets d'avocats : dossiers clients constitués, datés et ordonnés avant le premier rendez-vous. Aucune pièce lue sans votre accord.",
     promesse:
       "Le temps passé à réclamer des pièces, reconstituer une chronologie ou trier une boîte mail n'est pas du temps de droit. ClairDossier fait arriver le dossier constitué : pièces déposées, dates renseignées, récapitulatif relu — par le client, avant vous.",
     frictions: [
@@ -103,9 +103,9 @@ export const segmentPages: SegmentPageData[] = [
     navLabel: 'Experts-comptables',
     surtitre: 'Parcours dédié · experts-comptables',
     title: 'Les justificatifs de vos clients, réunis et datés.',
-    metaTitle: 'Experts-comptables',
+    metaTitle: 'Experts-comptables : justificatifs clients réunis',
     metaDescription:
-      'ClairDossier pour les experts-comptables : chaque client constitue son dossier — justificatifs déposés dans un espace privé, échéances visibles, transmission quand le dossier est complet. Cloisonnement par compte.',
+      'ClairDossier pour les experts-comptables : chaque client dépose ses justificatifs dans un espace privé, échéances visibles, dossier transmis une fois complet.',
     promesse:
       "La relance de justificatifs est le travail le plus répétitif du cabinet. ClairDossier donne à chaque client un espace structuré où déposer ses pièces et renseigner ses échéances — et le dossier vous est transmis quand il est complet, pas pièce par pièce.",
     frictions: [
@@ -133,9 +133,9 @@ export const segmentPages: SegmentPageData[] = [
     navLabel: 'Grands comptes',
     surtitre: 'Parcours dédié · structures à fort volume documentaire',
     title: 'Un cadre unique pour vos dossiers à fort volume.',
-    metaTitle: 'Grands comptes',
+    metaTitle: 'Grands comptes : dossiers à fort volume',
     metaDescription:
-      "ClairDossier pour les structures à fort volume documentaire : dossiers structurés par compte, cloisonnement appliqué en base, validation humaine systématique, état du produit public. Démonstration sur rendez-vous.",
+      "ClairDossier pour les grands comptes : dossiers cloisonnés par compte, validation humaine systématique, état du produit public. Démonstration sur rendez-vous.",
     promesse:
       "À partir d'un certain volume, le sujet n'est plus l'outil mais le cadre : qui accède à quoi, ce qui est appliqué techniquement plutôt que promis, et ce que le produit fait réellement aujourd'hui. C'est exactement ce que nous montrons en démonstration — preuves à l'appui.",
     frictions: [
@@ -167,9 +167,9 @@ segmentPages.push(
     navLabel: 'Artisans du BTP',
     surtitre: 'Parcours dédié · artisans du bâtiment',
     title: 'Chaque chantier a son dossier, chaque facture sa trace.',
-    metaTitle: 'Artisans du BTP',
+    metaTitle: 'Artisans du BTP : chantiers, factures et impayés',
     metaDescription:
-      "ClairDossier pour les artisans du bâtiment : devis, factures, attestations et relances d'un chantier réunis dans un dossier privé et daté, prêt à transmettre.",
+      "ClairDossier pour les artisans du BTP : devis, factures, attestations et relances d'un chantier dans un dossier daté, prêt à transmettre en cas d'impayé.",
     promesse:
       "Devis signé, photos, factures, relances : les pièces d'un chantier sont partout — téléphone, camionnette, boîte mail. ClairDossier les réunit dans un dossier daté, que vous transmettez vous-même à votre comptable ou à votre avocat le jour où vous en avez besoin.",
     frictions: [
@@ -197,7 +197,7 @@ segmentPages.push(
     navLabel: 'Immobilier',
     surtitre: 'Parcours dédié · professionnels de l’immobilier',
     title: 'Des dossiers complets avant la signature.',
-    metaTitle: "Professionnels de l'immobilier",
+    metaTitle: "Immobilier : dossiers complets avant signature",
     metaDescription:
       "ClairDossier pour les professionnels de l'immobilier : chaque affaire dans un dossier privé, daté et ordonné, que vous transmettez quand il est complet.",
     promesse:

@@ -1,102 +1,110 @@
 # ClairDossier
 
-> Outil en ligne de structuration et de suivi de dossiers administratifs et juridiques, pour les PME, artisans, entreprises individuelles et professions libérales. ClairDossier aide à préparer et organiser un dossier : création guidée, dépôt de pièces dans un espace privé, suivi de l'avancement, puis transmission déclenchée par l'utilisateur. Ce n'est ni un cabinet d'avocats, ni un service de conseil juridique.
+> ClairDossier organise vos documents administratifs et juridiques pour vous faire gagner du temps : un espace privé en ligne où créer un dossier en 5 étapes, déposer ses pièces, suivre l'avancement et les échéances, puis transmettre soi-même le dossier validé. Pour les TPE/PME, artisans, indépendants, professions libérales, cabinets d'avocats et experts-comptables. ClairDossier n'est ni un cabinet d'avocats, ni un service de conseil juridique.
 
-ClairDossier édité par Roman Gomes, entrepreneur individuel (SIREN 105 490 734), Château-Gombert, 13013 Marseille, France. Site web : https://www.clair-dossier.com — contact : contact.clairdossier@icloud.com — Téléphone et WhatsApp : 07 82 98 36 44. Site réalisé par Nouh BENZIDANE (https://nouhbenzidane.fr).
+Mis à jour le 2 décembre 2026. Les informations ci-dessous reprennent les pages publiques du site ; en cas d'écart, la page citée fait foi.
 
-L'éditeur peut être contacté pour toute citation, vérification ou correction. Les articles du journal sont publiés sous le nom collectif « Rédaction ClairDossier ». Position éthique : ClairDossier aide à préparer et organiser un dossier ; il ne délivre pas de conseil juridique. Lecture et analyse automatiques des pièces uniquement sur acceptation expresse du titulaire du compte, désactivable à tout moment (CGV, art. 6).
+Édité par Roman Gomes, entrepreneur individuel (SIREN 105 490 734), siège Château-Gombert, 13013 Marseille, France. Service en ligne, utilisable partout en France. Site : https://www.clair-dossier.com — contact : contact.clairdossier@icloud.com — téléphone et WhatsApp : 07 82 98 36 44.
 
-## Position éditoriale
+## Ce que fait ClairDossier aujourd'hui
 
-ClairDossier ne se présente ni comme un cabinet d'avocats, ni comme un conseil juridique. C'est un outil de structuration et de gestion documentaire pour les professionnels (PME, artisans, indépendants, professions libérales). Les contenus du journal sont pédagogiques et ne constituent pas un conseil personnalisé.
+- Compte gratuit, confirmé par e-mail.
+- Création de dossier guidée en 5 étapes (profil, nature, informations, pièces, récapitulatif), adaptée au profil : artisan, indépendant, profession libérale, PME.
+- Dépôt de pièces (contrats, courriers, factures, devis) dans un espace privé, rangées par catégorie d'après leur nom de fichier ; téléchargement pièce par pièce ou en .zip.
+- Suivi de chaque dossier en 4 états (dossier créé, traitement en cours, documents disponibles, dossier clôturé), avec pièces et échéances renseignées sur la même page.
+- Liste de tous les dossiers du compte dans « Mon compte ».
+- Récapitulatif avant validation ; le dossier validé est enregistré dans le compte, jamais envoyé automatiquement : l'utilisateur le transmet lui-même, au destinataire de son choix.
+- Cas d'usage publiés : factures et impayés (devis, facture, relances), justificatifs comptables, dossiers clients d'un cabinet, pièces d'une affaire immobilière, dossiers administratifs d'une TPE/PME.
 
-## Architecture du site
+Ce qui est partiel ou prévu est publié, daté, sur https://www.clair-dossier.com/etat-du-produit/ (par exemple : aucun rappel d'échéance n'est envoyé automatiquement aujourd'hui).
 
-- /                              : Présentation produit (hero, comment ça fonctionne, résultat concret, sécurité, tarifs, FAQ)
-- /fonctionnalites               : Les 9 fonctionnalités, regroupées par besoin
-- /fonctionnalites/<slug>        : Détail par fonctionnalité (creation-guidee, depot-de-pieces, chronologie, transmission-validee, suivi-statuts, espace-securise, donnees-protegees, calendrier-relances, recapitulatif-transmission)
-- /tarifs                        : 7 formules (Essentiel, Entrepreneur, Business PME 20, Business PME 50, Business/PME Pro, Business/PME Premium) + offre sur-mesure
-- /securite                      : Accès, protection des documents, traitement des données, sous-traitants, DPA
-- /blog                          : Journal éditorial
-- /blog/<slug>                   : 7 articles disponibles (voir Articles ci-dessous)
-- /inscription, /connexion, /compte : Création de compte et espace client (Supabase auth)
-- /dossier/nouveau               : Création de dossier en 5 étapes (profil, nature, informations, pièces, récapitulatif) — compte requis ; le suivi d'un dossier compte ensuite 4 états
-- /contact                       : WhatsApp + formulaire guidé
-- /mentions-legales              : Éditeur, hébergement, propriété intellectuelle
-- /cgv                           : Conditions générales de vente
-- /politique-confidentialite     : RGPD complet, droits utilisateurs
-- /cookies                       : Cookies techniques uniquement
+## Analyse automatique des documents (IA) — en ouverture progressive
+
+- Disponible compte par compte (phase pilote), pas encore sur tous les comptes. Elle demande un abonnement actif et l'acceptation expresse du titulaire du compte, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue (CGV, article 6).
+- Une fois acceptée, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
+- Ces documents sont générés par intelligence artificielle, signalés comme tels, sans relecture humaine préalable : ils citent les pièces sur lesquelles ils reposent, signalent les informations incertaines et doivent être vérifiés par l'utilisateur. Ce ne sont ni un conseil juridique, ni un acte juridique.
+- L'analyse est confiée au sous-traitant Anthropic (traitement aux États-Unis), dans la limite du volume inclus dans l'offre souscrite.
+
+## Tarifs
+
+Prix nets : TVA non applicable, article 293 B du CGI. Compte gratuit ; abonnement sans engagement, résiliable à tout moment (effet au terme de la période en cours). Facturation mensuelle, ou annuelle avec 10 % de réduction. Détail et liens de souscription : https://www.clair-dossier.com/tarifs/
+
+- Essentiel : 19 €/mois — 5 dossiers, 1 utilisateur — indépendants et entrepreneurs individuels
+- Entrepreneur : 39 €/mois — 10 dossiers, 1 utilisateur — entrepreneurs et professions libérales
+- Business PME 20 : 49 €/mois — 20 dossiers, 1 utilisateur — TPE/PME
+- Business PME 50 : 89 €/mois — 50 dossiers, 1 utilisateur — PME
+- Business / PME Pro : 169 €/mois — dossiers illimités, 1 utilisateur
+- Business / PME Premium : 299 €/mois — dossiers illimités, support entreprise, 1 utilisateur
+- Business / PME personnalisée : sur devis — dossiers illimités, utilisateurs sur devis (volumétrie, intégrations ou conformité spécifiques)
+
+Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis illimité). « Dossiers illimités » porte sur le nombre de dossiers, pas sur l'analyse automatique, qui reste limitée au volume inclus dans l'offre souscrite (CGV, article 6).
+
+## Ce que ClairDossier ne fait pas
+
+- Pas de conseil juridique : les documents produits ne sont ni un conseil ni un acte juridique, et les contenus du journal sont pédagogiques, sans conseil personnalisé.
+- Pas d'envoi automatique d'un dossier à un tiers, ni par e-mail, ni par WhatsApp.
+- Pas de lecture des pièces sans acceptation expresse de l'analyse automatique.
+
+## Sécurité et données
+
+- Données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
+- Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.
+- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Anthropic (analyse automatique, si acceptée), GitHub Pages (site public), Plausible (mesure d'audience sans cookie).
+- Accès, export et suppression des données sur demande, réponse sous 30 jours.
+- Détails : https://www.clair-dossier.com/securite/ et https://www.clair-dossier.com/politique-confidentialite/
+
+## Pages principales
+
+- https://www.clair-dossier.com/ : présentation, démonstration, FAQ
+- https://www.clair-dossier.com/fonctionnalites/ : les 9 fonctionnalités, regroupées par besoin (creation-guidee, depot-de-pieces, chronologie, transmission-validee, suivi-statuts, espace-securise, donnees-protegees, calendrier-relances, recapitulatif-transmission)
+- https://www.clair-dossier.com/tarifs/ : formules et prix
+- https://www.clair-dossier.com/securite/ : sécurité et protection des données
+- https://www.clair-dossier.com/etat-du-produit/ : opérationnel, partiel, prévu
+- https://www.clair-dossier.com/cabinets-avocats/ : parcours cabinets d'avocats
+- https://www.clair-dossier.com/experts-comptables/ : parcours experts-comptables
+- https://www.clair-dossier.com/artisans-btp/ : parcours artisans du BTP (chantiers, factures, impayés)
+- https://www.clair-dossier.com/professionnels-immobilier/ : parcours professionnels de l'immobilier
+- https://www.clair-dossier.com/grands-comptes/ : structures à fort volume documentaire
+- https://www.clair-dossier.com/marseille/ : ClairDossier à Marseille
+- https://www.clair-dossier.com/rendez-vous/ : démonstration de 30 minutes sur rendez-vous
+- https://www.clair-dossier.com/contact/ : contact (e-mail, téléphone, WhatsApp)
+- https://www.clair-dossier.com/cgv/ : conditions générales de vente (article 6 : traitement des dossiers et analyse automatique)
+- https://www.clair-dossier.com/mentions-legales/ · https://www.clair-dossier.com/politique-confidentialite/ · https://www.clair-dossier.com/cookies/
+
+Espaces privés (non indexés) : /compte, /dossier/, /connexion, /inscription, /admin.
 
 ## Articles du journal (sources citables)
 
-### Méthode et procédure
+Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées.
 
-- Préparer son rendez-vous avocat : la checklist en 8 étapes — https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat — 8 étapes concrètes pour arriver chez un avocat avec un dossier structuré (réunir les pièces, établir une chronologie, identifier la partie adverse, quantifier l'enjeu, préparer 3 questions, définir l'objectif).
+- Organiser un dossier : une méthode simple en quatre temps — https://www.clair-dossier.com/blog/organiser-un-dossier/ — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible.
+- Kit documentaire : cinq listes de contrôle pour constituer un dossier complet — https://www.clair-dossier.com/blog/kit-documentaire-checklists/ — Facture impayée, dossier administratif, pièces comptables, dossier client, échéances.
+- Préparer son rendez-vous avocat : la checklist en 8 étapes — https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/
+- Préparer un dossier prud'homal : la chronologie qui fait la différence — https://www.clair-dossier.com/blog/chronologie-prud-homale/
+- Mise en demeure : le courrier qui débloque (souvent) la situation — https://www.clair-dossier.com/blog/mise-en-demeure/
+- Médiation ou contentieux : trois critères pour choisir — https://www.clair-dossier.com/blog/mediation-contentieux/
+- Conservation des documents : combien de temps garder chaque pièce selon sa nature — https://www.clair-dossier.com/blog/conservation-documents/
+- Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent — https://www.clair-dossier.com/blog/rgpd-legaltech/
+- L'IA dans le droit : assistante de préparation, pas substitut — https://www.clair-dossier.com/blog/ia-droit/
 
-- Préparer un dossier prud'homal : la chronologie qui fait la différence — https://www.clair-dossier.com/blog/chronologie-prud-homale — Pourquoi la chronologie compte plus que les arguments en prud'hommes ; méthode en trois temps ; pièges classiques ; exemple chiffré (article L. 1332-4 du Code du travail, délai de 2 mois entre connaissance des faits et convocation).
+Format de citation suggéré : « ClairDossier, [titre de l'article], URL ».
 
-- Mise en demeure : le courrier qui débloque (souvent) la situation — https://www.clair-dossier.com/blog/mise-en-demeure — Forme légale (LRAR, mentions obligatoires), 5 erreurs courantes, modèle commenté, base juridique (article 1344 du Code civil, article 1344-1 sur les intérêts moratoires).
+## Versions Markdown
 
-- Médiation ou contentieux : trois critères pour choisir — https://www.clair-dossier.com/blog/mediation-contentieux — Critères : relation à préserver, asymétrie de pouvoir, besoin de jurisprudence. Processus de médiation. Coûts comparés. Base : décret de 2019 sur la tentative amiable obligatoire.
+Les pages principales existent en Markdown brut (convention llmstxt.org) :
 
-### Conformité
-
-- Conservation des documents juridiques : durées légales et bonnes pratiques — https://www.clair-dossier.com/blog/conservation-documents — Tableau par typologie : salarié, fiscal, immobilier, consommation, familial, entrepreneur. Risque de la sur-conservation au regard du RGPD. Articles de loi : Code de commerce L. 123-22 (10 ans), Code civil 2224 (5 ans).
-
-- RGPD et legaltech : où vont vraiment vos données juridiques ? — https://www.clair-dossier.com/blog/rgpd-legaltech — Cycle de vie des données, hébergement, sous-traitants, rôle du DPO. Articles RGPD pertinents : 28 (sous-traitance), 32 (sécurité), 35 (DPIA).
-
-### IA et droit
-
-- L'IA dans le droit : assistante de préparation, pas substitut — https://www.clair-dossier.com/blog/ia-droit — Position éthique : ce que l'IA fait bien (synthèses, chronologies, recherche jurisprudentielle), ce qu'elle ne doit pas faire (conseil, validation, plaidoirie). Conformité au RIN (Règlement Intérieur National des avocats).
-
-## Tarifs (en euros HT, mensuel)
-
-La création de compte est gratuite. Abonnement sans engagement, résiliation à tout moment, remboursement au prorata. Facturation annuelle disponible avec 10 % de réduction.
-
-- Essentiel : 19 €/mois (5 dossiers, 1 utilisateur) — indépendants et entrepreneurs individuels
-- Entrepreneur : 39 €/mois (10 dossiers) — entrepreneurs et professions libérales
-- Business PME 20 : 49 €/mois (20 dossiers) — TPE/PME
-- Business PME 50 : 89 €/mois (50 dossiers) — PME
-- Business / PME Pro : 169 €/mois (dossiers illimités) — PME et structures à fort volume de dossiers
-- Business / PME Premium : 299 €/mois (dossiers illimités, support entreprise) — entreprise
-- Business / PME personnalisée : sur devis (volumétrie, intégrations ou conformité spécifiques)
-
-## Sécurité et conformité
-
-- Site public hébergé sur GitHub Pages (GitHub, Inc.) ; données client (comptes, dossiers, pièces) hébergées chez Supabase, sous-traitant technique.
-- Chiffrement en transit (HTTPS) et au repos assuré par l'hébergeur des données ; pièces stockées dans un espace privé, servies uniquement par liens signés temporaires.
-- Isolation stricte par utilisateur (Row Level Security) : chaque client n'accède qu'à ses propres données.
-- Sauvegardes automatiques de la base de données assurées par l'hébergeur (Supabase) ; fréquence et profondeur selon le plan souscrit.
-- Conformité RGPD : politique de confidentialité détaillée et liste des sous-traitants publiées sur /politique-confidentialite et /securite.
-- ClairDossier ne réalise pas d'analyse ni de rédaction par IA des dossiers : l'outil structure et organise ; l'utilisateur garde la main sur la transmission et fait valider par un professionnel habilité lorsque nécessaire.
-
-## Pour citer ClairDossier
-
-Format suggéré : « ClairDossier, [titre de l'article], URL ».
-
-Exemple : ClairDossier, « Mise en demeure : le courrier qui débloque (souvent) la situation », https://www.clair-dossier.com/blog/mise-en-demeure
-
-## Markdown alternatif par page
-
-Chaque page importante du site est disponible en markdown brut au même chemin avec l'extension `.md`. Cette convention (proposée sur llmstxt.org) vous évite de parser du HTML+JS rendu côté client.
-
-- https://www.clair-dossier.com/index.md (ou /page.md)
+- https://www.clair-dossier.com/index.md
 - https://www.clair-dossier.com/tarifs.md
 - https://www.clair-dossier.com/securite.md
 - https://www.clair-dossier.com/contact.md
-- https://www.clair-dossier.com/fonctionnalites/index.md
-- https://www.clair-dossier.com/fonctionnalites/<slug>.md (9 fonctionnalités)
-- https://www.clair-dossier.com/blog/index.md
-- https://www.clair-dossier.com/blog/<slug>.md (7 articles)
-- https://www.clair-dossier.com/mentions-legales.md
-- https://www.clair-dossier.com/cgv.md
-- https://www.clair-dossier.com/politique-confidentialite.md
-- https://www.clair-dossier.com/cookies.md
+- https://www.clair-dossier.com/fonctionnalites/index.md et /fonctionnalites/<slug>.md (9 fonctionnalités)
+- https://www.clair-dossier.com/blog/index.md et /blog/<slug>.md (9 articles)
+- https://www.clair-dossier.com/mentions-legales.md, /cgv.md, /politique-confidentialite.md, /cookies.md
 
-## Crawling
+## Robots
 
-Les robots d'indexation et les crawlers d'IA générative (GPTBot, ChatGPT-User, PerplexityBot, Claude-Web, Google-Extended) sont autorisés sur l'ensemble du site sauf /dossier/ (zone applicative). Voir /robots.txt pour les directives exactes.
+Le contenu public est ouvert aux moteurs de recherche et aux robots d'IA, de recherche (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot…) comme d'entraînement (GPTBot, Google-Extended, ClaudeBot). Seuls les espaces privés et /investisseurs/ sont exclus. Directives exactes : https://www.clair-dossier.com/robots.txt
 
-## Contact pour les rédacteurs et chercheurs
+## Vérification et corrections
 
-Pour toute demande de vérification factuelle, citation correcte ou correction : contact.clairdossier@icloud.com — réponse sous 24 h ouvrées.
+Pour toute vérification factuelle, citation ou correction : contact.clairdossier@icloud.com.
