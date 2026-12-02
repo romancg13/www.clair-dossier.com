@@ -386,7 +386,7 @@ async function runExtract(job: Job): Promise<void> {
 
 /* ── Consolidation ──────────────────────────────────────────────────────── */
 
-type ExtractionRow = { document_id: string; status: string; pages: number | null; data: Extraction | null };
+type ExtractionRow = { document_id: string; status: string; pages: number | null; content_sha256?: string | null; data: Extraction | null };
 
 const q = (ev: { page: number | null; quote: string }[]) => (ev[0] ? { p: ev[0].page, q: ev[0].quote.slice(0, 160) } : {});
 /** Corpus compact (≈ 1 k jetons par pièce) : un dossier de 190 pièces tient dans une requête. */
@@ -411,7 +411,7 @@ const ECHEANCES_VERSION = 'pieces-1';
 function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, names: Map<string, string>): AnalysisDeadline[] {
   const known = new Set(usable.map((p) => p.id));
   const pages = new Map(usable.map((p) => [p.id, byDoc.get(p.id)?.pages ?? null]));
-  return deadlinesFromExtractions(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)!.data })), names).map((d) => {
+  return deadlinesFromExtractions(usable.map((p) => ({ document_id: p.id, sha: byDoc.get(p.id)!.content_sha256, data: byDoc.get(p.id)!.data })), names).map((d) => {
     const evidence = d.evidence.filter((e) => checkEvidence([e], known, pages).ok);
     return { ...d, evidence, unverified: evidence.length === 0 };
   });
@@ -436,7 +436,7 @@ async function runConsolidate(job: Job): Promise<void> {
   if (open > 0 && latest) return requeue(job, 60_000); // une analyse existe : on attend la fin des lectures
   const revision = ((latest?.revision as number | undefined) ?? 0) + 1;
   const live = await loadPieces(dossier.id);
-  const { data: states } = await db.from('ai_extractions').select('document_id,status,pages').eq('dossier_id', dossier.id);
+  const { data: states } = await db.from('ai_extractions').select('document_id,status,pages,content_sha256').eq('dossier_id', dossier.id);
   const stateOf = new Map(((states ?? []) as Omit<ExtractionRow, 'data'>[]).map((e) => [e.document_id, e]));
   const cov = coverage(live.map((p) => (stateOf.get(p.id)?.status as 'ok' | 'unsupported' | 'error' | undefined) ?? null));
   const ready = live.filter((p) => stateOf.get(p.id)?.status === 'ok');

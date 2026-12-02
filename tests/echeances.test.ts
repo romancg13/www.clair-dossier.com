@@ -207,3 +207,32 @@ test('corpus fictif de 28 échéances réparties sur 12 pièces (dont 4 copies) 
   }
   assert.ok(out.every((x) => attendu.some((a) => a.date === x.date)), 'aucune date hors corpus');
 });
+
+test('copies identiques lues séparément, libellés reformulés : une seule échéance (alias), sans confusion entre deux dates du même jour', () => {
+  const r001 = (label: string, autre?: string) => ({ dates: [
+    date({ date: '2026-02-01', label, nature: 'echeance_paiement' }),
+    ...(autre ? [date({ date: '2026-02-01', label: autre, nature: 'audience' })] : []),
+  ] });
+  // Cas du banc réel : relance R-001 et sa copie, lues en parallèle, libellés différents.
+  const out = deadlinesFromExtractions([
+    { document_id: 'R', sha: 'h1', data: r001('Règlement de la facture F-001 (lettre de relance n° R-001)') },
+    { document_id: 'R-copie', sha: 'h1', data: r001('Règlement de la facture F-001 (relance n° R-001)') },
+  ], new Map());
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].evidence.map((e) => e.document_id).sort(), ['R', 'R-copie']);
+  assert.deepEqual(out[0].aliases, [deadlineKey('Règlement de la facture F-001 (relance n° R-001)', '2026-02-01')]);
+  assert.equal(aiDeadlineRows(out).length, 1);
+  // Deux échéances du même jour dans l'original : la copie reformulée ne peut être rattachée sûrement → visible, pas d'alias erroné.
+  const ambigu = deadlinesFromExtractions([
+    { document_id: 'R', sha: 'h1', data: r001('Règlement F-001', 'Audience') },
+    { document_id: 'R-copie', sha: 'h1', data: r001('Paiement F-001', 'Audience au tribunal') },
+  ], new Map());
+  assert.equal(ambigu.length, 4);
+  assert.ok(ambigu.every((d) => !d.aliases));
+  // Pièces différentes (empreintes différentes) : jamais fusionnées sur la seule date.
+  const distinctes = deadlinesFromExtractions([
+    { document_id: 'F-010', sha: 'h2', data: r001('Échéance F-010') },
+    { document_id: 'F-020', sha: 'h3', data: r001('Échéance F-020') },
+  ], new Map());
+  assert.equal(distinctes.length, 2);
+});

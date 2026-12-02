@@ -10,7 +10,8 @@ import { deadlineKey } from './ai-pipeline.ts';
 import { KIND_LABEL, NATURE_LABEL, mergeSameDeadlines, uniqueEvidence, type AnalysisDeadline, type DateNature, type DeadlineRow, type ExtractedDate } from './analysis-model.ts';
 import { computeDeadline, isRealDay, type ActeDistance, type Regime, type Residence, type Unite } from './delais.ts';
 
-type Extraction = { document_id: string; data: { dates?: ExtractedDate[] } | null };
+/** `sha` : empreinte du fichier ; deux copies identiques lues séparément n'ont pas toujours le même libellé. */
+type Extraction = { document_id: string; sha?: string | null; data: { dates?: ExtractedDate[] } | null };
 
 const NOT_A_DEADLINE: ReadonlySet<DateNature> = new Set(['date_document', 'evenement_passe']);
 const HIGH: ReadonlySet<DateNature> = new Set(['audience', 'delai_procedural', 'delai_administratif']);
@@ -20,10 +21,17 @@ export function isDeadlineDate(d: ExtractedDate): boolean {
   return d.kind === 'deadline' && !(d.nature && NOT_A_DEADLINE.has(d.nature));
 }
 
-/** Échéances écrites dans les pièces, une par date relevée, avec pièce et page ; doublons (même libellé, même date) fusionnés. */
+/**
+ * Échéances écrites dans les pièces, une par date relevée, avec pièce et page ; doublons (même libellé, même date)
+ * fusionnés. Copie identique d'une pièce déjà vue : chaque date rejoint l'échéance de même date de la première copie
+ * (même clé, sinon candidate unique ; son libellé devient un alias), jamais une seconde ligne.
+ */
 export function deadlinesFromExtractions(extractions: Extraction[], names: Map<string, string>): AnalysisDeadline[] {
   const out: AnalysisDeadline[] = [];
+  const firstCopy = new Map<string, AnalysisDeadline[]>();
   for (const x of extractions) {
+    const original = x.sha ? firstCopy.get(x.sha) : undefined;
+    const mine: AnalysisDeadline[] = [];
     const dates = x.data?.dates ?? [];
     // Date d'émission de la pièce : une « échéance » antérieure est un fait passé cité, pas une échéance (lectures anciennes).
     const issued = dates.filter((d) => d.kind === 'document_date' && d.precision === 'day' && isRealDay(d.date)).map((d) => d.date).sort().at(-1);
@@ -35,7 +43,7 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
       const exact = d.precision === 'day' && isRealDay(d.date);
       const page = d.evidence.find((e) => e.page != null)?.page;
       const where = `« ${names.get(x.document_id) ?? 'pièce'} »${page != null ? `, p. ${page}` : ''}`;
-      out.push({
+      const dl: AnalysisDeadline = {
         title: d.label.trim(),
         date: exact ? d.date : null,
         kind: nature === 'date_proposee' ? 'hypothesis' : 'mentioned',
@@ -43,8 +51,16 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
         priority: HIGH.has(nature) ? 'haute' : 'normale',
         nature,
         evidence: uniqueEvidence(d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }))),
-      });
+      };
+      const same = original && dl.date ? original.filter((o) => o.date === dl.date) : [];
+      const key = dl.date ? deadlineKey(dl.title, dl.date) : '';
+      const twin = same.find((o) => deadlineKey(o.title, o.date!) === key) ?? (same.length === 1 ? same[0] : undefined);
+      if (!twin) { mine.push(dl); continue; }
+      twin.evidence = uniqueEvidence([...twin.evidence, ...dl.evidence]);
+      if (key !== deadlineKey(twin.title, twin.date!) && !twin.aliases?.includes(key)) twin.aliases = [...(twin.aliases ?? []), key];
     }
+    if (x.sha && !original) firstCopy.set(x.sha, mine);
+    out.push(...mine);
   }
   return mergeSameDeadlines(out);
 }

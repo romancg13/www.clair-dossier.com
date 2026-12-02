@@ -55,7 +55,7 @@ test('pipeline F5 / PERF-DB-05 : lectures ouvertes comptées d’abord, contenu 
   const c = body('runConsolidate');
   assert.doesNotMatch(src, /select\('document_id,status,pages,data'\)/);
   assert.doesNotMatch(src, /async function nextRevision\(/, 'révision déduite de la lecture déjà faite');
-  assert.ok(c.indexOf('openReadings(dossier.id)') < c.indexOf(".select('document_id,status,pages')"));
+  assert.ok(c.indexOf('openReadings(dossier.id)') < c.indexOf(".select('document_id,status,pages,content_sha256')"));
   const contenu = c.indexOf(".select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok')");
   const garde = c.indexOf('if (open > 0 && (ready.length < EARLY_SYNTHESIS_MIN_PIECES');
   assert.ok(garde > 0 && garde < contenu, 'contenu chargé seulement pour synthétiser');
