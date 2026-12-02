@@ -165,13 +165,16 @@ const count = (text: string, needle: string | RegExp) => text.split(needle).leng
 
 test('V2 : la condition du pilote est dite une fois en haut, puis en entier dans la FAQ', () => {
   const hero = src(`${LANDING}/HeroCinematic.tsx`);
-  // Courte et visible : ouverture progressive + abonnement actif + acceptation expresse + renvoi CGV, dans le hero.
-  for (const must of ['ouverture progressive', 'abonnement actif', 'expresse requis', 'CGV, art.']) {
+  // Courte et visible : ouverture progressive + abonnement + acceptation expresse + renvoi CGV, dans le hero.
+  for (const must of ['ouverture progressive', 'sur abonnement', 'acceptation expresse', 'CGV, art.']) {
     assert.ok(hero.replace(/\s+/g, ' ').includes(must), `hero : ${must}`);
   }
+  // Pas de fausse gratuité (L.121-3) : la restriction est sur la même ligne que « Compte gratuit », collée aux CTA.
+  assert.match(hero.replace(/\s+/g, ' '), /Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive/);
   // Pas de répétition ailleurs sur la page (FAQ exceptée) : une seule occurrence dans les composants.
   const text = homeVisible().replace(/\s+/g, ' ');
-  assert.equal(count(text, 'abonnement actif'), 1, '« abonnement actif » : une fois (hero)');
+  assert.equal(count(text, 'sur abonnement'), 1, '« sur abonnement » : une fois (hero)');
+  assert.equal(count(text, 'abonnement actif'), 0, '« abonnement actif » : seulement dans la FAQ');
   assert.equal(count(text, /ouverture progressive/gi), 1, '« ouverture progressive » : une fois (hero)');
   assert.equal(count(text, 'acceptation expresse'), 1, '« acceptation expresse » : une fois (hero), la version complète est dans la FAQ');
   assert.doesNotMatch(src(`${LANDING}/DemoParcours.tsx`), /PILOTE|Ouverture progressive/, 'la démonstration ne répète plus la condition');
@@ -200,6 +203,10 @@ test('V2 : textes simplifiés — parcours, listes courtes, six documents avec l
     ],
   );
   for (const s of JOURNEY) assert.ok(s.body.split(/\s+/).length <= 14, `étape courte : ${s.body}`);
+  // La lecture des pièces est montrée avec sa condition (L.121-2), sans répéter l'avertissement complet.
+  assert.match(JOURNEY[1].body, /^Une fois l’analyse activée, chaque pièce est lue\./);
+  // « Cinq étapes » désigne le seul parcours de la démonstration, pas la création guidée.
+  assert.doesNotMatch(src(`${LANDING}/ProductChapters.tsx`), /Cinq étapes/);
   const chapters = src(`${LANDING}/ProductChapters.tsx`);
   const items = (name: string) => chapters.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`))?.[1].match(/^\s{2}['{]/gm)?.length ?? 0;
   assert.equal(items('AUTOMATIQUE'), 4, 'automatisation : 4 points');

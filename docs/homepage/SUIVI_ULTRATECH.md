@@ -161,20 +161,20 @@ Mesure : texte du `<main>` de `dist/index.html` prérendu (balises, scripts et S
 | Section | Avant (v1) | Après (v2) | Écart |
 |---|---:|---:|---:|
 | Bandeau ClairNova (gelé) | 24 | 24 | 0 |
-| Hero (avec la carte des six documents) | 183 | 185 | +2 (dont +24 pour l'utilité des six documents, nouvelle : −22 sur le reste) |
-| Démonstration | 223 | 183 | −40 |
-| Automatisation | 157 | 102 | −55 |
+| Hero (avec la carte des six documents) | 183 | 178 | −5 (dont +27 pour l'utilité des six documents, nouvelle) |
+| Démonstration | 223 | 188 | −35 |
+| Automatisation | 157 | 104 | −53 |
 | ClairDossier IA | 171 | 153 | −18 (les 4 échanges d'exemple sont conservés) |
-| Suivi des dossiers | 87 | 74 | −13 |
+| Suivi des dossiers | 87 | 72 | −15 |
 | Sécurité | 132 | 120 | −12 (liens CGV et confidentialité ajoutés) |
 | Tarifs (gelés) | 129 | 129 | 0 |
 | FAQ, questions affichées | 121 | 113 | −8 |
 | Conclusion | 22 | 41 | +19 (texte imposé par le mandat) |
-| **Total `<main>`** | **1 249** | **1 124** | **−125 (−10 %)** |
-| Hors blocs gelés (bandeau, tarifs) | 1 096 | 971 | −125 (−11 %) |
+| **Total `<main>`** | **1 249** | **1 122** | **−127 (−10 %)** |
+| Hors blocs gelés (bandeau, tarifs) | 1 096 | 969 | −127 (−12 %) |
 | Réponses des 5 questions affichées | 304 | 219 | −85 (−28 %) |
 | FAQ complète `homeFaq` (questions + réponses) | 576 | 390 | −186 (−32 %) |
-| **Page lue en entier (`<main>` + 5 réponses)** | **1 553** | **1 343** | **−210 (−14 %)** |
+| **Page lue en entier (`<main>` + 5 réponses)** | **1 553** | **1 341** | **−212 (−14 %)** |
 
 Les étapes 2 à 5 de la démonstration ne sont pas dans le HTML prérendu (onglet 1 actif) ; le message de l'étape 5 passe de 47 à 22 mots.
 
@@ -183,8 +183,8 @@ Les étapes 2 à 5 de la démonstration ne sont pas dans le HTML prérendu (ongl
 | Section | Avant | Après |
 |---|---|---|
 | Hero — H1 | « Vos documents sont déposés. Votre dossier prend forme automatiquement. » | « ClairDossier organise et analyse vos documents pour vous faire gagner du temps. » (règle aussi le point « à valider » sur « automatiquement ») |
-| Hero — texte | Deux phrases sur la centralisation et l'analyse « sur les comptes ouverts au pilote » + « Plus de tri, de recopie ni de recherche de dates » | « Vous n'avez pas besoin d'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement. » puis « Pièces, échéances et résultats : tout est rangé au même endroit. » |
-| Hero — pilote | Phrase longue sous les CTA | **Mention courte et unique** : « Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). » |
+| Hero — texte | Deux phrases sur la centralisation et l'analyse « sur les comptes ouverts au pilote » + « Plus de tri, de recopie ni de recherche de dates » | « Vous n'avez pas besoin d'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement. » (la phrase « Pièces, échéances et résultats… », redite de la carte, est retirée à la relecture) |
+| Hero — pilote | Phrase longue sous les CTA | **Sur la ligne collée aux CTA** : « Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive », puis « Activée compte par compte, après votre acceptation expresse (CGV, art. 6). » |
 | Hero — carte | Six documents et formats ; avertissement IA de 3 phrases | Chaque document a son utilité en quelques mots (`DELIVERABLE_USE`) ; avertissement IA d'une ligne (IA, sans relecture humaine, à vérifier, ni conseil ni acte juridique) |
 | Démonstration | « Du dépôt au résultat, en cinq temps. » + mention pilote répétée | « Du dépôt au résultat, en cinq étapes. » + « Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre, découvrez ClairDossier. » ; les étapes : « Vous déposez vos documents. / ClairDossier les traite. / Les informations sont organisées. / Votre dossier est actualisé. / Vous consultez vos résultats. » |
 | Automatisation | 7 tâches + 4 « soumis à votre accord » + rappel pilote | « Le travail répétitif est automatisé. » / « Vous gardez la maîtrise de vos décisions. » ; 4 points (lecture et extraction ; organisation ; actualisation ; échéances et documents) sous « Automatisé, une fois l'analyse activée » ; 4 limites : relances = brouillons, rien n'est envoyé à un tiers sans validation, aucun paiement déclenché, décisions juridiques sous le contrôle du client ou du professionnel |
@@ -198,7 +198,7 @@ Les étapes 2 à 5 de la démonstration ne sont pas dans le HTML prérendu (ongl
 
 ### Répétition de la condition du pilote
 
-Texte rendu par les sections (hors métadonnées SEO et FAQ) : « abonnement actif » 1 fois (hero), « ouverture progressive » 1 fois (hero), « acceptation expresse » 1 fois (hero). Avant : la condition revenait dans le hero (deux fois), la démonstration (deux fois), l'automatisation et l'assistant. Restent, parce que la capacité est montrée à cet endroit (pas d'omission, art. L.121-2) : « une fois l'analyse activée » (automatisation), « En pilote : réservé à certains comptes » (ClairDossier IA), la mention IA courte sous les documents générés (carte du hero, étape 5).
+Texte rendu par les sections (hors métadonnées SEO et FAQ) : « sur abonnement » 1 fois (hero, même ligne que « Compte gratuit »), « ouverture progressive » 1 fois (hero), « acceptation expresse » 1 fois (hero) ; « abonnement actif » seulement dans la FAQ. Avant : la condition revenait dans le hero (deux fois), la démonstration (deux fois), l'automatisation et l'assistant. Restent, parce que la capacité est montrée à cet endroit (pas d'omission, art. L.121-2) : « une fois l'analyse activée » (automatisation, et étape 2 de la démonstration : « Une fois l'analyse activée, chaque pièce est lue »), « En pilote : réservé à certains comptes » (ClairDossier IA), la mention IA courte sous les documents générés (carte du hero, étape 5).
 
 ### Techniques de persuasion et loyauté
 
@@ -209,14 +209,34 @@ Texte rendu par les sections (hors métadonnées SEO et FAQ) : « abonnement act
 | Bénéfice avant la technique | H1, conclusion | « gagner du temps », « moins de temps à chercher » : qualitatif, aucun chiffre ; le mécanisme réel (tri, extraction, échéances) est détaillé plus bas. |
 | Réduction du risque perçu | « Ce qui reste entre vos mains », « Il prépare, vous décidez » | Ce sont des limites réelles du produit (registre fermé de l'assistant, relances en brouillon, aucun paiement), pas des garanties inventées. |
 | Démonstration concrète | Dossier fictif, étiqueté « Démonstration » et « Données fictives » | Libellés repris du vrai produit ; rien n'est présenté comme un cas client. |
-| Appel à l'action unique et clair | « Créer un dossier » / « Créer mon premier dossier » | Le compte est gratuit ; la restriction substantielle (abonnement actif pour l'analyse) est dite dans le hero, à côté des CTA — pas de fausse gratuité. |
+| Appel à l'action unique et clair | « Créer un dossier » / « Créer mon premier dossier » | Le compte est gratuit ; la restriction substantielle (analyse sur abonnement, en ouverture progressive) est sur la même ligne que « Compte gratuit », collée aux CTA et visible dès le premier écran à 390 × 844 — pas de fausse gratuité. |
 
 Absents à dessein : urgence, rareté, compte à rebours, témoignages, chiffres de performance, « disponible pour tous ». `tests/home-landing.test.ts` interdit une liste de formules de pression et vérifie que chaque phrase de psychologie inversée n'apparaît qu'une fois.
 
 ### Vérifications
 
-- `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 570 tests, 570 réussis, 0 échec.
+- `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 571 tests, 571 réussis, 0 échec (après la relecture ci-dessous).
 - `npm run build` : OK (36 routes prérendues) ; `public/` restauré sauf `index.md` et `page.md`, régénérés volontairement.
 - Navigateur (build servi en local) : 1 H1, 8 H2, aucun débordement horizontal à 390 px ni à 1 440 px ; à 1 440 × 900, la carte du hero tient dans le premier écran (bas à 895 px).
-- **À arbitrer** : à 390 × 844, les deux CTA sont dans le premier écran mais la mention courte du pilote (sous les CTA) arrive à 954 px, juste sous le pli. La remonter au-dessus des CTA changerait l'ordre des éléments du hero, ce que le mandat exclut ; décision laissée à Roman.
+- ~~À arbitrer~~ **Réglé à la relecture** : à 390 × 844, la ligne « Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive » occupe 791–831 px (premier écran, sous les CTA) ; la phrase détaillée (acceptation expresse, CGV art. 6) suit à 847–889 px. Ordre des éléments inchangé. À 1 440 × 900 : ligne à 694–714 px, légende « Données fictives » à 884–903 px.
 - Non mesuré dans cette passe : Lighthouse (le H1 passe de 10 à 12 mots, élément LCP à remesurer ; aucune ressource ajoutée).
+
+### Relecture V2 — défauts traités (02/12/2026)
+
+| # | Défaut relevé | Décision | Correctif |
+|---|---|---|---|
+| 1 | Hero : « Compte gratuit » collé aux CTA, restriction de l'analyse sous le pli à 390 px (L.121-3) | **Réel, corrigé** | Même ligne : « Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive » (791–831 px à 390 × 844) ; phrase dessous raccourcie : « Activée compte par compte, après votre acceptation expresse (CGV, art. 6). » Test : la restriction est sur la ligne « Compte gratuit ». |
+| 2 | Démonstration : lecture des pièces montrée sans condition (L.121-2/3) | **Réel, corrigé** | Étape 2 : « Une fois l'analyse activée, chaque pièce est lue. L'avancement affiché est réel. » (un seul qualificatif, au point où la lecture commence ; l'avertissement complet reste dans la FAQ). Test ajouté. |
+| 3 | Relances : « Brouillons, jamais envoyés » trop absolu | **Réel, corrigé** | « Brouillons, jamais envoyés à votre place » |
+| 4 | Automatisation : « aucune signature, aucun accord à votre place » perdu | **Réel, corrigé** sans 5e point | Carte « Décisions juridiques » : « … Rien n'est signé ni accepté à votre place. » (remplace « Une date incertaine reste « à confirmer » », information déjà portée par les échéances « à vérifier » et le document « Échéances et calendrier ») |
+| 5 | ClairDossier IA : « Préparer une action » générique | **Écarté** | Libellé imposé par le mandat ; borné par l'exemple « comme une relance en brouillon » et par « Ce qu'il ne fait jamais » ; aucun rappel ni automatisation annoncé. |
+| 6 | Hero et conclusion : deux phrases sans réserve | **Corrigé par 1 et 7** | Phrase du hero retirée ; la conclusion est le texte imposé par le mandat et la restriction est désormais visible dès le premier écran. |
+| 7 | Baisse du texte modeste | **Partiellement** | Phrase « Pièces, échéances et résultats… » retirée (−11 mots). Les qualificatifs exigés par 1 à 4 et la consigne de 10 en reprennent une partie : `<main>` 1 249 → 1 122 (−10 %). Coupes supplémentaires (utilités à 2–3 mots, réponses FAQ hors accueil) laissées au fondateur : elles retirent de l'information. |
+| 8 | « Cinq étapes » employé pour deux séquences | **Réel, corrigé** | Carte « Création guidée » : « Profil, nature, informations, pièces, récapitulatif. Vous relisez avant de valider. » Test : plus de « Cinq étapes » dans `ProductChapters.tsx`. |
+| 9 | Étape 2 maladroite (« le sont ») | **Réel, corrigé** | Voir 2. |
+| 10 | Consigne « Choisissez une étape » disparue | **Réel, corrigé** | Remise en fin d'introduction de la démonstration, sans changer le composant. |
+| 11 | PWA : démo et v1 partagent l'origine ; le coupe-circuit de la démo aurait supprimé le service worker et le cache de la v1 | **Réel (latent), corrigé** | `pwaCleanup(base)` (`src/lib/base-path.ts`) : à la racine, comportement inchangé (toutes les portées, caches `clairdossier-*`) ; en sous-chemin, seulement la portée et les caches du préfixe. `build-v2.sh` renomme le cache de la démo `sous-chemin/clairdossier-homepage-v2-demo/hors-connexion-v1` et limite son nettoyage (activation, message `DESACTIVER`) à ce préfixe — un simple renommage aurait fait supprimer le cache de la v1 par l'activation du sw.js de la démo. Test : `tests/base-path.test.ts`. |
+| 12 | Pages prérendues hors accueil : liens `href="/…"` hors préfixe | **Réel, corrigé** (build de démo seulement) | `build-v2.sh` étape 4 : tout `href`/`src="/…"` des `.html` de `dist` passe sous le préfixe (sauf `//` et chemins déjà préfixés) ; garde-fou ajusté au préfixe sans barre finale. Essai sur une copie du dist de démo précédent : 0 lien hors préfixe, `index.html` identique. |
+| 13 | Légende « Données fictives » sous le pli à 1 440 × 900 | **Écarté** | Changer la mise en page de la carte serait une modification de design ; la légende commence à 884 px (visible) et le badge « Dossier de démonstration » est dans la carte. |
+
+`build-v2.sh` est dans le dossier de travail de la session (hors dépôt), comme les builds de démo précédents ; il n'a pas été relancé (il lit un jeton dans le trousseau) : seule l'étape 4 a été exécutée sur une copie.

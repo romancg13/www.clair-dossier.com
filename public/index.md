@@ -8,14 +8,12 @@ url: https://www.clair-dossier.com/
 
 Vous n'avez pas besoin d'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.
 
-Pièces, échéances et résultats : tout est rangé au même endroit.
-
 > Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
 ## Du dépôt au résultat, en cinq étapes
 
 1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
-2. **ClairDossier les traite.** Chaque pièce est lue. Vous voyez combien le sont déjà.
+2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
 3. **Les informations sont organisées.** Faits, dates et échéances sont classés, chacun relié à sa pièce source.
 4. **Votre dossier est actualisé.** Une nouvelle pièce relance l’analyse. Vos documents restent disponibles.
 5. **Vous consultez vos résultats.** Six documents à voir ou à télécharger.
@@ -27,7 +25,7 @@ Pièces, échéances et résultats : tout est rangé au même endroit.
 - **Chronologie** (PDF, XLSX, CSV) — Les faits dans l’ordre. Événements datés et sourcés, date du document distinguée de la date de l’événement.
 - **Dates modifiables** (XLSX, CSV) — Corriger une date, historique gardé. Date extraite, date retenue, motif, source, auteur et historique des corrections.
 - **Échéances et calendrier** (PDF, ICS, XLSX) — Dates à tenir, pour votre agenda. Dates mentionnées, calculées ou à confirmer ; calendrier ICS à importer.
-- **Relances e-mails** (DOCX, PDF) — Brouillons, jamais envoyés. Projets de messages contextualisés — brouillons, jamais envoyés automatiquement.
+- **Relances e-mails** (DOCX, PDF) — Brouillons, jamais envoyés à votre place. Projets de messages contextualisés — brouillons, jamais envoyés automatiquement.
 
 Documents générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources et restent à vérifier. Ni conseil ni acte juridique. ClairDossier n'est pas un cabinet d'avocats et ne donne pas de conseil juridique.
 

@@ -23,7 +23,7 @@ const SOUS_ACCORD = [
   { title: 'Relances', body: 'Ce sont des brouillons. Vous les relisez et les envoyez vous-même.' },
   { title: 'Envois à des tiers', body: 'Rien ne part sans votre validation.' },
   { title: 'Paiements', body: 'Aucun paiement n’est déclenché.' },
-  { title: 'Décisions juridiques', body: 'Elles restent sous votre contrôle ou celui de votre professionnel. Une date incertaine reste « à confirmer ».' },
+  { title: 'Décisions juridiques', body: 'Elles restent sous votre contrôle ou celui de votre professionnel. Rien n’est signé ni accepté à votre place.' },
 ];
 
 export function AutomationChapter() {
@@ -147,7 +147,7 @@ export function SuiviChapter() {
   const cards: Array<{ title: string; body: ReactNode }> = [
     {
       title: 'Création guidée',
-      body: `Cinq étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}. Vous relisez avant de valider.`,
+      body: `${TUNNEL_STEPS[0]}, ${TUNNEL_STEPS.slice(1).join(', ').toLowerCase()}. Vous relisez avant de valider.`,
     },
     {
       title: 'Un état, une barre',

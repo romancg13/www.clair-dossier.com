@@ -69,8 +69,6 @@ function generateHome(): void {
     '',
     'Vous n\'avez pas besoin d\'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.',
     '',
-    'Pièces, échéances et résultats : tout est rangé au même endroit.',
-    '',
     '> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n\'est lue.',
     '',
     '## Du dépôt au résultat, en cinq étapes',

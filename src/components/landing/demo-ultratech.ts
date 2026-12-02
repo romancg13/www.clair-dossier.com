@@ -36,7 +36,7 @@ export const DELIVERABLE_USE: Record<DeliverableKey, string> = {
   chronologie: 'Les faits dans l’ordre',
   dates: 'Corriger une date, historique gardé',
   echeances: 'Dates à tenir, pour votre agenda',
-  relances: 'Brouillons, jamais envoyés',
+  relances: 'Brouillons, jamais envoyés à votre place',
 };
 
 export const DELIVERABLES = DELIVERABLE_CATALOG.map((d) => ({ ...d, formats: DELIVERABLE_FORMATS[d.key], use: DELIVERABLE_USE[d.key] }));
@@ -116,7 +116,7 @@ export const JOURNEY = [
   {
     id: 'traitement',
     title: 'ClairDossier les traite.',
-    body: 'Chaque pièce est lue. Vous voyez combien le sont déjà.',
+    body: 'Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.',
   },
   {
     id: 'analyse',

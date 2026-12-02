@@ -53,7 +53,7 @@ export function DemoParcours() {
           </h2>
           <p className="mt-4 text-base leading-relaxed text-slate-600">
             Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre,
-            découvrez ClairDossier.
+            découvrez ClairDossier. Choisissez une étape.
           </p>
         </div>
 

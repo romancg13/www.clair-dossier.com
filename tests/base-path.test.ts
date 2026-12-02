@@ -2,7 +2,7 @@
 // le routeur et le service worker restent confinés au préfixe (jamais la racine du domaine).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appPath, routerBasename, serviceWorkerTarget } from '../src/lib/base-path.ts';
+import { appPath, pwaCleanup, routerBasename, serviceWorkerTarget } from '../src/lib/base-path.ts';
 
 const DEMO = '/clairdossier-homepage-v2-demo/';
 
@@ -18,4 +18,15 @@ test('démonstration en sous-chemin : basename sans barre finale, service worker
   assert.equal(appPath('/clairdossier-homepage-v2-demo/tarifs/', DEMO), '/tarifs/');
   assert.equal(appPath('/clairdossier-homepage-v2-demo/', DEMO), '/');
   assert.equal(appPath('/clairdossier-homepage-v2-demo', DEMO), '/');
+});
+
+test('coupe-circuit : à la racine tout comme avant ; en sous-chemin, jamais la v1 de la même origine', () => {
+  const racine = pwaCleanup('/');
+  assert.equal(racine.cachePrefix, 'clairdossier-');
+  assert.ok(racine.ownsScope('https://www.clair-dossier.com/'));
+  const demo = pwaCleanup(DEMO);
+  assert.ok(demo.ownsScope(`https://romancg13.github.io${DEMO}`));
+  assert.ok(!demo.ownsScope('https://romancg13.github.io/'), 'portée de la v1 intacte');
+  assert.ok(!'clairdossier-hors-connexion-v1'.startsWith(demo.cachePrefix), 'cache de la v1 intact');
+  assert.ok(!demo.cachePrefix.startsWith('clairdossier-'), 'le sw.js de la v1 ne supprime pas le cache de la démo');
 });

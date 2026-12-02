@@ -13,7 +13,8 @@ export const DEMO_ANCHOR = 'demonstration';
  * en CSS (.rise-in, neutralisé en mouvement réduit).
  *
  * Exactitude : l'analyse automatique est en pilote (ai_auto_gate). Le hero le dit
- * une fois, court, sous les CTA (abonnement, acceptation, CGV) ; la version complète
+ * une fois, court, collé aux CTA (analyse sur abonnement, en ouverture progressive),
+ * puis acceptation expresse et CGV juste dessous ; la version complète
  * est dans la FAQ « analyse-automatique » (V2 : plus de répétition ailleurs).
  */
 export function HeroCinematic() {
@@ -46,9 +47,6 @@ export function HeroCinematic() {
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
             Vous n’avez pas besoin d’un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.
           </p>
-          <p className="mt-3 max-w-xl text-[1.05rem] font-medium text-navy-900">
-            Pièces, échéances et résultats : tout est rangé au même endroit.
-          </p>
           {/* Sous lg, la carte passe sous les CTA : les six documents restent identifiables dès le premier écran. */}
           <ul aria-label="Les six documents produits" className="mt-4 flex flex-wrap gap-1.5 lg:hidden">
             {DELIVERABLES.map((d) => (
@@ -77,10 +75,11 @@ export function HeroCinematic() {
             </a>
           </div>
 
-          <p className="mt-5 text-[0.8rem] text-slate-500">Compte gratuit · Sans engagement</p>
+          <p className="mt-5 text-[0.8rem] text-slate-500">
+            Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive
+          </p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
-            Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation
-            expresse requis (
+            Activée compte par compte, après votre acceptation expresse (
             <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
               CGV, art. 6
             </Link>
