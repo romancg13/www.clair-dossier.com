@@ -189,6 +189,9 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(r, /\n    db\.from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossier\.id\),/);
   assert.match(r, /const deadlineRows = status === 'pending' \? projectDeadlineRows\(rows, dismissedKeys,/);
   assert.match(r, /deadlineRows, dismissedKeys \}\);/);
+  // Lecture en échec : aucun rendu (une table lue vide ferait revenir des échéances supprimées, corrigées ou faites).
+  assert.match(r, /const readError = ovError \?\? dlError \?\? ecError;\n  if \(readError\) throw new Error\(/);
+  assert.ok(r.indexOf('if (readError)') < r.indexOf('projectDeadlineRows('), 'contrôle avant la projection');
 });
 
 test('quota : une pièce reprise d’une jumelle puis réellement relue redevient une lecture payée (reused_from remis à vide)', () => {

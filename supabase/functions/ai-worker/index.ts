@@ -690,11 +690,15 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
 }
 
 async function render(dossier: { id: string; user_id: string; title: string | null }, revision: number, analysis: AnalysisData, cov: CoverageInfo, pieces: PieceRef[], status: 'approved' | 'pending'): Promise<void> {
-  const [{ data: ov }, { data: dl }, { data: ec }] = await Promise.all([
+  const [{ data: ov, error: ovError }, { data: dl, error: dlError }, { data: ec, error: ecError }] = await Promise.all([
     db.from('ai_event_overrides').select('event_key,retained_date,label,hidden,reason,author_role,created_at').eq('dossier_id', dossier.id).order('created_at'),
     db.from('dossier_deadlines').select('ai_key,title,due_date,due_time,priority,done,user_edited,description').eq('dossier_id', dossier.id),
     db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossier.id),
   ]);
+  // Lecture en échec : aucun rendu (une table lue vide ferait revenir des échéances supprimées, corrigées ou faites) ;
+  // l'erreur rend le travail à la file avec délai croissant.
+  const readError = ovError ?? dlError ?? ecError;
+  if (readError) throw new Error(`rendu : lecture en échec (${readError.code})`);
   const overrides: EventOverride[] = (ov ?? []).map((o) => ({ ...o, author: o.author_role === 'equipe' ? 'Équipe ClairDossier' : 'Titulaire du dossier' })) as EventOverride[];
   // En relecture, la table n'est synchronisée qu'à la publication : les livrables en attente montrent les lignes telles qu'elles seront.
   const rows = (dl ?? []) as DeadlineRow[];

@@ -52,6 +52,7 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
         priority: HIGH.has(nature) ? 'haute' : 'normale',
         nature,
         evidence: uniqueEvidence(d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }))),
+        documents: [x.document_id],
       };
       mine.push(dl);
     }
@@ -79,6 +80,7 @@ function joinCopy(copy: AnalysisDeadline[], original: AnalysisDeadline[]): Analy
     if (!twin) return true;
     used.add(twin);
     twin.evidence = uniqueEvidence([...twin.evidence, ...dl.evidence]);
+    twin.documents = [...new Set([...(twin.documents ?? []), ...(dl.documents ?? [])])];
     const own = keyOf(twin);
     twin.aliases = [...new Set([...(twin.aliases ?? []), keyOf(dl), ...(dl.aliases ?? [])])].filter((k) => k !== own);
     if (!twin.aliases.length) delete twin.aliases;
@@ -173,7 +175,8 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
   const byOwn = new Map(src.map((d) => [keyOf(d), d.aliases ?? []]));
   // Échéance disparue : ses clés passent à celle qui porte l'un de ses alias ET cite l'une de ses pièces (jamais à une
   // échéance sans lien qui reprendrait un libellé générique).
-  const docs = (d: AnalysisDeadline) => new Set(d.evidence.map((e) => e.document_id));
+  // Pièces sources : extraits de preuve ET pièces de lecture (un extrait écarté à la vérification ne coupe pas le lien).
+  const docs = (d: AnalysisDeadline) => new Set([...d.evidence.map((e) => e.document_id), ...(d.documents ?? [])]);
   const successors = new Map<string, { keys: string[]; docs: Set<string> }[]>();
   for (const d of src) {
     if (present.has(keyOf(d))) continue;

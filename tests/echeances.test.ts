@@ -360,3 +360,16 @@ test('pièce supprimée, nouvelle facture au libellé générique : elle n’hé
   assert.equal(row.ai_key, G);
   assert.equal(isFrozen(row, new Set([KA])), false, 'la facture B garde sa ligne');
 });
+
+test('copies dont les extraits de preuve sont écartés à la vérification : la suppression reste respectée', () => {
+  const copie = (doc: string, label: string) => ({ document_id: doc, sha: 'h1', data: { dates: [date({ date: '2027-01-15', label, nature: 'echeance_paiement' })] } });
+  // pieceDeadlines (ai-worker) : extraits hors document (page imprimée > nombre de pages, citation vide) retirés.
+  const strip = (ds: AnalysisDeadline[]) => ds.map((d) => ({ ...d, evidence: [], unverified: true }));
+  const KA = deadlineKey('Paiement de la facture F-102', '2027-01-15');
+  const rev1 = strip(deadlinesFromExtractions([copie('A', 'Paiement de la facture F-102'), copie('B', 'Règlement facture F-102')], new Map()));
+  assert.equal(rev1.length, 1);
+  // Échéance supprimée sous KA, puis copie A supprimée : B seule.
+  const p2 = strip(deadlinesFromExtractions([copie('B', 'Règlement facture F-102')], new Map()));
+  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([], p2), { deadlines: rev1, model_deadlines: [] }, p2));
+  assert.ok(isFrozen(row, new Set([KA])), 'jamais recréée sous la clé de la copie restante');
+});
