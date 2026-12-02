@@ -5,7 +5,7 @@ import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
 import type { AnalysisDeadline, DeadlineRow, ExtractedDate } from '../supabase/functions/_shared/analysis-model.ts';
 import { computeDeadline, easter, holidays } from '../supabase/functions/_shared/delais.ts';
 import { buildAttention } from '../supabase/functions/_shared/attention.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, readingDates, isDoneUnderAlias, isFrozen, mergeDeadlines, planDeadlineRows, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, planDeadlineRows, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
 
 const civ = (start_date: string, amount: number, unit: 'jour' | 'mois' | 'an', extra = {}) => computeDeadline({ start_date, amount, unit, regime: 'procedure_civile', ...extra });
 
@@ -52,6 +52,8 @@ test('délais : jamais de date sans données valides ; hors procédure civile, t
 const date = (d: Partial<ExtractedDate> & { date: string; label: string }): ExtractedDate =>
   ({ precision: 'day', kind: 'deadline', evidence: [{ page: 2, quote: `extrait ${d.label}` }], ...d });
 const names = new Map([['A', 'Assignation.pdf'], ['B', 'Copie assignation.pdf'], ['C', 'Facture.pdf']]);
+/** « pièce|date » de toutes les dates lues (argument `written` de la production). */
+const readingDates = (xs: { document_id: string; data: { dates: ExtractedDate[] } }[]) => new Set(xs.flatMap((x) => x.data.dates.map((d) => `${x.document_id}|${d.date}`)));
 
 test('dérivation : chaque date « échéance » d’une pièce devient une échéance sourcée (pièce + page), sans invention', () => {
   const out = deadlinesFromExtractions([
@@ -506,24 +508,27 @@ test('copie identique qui répète son propre libellé sur deux pages : une seul
   assert.deepEqual(planDeadlineRows(rows, [{ ai_key: KA, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
 });
 
-test('date du modèle lue comme événement dans la pièce : clé du libellé de la lecture, stable malgré une reformulation', () => {
-  const x = [{ document_id: 'A', data: { dates: [
-    date({ date: '2027-03-10', label: 'Audience devant le tribunal judiciaire', kind: 'event_date', nature: 'audience' }),
-    date({ date: '2026-11-02', label: 'Date de l’acte', kind: 'document_date', nature: 'date_document' }),
-  ] } }];
-  const pieces = deadlinesFromExtractions(x, names);
-  const written = readingDates(x);
-  const m = (title: string) => ({ title, date: '2027-03-10', kind: 'mentioned' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: 'A', page: 2, quote: 'q' }] });
-  const K = deadlineKey('Audience devant le tribunal judiciaire', '2027-03-10');
-  const revN = mergeDeadlines([m('Audience de jugement')], pieces, written);
-  const rowsN = aiDeadlineRows(revN);
-  assert.deepEqual(rowsN.map((r) => [r.ai_key, r.aliases]), [[K, [deadlineKey('Audience de jugement', '2027-03-10')]]]);
-  const next = carryAliases(mergeDeadlines([m('Audience au tribunal judiciaire')], pieces, written), { deadlines: revN, model_deadlines: [m('Audience de jugement')] }, pieces);
-  assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [], [K]).write, [], 'supprimée : jamais recréée sous un autre libellé du modèle');
-  assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [{ ai_key: K, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
-  // Deux libellés lus ce jour-là dans la pièce : aucun choix, clé du modèle (comportement prudent inchangé).
-  const two = [{ document_id: 'A', data: { dates: [...x[0].data.dates, date({ date: '2027-03-10', label: 'Paiement de la consignation', kind: 'event_date' })] } }];
-  assert.equal(mergeDeadlines([m('Audience de jugement')], deadlinesFromExtractions(two, names), readingDates(two))[0].title, 'Audience de jugement');
+test('dates du modèle lues comme date de pièce : jamais renommées d’après la lecture, deux obligations restent deux lignes', () => {
+  // Deux factures émises le même jour, « payables à réception » : chaque lecture n'y voit que la date de facture.
+  const x = ['A', 'C'].map((id) => ({ document_id: id, data: { dates: [date({ date: '2027-01-15', label: 'Date de la facture', kind: 'document_date', nature: 'date_document' })] } }));
+  const m = (n: number, doc: string, priority: 'haute' | 'normale') => ({ title: `Paiement de la facture n° ${n}`, date: '2027-01-15', kind: 'mentioned' as const, basis: `Facture ${n} payable à réception`, priority, evidence: [{ document_id: doc, page: 2, quote: 'q' }] });
+  const rows = aiDeadlineRows(mergeDeadlines([m(12, 'A', 'normale'), m(13, 'C', 'haute')], deadlinesFromExtractions(x, names), readingDates(x)));
+  assert.deepEqual(rows.map((r) => [r.ai_key, r.priority]), [[deadlineKey('Paiement de la facture n° 12', '2027-01-15'), 'normale'], [deadlineKey('Paiement de la facture n° 13', '2027-01-15'), 'haute']]);
+  // Audience lue comme échéance dans la convocation, comme événement dans une lettre que le modèle cite ; puis le
+  // jugement du même jour est ajouté : les clés ne changent pas (ni jumelle ouverte, ni ligne supprimée recréée).
+  const A = { document_id: 'A', data: { dates: [date({ date: '2027-03-10', label: 'Audience', nature: 'audience' })] } };
+  const C = { document_id: 'C', data: { dates: [date({ date: '2027-03-10', label: 'Audience', kind: 'event_date', nature: 'audience' })] } };
+  const J = { document_id: 'B', data: { dates: [date({ date: '2027-03-10', label: 'Date du jugement', kind: 'document_date', nature: 'date_document' })] } };
+  const plaid = { title: 'Audience de plaidoirie', date: '2027-03-10', kind: 'mentioned' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: 'C', page: 1, quote: 'q' }] };
+  const revN = mergeDeadlines([plaid], deadlinesFromExtractions([A, C], names), readingDates([A, C]));
+  const keysN = aiDeadlineRows(revN).map((r) => r.ai_key);
+  const pieces = deadlinesFromExtractions([A, C, J], names);
+  const next = carryAliases(mergeDeadlines([plaid], pieces, readingDates([A, C, J])), { deadlines: revN, model_deadlines: [plaid] }, pieces);
+  assert.deepEqual(aiDeadlineRows(next).map((r) => r.ai_key), keysN, 'clés stables');
+  for (const k of keysN) {
+    assert.ok(!planDeadlineRows(aiDeadlineRows(next), [], [k]).write.includes(k), 'supprimée : jamais recréée');
+    assert.ok(!planDeadlineRows(aiDeadlineRows(next), [{ ai_key: k, user_edited: true, done: true }], []).write.includes(k), 'faite : jamais rouverte');
+  }
 });
 
 test('rapprochement d’une révision précédente gardé : un doute nouveau (autre page citée) ne refait pas une ligne à part', () => {

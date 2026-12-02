@@ -51,7 +51,7 @@ import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence,
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type AnalysisDeadline, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 import { DATE_NATURES } from '../_shared/analysis-model.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, mergeDeadlines, readingDates, planDeadlineRows, projectDeadlineRows, type ExistingDeadline } from '../_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, mergeDeadlines, planDeadlineRows, projectDeadlineRows, type ExistingDeadline } from '../_shared/echeances.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -418,8 +418,8 @@ function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, n
 }
 
 /** « pièce|date » de toutes les dates relevées : une date que le modèle dit écrite doit s'y trouver. */
-function writtenDates(usable: PieceRef[], byDoc: Map<string, ExtractionRow>): Map<string, string[]> {
-  return readingDates(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)?.data ?? null })));
+function writtenDates(usable: PieceRef[], byDoc: Map<string, ExtractionRow>): Set<string> {
+  return new Set(usable.flatMap((p) => (byDoc.get(p.id)?.data?.dates ?? []).map((d) => `${p.id}|${d.date}`)));
 }
 
 /**

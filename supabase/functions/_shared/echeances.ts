@@ -27,16 +27,6 @@ export function isDeadlineDate(d: ExtractedDate): boolean {
  * (même clé, sinon seule échéance de ce jour des deux côtés ; son libellé devient un alias), jamais une seconde ligne.
  * Rattachement ambigu (plusieurs échéances le même jour) : la date reste une ligne visible, jamais un alias erroné.
  */
-/** « pièce|date » de toutes les dates lues (tous types) → leurs libellés : une date que le modèle dit écrite doit s'y trouver. */
-export function readingDates(extractions: Extraction[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const x of extractions) for (const d of x.data?.dates ?? []) {
-    const k = `${x.document_id}|${d.date}`;
-    out.set(k, [...(out.get(k) ?? []), ...(d.label?.trim() ? [d.label.trim()] : [])]);
-  }
-  return out;
-}
-
 export function deadlinesFromExtractions(extractions: Extraction[], names: Map<string, string>): AnalysisDeadline[] {
   const out: AnalysisDeadline[] = [];
   const firstCopy = new Map<string, AnalysisDeadline[]>();
@@ -144,10 +134,7 @@ export function verifyComputed(d: AnalysisDeadline): AnalysisDeadline {
  * `written` (« pièce|date » de toutes les dates relevées) : une date « mentionnée » par le modèle que la lecture de la
  * pièce citée ne contient pas, ou sans source vérifiée, devient une hypothèse à confirmer (jamais une ligne datée).
  */
-/** Dates lues : « pièce|date » (ensemble), ou « pièce|date » → libellés lus (readingDates). */
-export type WrittenDates = ReadonlySet<string> | ReadonlyMap<string, readonly string[]>;
-
-export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: AnalysisDeadline[], written?: WrittenDates): AnalysisDeadline[] {
+export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: AnalysisDeadline[], written?: ReadonlySet<string>): AnalysisDeadline[] {
   const merged = fromPieces.map((d) => ({ ...d, aliases: [...(d.aliases ?? [])], evidence: [...d.evidence] }));
   const extra: AnalysisDeadline[] = [];
   for (const m of fromModel.map(verifyComputed)) {
@@ -164,7 +151,7 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
     const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!))
       ?? (sameDoc.length === 1 && !other(sameDoc[0]).length ? sameDoc[0] : undefined)
       ?? (samePage.length === 1 && !other(samePage[0]).some((s) => s.endsWith('|null') || at.has(s)) ? samePage[0] : undefined);
-    if (!twin) { extra.push(unwritten(m, written) ? { ...m, kind: 'hypothesis', basis: `${m.basis} — date non retrouvée dans la lecture de la pièce citée : à confirmer.` } : readingTitle(m, written)); continue; }
+    if (!twin) { extra.push(unwritten(m, written) ? { ...m, kind: 'hypothesis', basis: `${m.basis} — date non retrouvée dans la lecture de la pièce citée : à confirmer.` } : m); continue; }
     const own = deadlineKey(twin.title, twin.date!);
     for (const alias of [deadlineKey(m.title, m.date!), ...(m.aliases ?? [])]) if (alias !== own && !twin.aliases.includes(alias)) twin.aliases.push(alias);
     twin.evidence = uniqueEvidence([...twin.evidence, ...m.evidence]);
@@ -173,25 +160,8 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
   return cleanAliases(mergeSameDeadlines([...merged.map(({ aliases, ...d }) => (aliases.length ? { ...d, aliases } : d)), ...extra]));
 }
 
-/**
- * Date « mentionnée » du modèle lue sous un seul libellé dans tout le dossier ce jour-là (événement, date d'acte, audience
- * lue comme événement) : clé du libellé de la lecture, stable d'une synthèse à l'autre quelle que soit la pièce citée,
- * l'ancienne clé du modèle gardée en alias. Une suppression ou une coche faite sous cette ligne n'est pas perdue quand le
- * modèle reformule. Plusieurs libellés lus ce jour-là (dans une ou plusieurs pièces) : aucun choix (clé du modèle).
- */
-function readingTitle(m: AnalysisDeadline, written?: WrittenDates): AnalysisDeadline {
-  if (m.kind !== 'mentioned' || !m.date || !(written instanceof Map)) return m;
-  const labels = new Map<string, string>();
-  for (const [k, ls] of written) if (k.endsWith(`|${m.date}`)) for (const l of ls) labels.set(deadlineKey(l, m.date), l);
-  if (labels.size !== 1) return m;
-  const [[key, title]] = [...labels];
-  const own = deadlineKey(m.title, m.date);
-  if (key === own) return m;
-  return { ...m, title, aliases: [...new Set([...(m.aliases ?? []), own])].filter((k) => k !== key) };
-}
-
 /** Date « mentionnée » du modèle sans source vérifiée, ou absente de la lecture des pièces qu'elle cite. */
-const unwritten = (m: AnalysisDeadline, written?: WrittenDates) =>
+const unwritten = (m: AnalysisDeadline, written?: ReadonlySet<string>) =>
   m.kind === 'mentioned' && m.date != null && (m.evidence.length === 0 || (written != null && !m.evidence.some((e) => written.has(`${e.document_id}|${m.date}`))));
 
 /**
