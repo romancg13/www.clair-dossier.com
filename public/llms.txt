@@ -49,7 +49,7 @@ Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis
 
 - Données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
 - Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.
-- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Anthropic (analyse automatique, si acceptée), GitHub Pages (site public), Plausible (mesure d'audience sans cookie).
+- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Anthropic (analyse automatique, si acceptée), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
 - Accès, export et suppression des données sur demande, réponse sous 30 jours.
 - Détails : https://www.clair-dossier.com/securite/ et https://www.clair-dossier.com/politique-confidentialite/
 

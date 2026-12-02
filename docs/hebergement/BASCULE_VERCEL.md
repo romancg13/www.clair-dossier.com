@@ -1,4 +1,4 @@
-# Bascule de www.clair-dossier.com de GitHub Pages vers Vercel (projet `clairdossier-production`)
+# Bascule de www.clair-dossier.com de GitHub Pages vers Vercel (projet `projet-clair-dossier`)
 
 > **Rien n'est basculé.** Ce document prépare la bascule ; chaque action DNS ou de déploiement
 > est une décision du fondateur. Rédigé et vérifié le 02/12/2026.
@@ -80,7 +80,7 @@ deploy/vercel-production/deployer.sh --production   # depuis main à jour, arbre
   `dist/` partagé par deux builds simultanés : le script vide `dist/` avant de construire).
   Chaque garde-fou a été vérifié en échec sur une copie altérée de `dist/` (noindex, lien Stripe, recette,
   CNAME, CSP, doublon, noindex global).
-- Envoi : `npx -y vercel@65.17.0 deploy dist --prod --yes --scope clair-dossier --project clairdossier-production --create-if-missing`
+- Envoi : `npx -y vercel@65.17.0 deploy dist --prod --yes --scope clair-dossier --project projet-clair-dossier --create-if-missing`
   (déploiement statique, `dist/` sans `package.json` : aucun build côté Vercel). Le premier envoi crée le
   projet. Le build régénère `public/sitemap.xml` : le script le remet en l'état.
 
@@ -107,7 +107,7 @@ campagne du 09/11/2027 (`deploy.yml`) ne reconstruit que GitHub Pages : **redép
    `deployer.sh --production` refuse l'envoi tant que `src/data/legal.ts` ne cite pas Vercel.
 2. **J-1 — TTL** : dans whois.com, passer `www` (CNAME) et l'apex (A) de 7200 à **300** s. Attendre au moins
    2 h (ancien TTL) avant l'étape 5.
-3. **Déployer** : `deploy/vercel-production/deployer.sh --production` → URL `clairdossier-production-….vercel.app`.
+3. **Déployer** : `deploy/vercel-production/deployer.sh --production` → URL `projet-clair-dossier-….vercel.app`.
    Vercel → projet → *Settings → Deployment Protection* : laisser **Standard Protection** (protège les URL
    `*.vercel.app`, **jamais** le domaine de production) ; ne pas choisir « All Deployments ». Recette
    connecté à Vercel sur l'URL `.vercel.app` : `/version.json`, `/tarifs/`, `/compte/dossier/x/`,

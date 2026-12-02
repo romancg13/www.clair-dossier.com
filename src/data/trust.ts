@@ -59,14 +59,14 @@ export const subprocessors: Subprocessor[] = [
     dpaTodo: true,
   },
   {
-    name: 'GitHub Pages (GitHub, Inc.)',
-    finalite: 'Diffusion du site public (fichiers statiques) sur le domaine clair-dossier.com.',
+    name: 'Vercel (Vercel Inc.)',
+    finalite: 'Hébergement et diffusion du site public (fichiers statiques) sur le domaine clair-dossier.com.',
     donnees: 'Aucune donnée de dossier — journaux techniques de diffusion (dont l’adresse IP) côté hébergeur.',
-    localisation: 'Société américaine, réseau de diffusion mondial (contenu public uniquement) — encadrement des transferts : à confirmer.',
-    localisationTodo: true,
+    localisation: 'Société américaine, réseau de diffusion mondial (contenu public uniquement) — transferts encadrés par les clauses contractuelles types (décision 2021/914).',
+    localisationTodo: false,
     retention: 'Journaux techniques selon la politique de l’hébergeur.',
-    dpa: 'Conditions de traitement des données de GitHub : référence à publier ici.',
-    dpaTodo: true,
+    dpa: 'Accord de traitement des données de Vercel : https://vercel.com/legal/dpa',
+    dpaTodo: false,
   },
   {
     name: 'Plausible Insights OÜ (Plausible Analytics)',
@@ -132,5 +132,5 @@ export const openTodos: string[] = [
   'Analyse d’impact (AIPD) de l’analyse automatique : projet rédigé, conclusion à signer.',
   'Procédure d’incident rédigée et publiée (l’engagement réglementaire s’applique déjà — voir Continuité).',
   'Test de restauration des sauvegardes : à réaliser puis dater ici.',
-  'Encadrement des transferts hors Union européenne (Resend, GitHub) : mécanisme à confirmer puis afficher.',
+  'Encadrement des transferts hors Union européenne (Resend) : mécanisme à confirmer puis afficher.',
 ];

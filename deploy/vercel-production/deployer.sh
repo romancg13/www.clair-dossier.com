@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Déploiement STATIQUE pré-construit du site de production sur Vercel (projet clairdossier-production).
+# Déploiement STATIQUE pré-construit du site de production sur Vercel (projet projet-clair-dossier).
 #
 #   deploy/vercel-production/deployer.sh --sec          build + garde-fous en local, AUCUN envoi
 #   deploy/vercel-production/deployer.sh --production   CI locale (npm ci, typecheck, tests) + build
@@ -20,7 +20,7 @@ esac
 VERCEL_CLI="vercel@65.17.0" # version épinglée (publiée le 17/11/2026)
 DEPOT="romancg13/www.clair-dossier.com"
 EQUIPE="clair-dossier"
-PROJET="clairdossier-production"
+PROJET="projet-clair-dossier" # projet existant qui porte déjà www.clair-dossier.com et clair-dossier.com (vérifiés)
 WORKFLOW=".github/workflows/deploy.yml"
 
 RACINE="$(git rev-parse --show-toplevel)"

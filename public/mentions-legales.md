@@ -29,7 +29,7 @@ Le directeur de la publication du site clair-dossier.com est Roman Gomes, en sa 
 
 ## Hébergement
 
-Le site clair-dossier.com est hébergé sur l'infrastructure GitHub Pages, opérée par GitHub Inc. (88 Colin P Kelly Jr St, San Francisco, CA 94107, États-Unis).
+Le site clair-dossier.com est hébergé par Vercel Inc. (440 N Barranca Ave #4133, Covina, CA 91723, États-Unis — https://vercel.com).
 
 Les données client du service ClairDossier — dossiers, pièces, échanges — sont hébergées chez Supabase (base de données, authentification et stockage des pièces), sous-traitant technique, qui assure le chiffrement en transit (HTTPS) et au repos. Les pièces déposées sont stockées dans un espace privé, accessible uniquement par authentification.
 
