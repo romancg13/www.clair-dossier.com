@@ -173,6 +173,10 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
   assert.match(u, /const rows = unique\.filter\(\(r\) => !isFrozen\(r, frozen\) && !isDoneUnderAlias\(r, done\)\)/, 'clé ou ancienne clé (alias) gelée ; faite sous une ancienne clé : pas de jumelle');
   assert.match(u, /select\('ai_key,user_edited,done'\)/);
+  // Lecture en échec : ni écriture ni purge ; écriture en échec : pas de purge.
+  assert.ok(u.indexOf('if (exError || (ecError') < u.indexOf('const frozen = new Set('));
+  assert.match(u, /if \(error\) \{ console\.error\('ai-worker échéances', error\.code\); return; \}/);
+  assert.ok(u.indexOf("console.error('ai-worker échéances', error.code); return;") < u.indexOf(".delete()"));
   // Gel durable : gelée par alias seulement → sa clé actuelle est mémorisée (une synthèse suivante peut perdre l'alias).
   assert.match(u, /const inherited = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\) && isFrozen\(r, frozen\)\)/);
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);

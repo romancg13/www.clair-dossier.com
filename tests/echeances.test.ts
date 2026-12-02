@@ -277,3 +277,35 @@ test('première copie supprimée : l’échéance change de clé mais reste supp
   const projected = projectDeadlineRows(existing, [], rev2);
   assert.deepEqual(projected.map((r) => [r.ai_key, r.done]), [[X, true]]);
 });
+
+test('lignes : même clé tronquée → une ligne, alias réunis (gel respecté), autre libellé gardé en description', () => {
+  const long = 'Date limite de paiement du solde du marché de travaux de rénovation';
+  const deleted = deadlineKey('Paiement de la facture', '2027-02-15');
+  const rows = aiDeadlineRows([
+    { title: `${long} lot 1 plomberie`, date: '2027-02-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: [], aliases: [deleted] },
+    { title: `${long} lot 2 électricité`, date: '2027-02-15', kind: 'mentioned', basis: 'b', priority: 'haute', nature: 'echeance_paiement', evidence: [] },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].aliases, [deleted]);
+  assert.ok(isFrozen(rows[0], new Set([deleted])), 'la seconde entrée n’efface pas l’alias gelé de la première');
+  assert.match(rows[0].description, /Également : .*lot 2 électricité/);
+  assert.equal(rows[0].priority, 'haute');
+});
+
+test('lignes : jamais de date inventée par le modèle ; date proposée lue dans une pièce, calcul vérifié : oui', () => {
+  const base = { basis: 'b', priority: 'normale' as const, evidence: [] };
+  const rows = aiDeadlineRows([
+    { ...base, title: 'Délai d’appel probable', date: '2027-01-20', kind: 'hypothesis' },
+    ...mergeDeadlines([{ ...base, title: 'Délai d’appel', date: '2027-01-20', kind: 'computed', computation: null }], []),
+    { ...base, title: 'Rendez-vous proposé', date: '2027-01-21', kind: 'hypothesis', nature: 'date_proposee' },
+    ...mergeDeadlines([{ ...base, title: 'Appel', date: '2026-12-01', kind: 'computed', computation: { start_date: '2026-12-10', amount: 15, unit: 'jour', regime: 'procedure_civile', acte: null, residence: 'metropole' } }], []),
+  ]);
+  assert.deepEqual(rows.map((r) => [r.title, r.due_date]), [['Rendez-vous proposé', '2027-01-21'], ['Appel', '2026-12-28']]);
+});
+
+test('même libellé, même date dans deux pièces différentes : une échéance qui nomme chaque pièce source', () => {
+  const p = (doc: string) => ({ document_id: doc, sha: doc, data: { dates: [date({ date: '2027-01-31', label: 'Date limite de paiement', nature: 'echeance_paiement' })] } });
+  const [d, ...rest] = deadlinesFromExtractions([p('A'), p('B')], new Map([['A', 'Facture A.pdf'], ['B', 'Facture B.pdf']]));
+  assert.equal(rest.length, 0);
+  assert.match(d.basis, /« Facture A\.pdf ».*aussi dans « Facture B\.pdf », p\. 2/);
+});

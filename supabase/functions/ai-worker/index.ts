@@ -642,11 +642,17 @@ async function runRender(job: Job): Promise<void> {
  * elle relancerait une synthèse payante sans livrables ; le code SQL seul est journalisé (la clé vient d'une pièce).
  */
 async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisData): Promise<void> {
-  const [{ data: existing }, { data: ecartees }] = await Promise.all([
+  const [{ data: existing, error: exError }, { data: ecartees, error: ecError }] = await Promise.all([
     db.from('dossier_deadlines').select('ai_key,user_edited,done').eq('dossier_id', dossierId).not('ai_key', 'is', null),
     // Échéances supprimées par une personne (20261205140000) : jamais recréées. Table absente : aucune.
     db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossierId),
   ]);
+  // Lecture en échec : ni écriture ni purge (une correction ou une suppression non lue serait écrasée ou recréée).
+  // Table des suppressions absente (avant sa migration) : aucune suppression connue.
+  if (exError || (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205')) {
+    console.error('ai-worker échéances lecture', exError?.code ?? ecError?.code);
+    return;
+  }
   const frozen = new Set([
     ...(existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string),
     ...(ecartees ?? []).map((r) => r.ai_key as string),
@@ -665,7 +671,8 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
   }
   if (rows.length) {
     const { error } = await db.from('dossier_deadlines').upsert(rows, { onConflict: 'dossier_id,ai_key' });
-    if (error) console.error('ai-worker échéances', error.code);
+    // Écriture en échec : pas de purge, sinon le dossier resterait sans échéances jusqu'à la révision suivante.
+    if (error) { console.error('ai-worker échéances', error.code); return; }
   }
   // Clés de la forme AAAA-MM-JJ:[a-z0-9-] : la liste entre guillemets est sûre pour PostgREST.
   const keys = unique.map((r) => `"${r.ai_key}"`).join(',');

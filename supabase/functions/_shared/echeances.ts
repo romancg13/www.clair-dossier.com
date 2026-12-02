@@ -58,7 +58,13 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
     if (x.sha && !original) firstCopy.set(x.sha, mine);
     out.push(...(original ? joinCopy(mine, original) : mine));
   }
-  return mergeSameDeadlines(out);
+  // Même libellé, même date dans plusieurs pièces : une échéance, mais chaque pièce source est nommée (relecture possible).
+  return mergeSameDeadlines(out).map((d) => {
+    const others = [...new Map(d.evidence.filter((e) => e.document_id !== d.evidence[0]?.document_id).map((e) => [e.document_id, e])).values()];
+    if (!others.length) return d;
+    const list = others.map((e) => `« ${names.get(e.document_id) ?? 'pièce'} »${e.page != null ? `, p. ${e.page}` : ''}`).join(' ; ');
+    return { ...d, basis: `${d.basis} ; aussi dans ${list}` };
+  });
 }
 
 /** Dates d'une copie identique : rattachées à la première copie (alias + sources) ; renvoie celles restées sans jumelle. */
@@ -155,13 +161,31 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
 
 export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: string; due_date: string; priority: AnalysisDeadline['priority']; description: string }
 
-/** Une ligne par clé pour les échéances datées au jour (deux lignes de même clé feraient échouer tout l'upsert). */
+/**
+ * Lignes enregistrées (calendrier, rappels) : une par clé, pour les dates lues dans une pièce ou recalculées par les
+ * règles. Une hypothèse du modèle (sans nature : ni lue dans une pièce, ni recalculée) reste dans les livrables,
+ * « à confirmer », jamais une ligne datée. Même clé (libellés identiques sur 60 caractères) : une seule ligne
+ * possible (deux feraient échouer tout l'upsert) ; alias réunis pour que le gel reste respecté, l'autre libellé
+ * gardé en description (aucune échéance effacée sans trace).
+ */
 export function aiDeadlineRows(deadlines: AnalysisDeadline[]): AiDeadlineRow[] {
-  const dated = deadlines.filter((d) => d.date && isRealDay(d.date));
-  return [...new Map(dated.map((d) => {
-    const r: AiDeadlineRow = { ai_key: deadlineKey(d.title, d.date!), aliases: d.aliases ?? [], title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) };
-    return [r.ai_key, r] as const;
-  })).values()];
+  const byKey = new Map<string, AiDeadlineRow>();
+  for (const d of deadlines) {
+    if (!d.date || !isRealDay(d.date) || (d.kind === 'hypothesis' && !d.nature)) continue;
+    const key = deadlineKey(d.title, d.date);
+    const aliases = (d.aliases ?? []).filter((a) => a !== key);
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, { ai_key: key, aliases, title: d.title.slice(0, 200), due_date: d.date, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) });
+      continue;
+    }
+    const also = d.title.slice(0, 200) !== prev.title ? ` Également : ${d.title}.` : '';
+    byKey.set(key, {
+      ...prev, aliases: [...new Set([...prev.aliases, ...aliases])],
+      priority: d.priority === 'haute' ? 'haute' : prev.priority, description: `${prev.description}${also}`.slice(0, 1000),
+    });
+  }
+  return [...byKey.values()];
 }
 
 /** Échéance supprimée ou retouchée par une personne, sous sa clé ou une ancienne clé : jamais recréée. */
