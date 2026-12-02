@@ -11,22 +11,22 @@ const FACTS = [
   {
     Icon: LockIcon,
     title: 'Chaque compte est cloisonné',
-    body: 'Un compte ne voit que ses propres dossiers ; l’isolation est appliquée par la base de données.',
+    body: 'Un compte ne voit que ses dossiers. La base de données l’impose.',
   },
   {
     Icon: VaultIcon,
     title: 'Pièces en stockage privé',
-    body: 'Elles s’ouvrent par des liens signés temporaires, jamais par une adresse publique. Échanges chiffrés en HTTPS.',
+    body: 'Elles s’ouvrent par des liens temporaires, jamais publics. Échanges chiffrés (HTTPS).',
   },
   {
     Icon: EncryptionIcon,
     title: 'Données hébergées dans l’UE',
-    body: 'Base de données et pièces sont hébergées à Francfort (Allemagne).',
+    body: 'Base de données et pièces à Francfort (Allemagne).',
   },
   {
     Icon: ComplianceRinIcon,
     title: 'L’IA seulement avec votre accord',
-    body: 'L’analyse est confiée au sous-traitant Anthropic (États-Unis), sous clauses contractuelles types, uniquement si vous l’avez acceptée, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
+    body: 'Analyse confiée à Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types. Seulement si vous l’acceptez, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
   },
 ];
 
@@ -41,8 +41,18 @@ export function TrustChapter() {
               Un espace privé, sous votre contrôle.
             </h2>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-600">
-              Accès, export et suppression de vos données sur demande, sous 30 jours. Sous-traitants et détails datés
-              sur le centre de confiance. ClairDossier n’est ni un cabinet d’avocats ni un service de conseil juridique.
+              Accès, export ou suppression de vos données sur demande, sous 30 jours. Conditions :{' '}
+              <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+                CGV
+              </Link>{' '}
+              et{' '}
+              <Link to="/politique-confidentialite" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+                politique de confidentialité
+              </Link>
+              .
+            </p>
+            <p className="mt-3 max-w-lg text-base leading-relaxed text-slate-600">
+              ClairDossier n’est pas un cabinet d’avocats et ne donne pas de conseil juridique.
             </p>
             <Link
               to="/securite"

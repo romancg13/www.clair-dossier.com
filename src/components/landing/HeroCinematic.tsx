@@ -12,8 +12,9 @@ export const DEMO_ANCHOR = 'demonstration';
  * Le H1 s'affiche immédiatement (élément LCP) ; seule la carte produit entre
  * en CSS (.rise-in, neutralisé en mouvement réduit).
  *
- * Exactitude : l'analyse automatique est en pilote (ai_auto_gate) — l'introduction le
- * dit avant les CTA ; le détail (acceptation, abonnement, CGV) suit les CTA.
+ * Exactitude : l'analyse automatique est en pilote (ai_auto_gate). Le hero le dit
+ * une fois, court, sous les CTA (abonnement, acceptation, CGV) ; la version complète
+ * est dans la FAQ « analyse-automatique » (V2 : plus de répétition ailleurs).
  */
 export function HeroCinematic() {
   const { session } = useAuth();
@@ -38,16 +39,15 @@ export function HeroCinematic() {
           </p>
 
           <h1 className="mt-6 font-display text-[clamp(2.4rem,4.6vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.02em] text-navy-900">
-            Vos documents sont déposés.{' '}
-            <span className="text-gold-700">Votre dossier prend forme automatiquement.</span>
+            ClairDossier organise et analyse vos documents{' '}
+            <span className="text-gold-700">pour vous faire gagner du temps.</span>
           </h1>
 
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
-            ClairDossier centralise et organise vos documents. Sur les comptes ouverts au pilote, il les analyse :
-            informations essentielles, échéances et résultats de votre dossier, dans un seul espace.
+            Vous n’avez pas besoin d’un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement.
           </p>
           <p className="mt-3 max-w-xl text-[1.05rem] font-medium text-navy-900">
-            Plus de tri, de recopie ni de recherche de dates : vous consultez le résultat.
+            Pièces, échéances et résultats : tout est rangé au même endroit.
           </p>
           {/* Sous lg, la carte passe sous les CTA : les six documents restent identifiables dès le premier écran. */}
           <ul aria-label="Les six documents produits" className="mt-4 flex flex-wrap gap-1.5 lg:hidden">
@@ -79,8 +79,8 @@ export function HeroCinematic() {
 
           <p className="mt-5 text-[0.8rem] text-slate-500">Compte gratuit · Sans engagement</p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
-            Analyse automatique en ouverture progressive : activée compte par compte, après votre
-            acceptation expresse et avec un abonnement actif (
+            Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation
+            expresse requis (
             <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
               CGV, art. 6
             </Link>
@@ -137,7 +137,10 @@ function ResultCard() {
       <ul className="mt-2 divide-y divide-navy-900/8 border-y border-navy-900/8">
         {DELIVERABLES.map((d) => (
           <li key={d.key} className="flex items-center justify-between gap-3 py-2">
-            <span className="text-[0.85rem] font-medium text-navy-900">{d.label}</span>
+            <span className="min-w-0">
+              <span className="block text-[0.85rem] font-medium text-navy-900">{d.label}</span>
+              <span className="block text-[0.72rem] leading-snug text-slate-500">{d.use}</span>
+            </span>
             <span className="flex flex-wrap justify-end gap-1">
               {d.formats.map((f) => (
                 <span key={f} className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-[0.68rem] font-semibold uppercase text-slate-600">
@@ -149,8 +152,7 @@ function ResultCard() {
         ))}
       </ul>
       <p className="mt-3 text-[0.72rem] leading-relaxed text-slate-500">
-        Générés par intelligence artificielle, sans relecture humaine : sources citées, à vérifier. Ni conseil
-        juridique, ni acte juridique. Les relances restent des brouillons.
+        Générés par intelligence artificielle, sans relecture humaine : à vérifier. Ni conseil ni acte juridique.
       </p>
     </div>
   );

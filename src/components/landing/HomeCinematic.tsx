@@ -11,8 +11,8 @@ import { OffreClairNova } from './OffreClairNova';
 
 /**
  * Accueil « ClairDossier Ultra-Tech » (02/12/2026) — vendre le temps gagné :
- *   1. Hero : promesse, deux CTA, aperçu des six documents
- *   2. Démonstration du parcours (#demonstration) : cinq temps, dossier fictif
+ *   1. Hero : promesse, deux CTA, mention courte du pilote, aperçu des six documents
+ *   2. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
  *   3. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
  *   4. ClairDossier IA : capacités réelles, limites, pilote
  *   5. Suivi des dossiers
@@ -21,7 +21,8 @@ import { OffreClairNova } from './OffreClairNova';
  *
  * Plus de 3D ni de scènes épinglées au scroll sur l'accueil. Le nom du
  * fichier est conservé (drapeau HOME_CINEMATIC, src/pages/Home.tsx).
- * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md.
+ * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md (V2 : textes simplifiés,
+ * condition du pilote dite une fois en haut et en entier dans la FAQ).
  */
 
 const softwareSchema = {
@@ -55,7 +56,7 @@ const faqSchema = {
 
 const HOME_TITLE = 'ClairDossier — Dossiers juridiques organisés, temps retrouvé';
 const HOME_DESCRIPTION =
-  'ClairDossier organise vos dossiers administratifs et juridiques : pièces, échéances et résultats dans un espace privé. Analyse automatique en pilote.';
+  'ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive.';
 
 export function HomeCinematic() {
   return (

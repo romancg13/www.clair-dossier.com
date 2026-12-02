@@ -21,9 +21,9 @@ import {
  * par le scroll. Les écrans reprennent les libellés réels de la page dossier.
  * Le temps 5 monte le VRAI composant DeliverablesGrid, rendu inerte (aucun
  * fichier derrière les boutons d'une démonstration).
+ * V2 : la mention pilote n'est plus répétée ici (hero + FAQ) ; la mention IA
+ * reste sous l'étape 5, là où des documents générés sont montrés.
  */
-const PILOTE_DEMO =
-  'Ouverture progressive (pilote) : l’analyse n’est pas encore disponible sur tous les comptes (CGV, art. 6). Documents générés par intelligence artificielle, sans relecture humaine, à vérifier ; ils ne constituent pas un conseil juridique.';
 
 export function DemoParcours() {
   const [active, setActive] = useState(0);
@@ -47,14 +47,14 @@ export function DemoParcours() {
     <section id={DEMO_ANCHOR} aria-labelledby="demo-titre" className="scroll-mt-24 border-y hairline bg-white">
       <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
         <div className="max-w-2xl">
-          <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Démonstration du parcours</p>
+          <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Démonstration</p>
           <h2 id="demo-titre" className="mt-3 font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.05] tracking-[-0.015em] text-navy-900">
-            Du dépôt au résultat, en cinq temps.
+            Du dépôt au résultat, en cinq étapes.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-slate-600">
-            Un dossier fictif, suivi du premier dépôt jusqu’aux six documents. Choisissez une étape.
+            Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre,
+            découvrez ClairDossier.
           </p>
-          <p className="mt-4 border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">{PILOTE_DEMO}</p>
         </div>
 
         <div className="mt-12 grid gap-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-12">
@@ -278,10 +278,8 @@ function ResultsStep() {
         />
       </div>
       <Message>
-        Chaque document existe en PDF, Word, Excel, CSV ou calendrier ICS selon son usage. Aperçu non cliquable :
-        sur un compte où l’analyse est activée, « Voir » ouvre le document et « Tout télécharger » produit un seul
-        fichier .zip. Générés par intelligence artificielle, sans relecture humaine, à vérifier ; ni conseil juridique, ni
-        acte juridique.
+        PDF, Word, Excel, CSV ou calendrier ICS selon l’usage. Aperçu non cliquable. Documents générés par
+        intelligence artificielle, sans relecture humaine : à vérifier. Ni conseil ni acte juridique.
       </Message>
     </>
   );

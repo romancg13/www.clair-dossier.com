@@ -15,17 +15,18 @@ export function FinalCinematic() {
       <div className="mx-auto max-w-5xl px-5 py-24 text-center sm:px-8 sm:py-28 lg:px-12 lg:py-32">
         <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-400">ClairDossier</p>
         <h2 id="final-titre" className="mx-auto mt-4 max-w-4xl font-display text-[clamp(2.3rem,5.2vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
-          Votre intelligence professionnelle. <span className="text-gold-400">Votre temps retrouvé.</span>
+          Moins de temps à chercher. <span className="text-gold-400">Plus de temps pour votre activité.</span>
         </h2>
         <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-silver-200">
-          Le compte est gratuit, l’abonnement sans engagement.
+          Vos documents, vos informations et vos échéances réunis au même endroit. ClairDossier s’occupe du travail
+          répétitif pour vous laisser avancer.
         </p>
         <div className="mt-10 flex justify-center">
           <Link
             to={newDossierHref(Boolean(session))}
             className="sheen cd-btn-primary group inline-flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-gold-strong"
           >
-            Créer un dossier
+            Créer mon premier dossier
             <ArrowRightIcon width={14} height={14} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>

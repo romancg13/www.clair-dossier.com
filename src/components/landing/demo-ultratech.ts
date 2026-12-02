@@ -8,9 +8,9 @@
  *    (DossierTracker.tsx), onglets (DossierDetail.tsx) ;
  *  - formats des documents = fichiers réellement produits (deliverables.ts),
  *    vérifié par tests/home-landing.test.ts ;
- *  - l'analyse automatique et l'assistant sont en pilote : la page le dit à
- *    chaque endroit où elle les montre (HeroCinematic, DemoParcours,
- *    ProductChapters, FAQ « analyse-automatique »).
+ *  - l'analyse automatique et l'assistant sont en pilote : la page le dit une
+ *    fois en haut, court (HeroCinematic), puis en entier dans la FAQ
+ *    « analyse-automatique » ; ClairDossier IA garde sa propre mention (V2).
  */
 
 import { DELIVERABLE_CATALOG, KIND_LABEL, type DeliverableKey } from '../../../supabase/functions/_shared/analysis-model.ts';
@@ -29,7 +29,17 @@ export const DELIVERABLE_FORMATS: Record<DeliverableKey, readonly string[]> = {
   relances: ['docx', 'pdf'],
 };
 
-export const DELIVERABLES = DELIVERABLE_CATALOG.map((d) => ({ ...d, formats: DELIVERABLE_FORMATS[d.key] }));
+/** Utilité de chaque document, en quelques mots (fidèle aux descriptions du catalogue). */
+export const DELIVERABLE_USE: Record<DeliverableKey, string> = {
+  resume: 'L’essentiel, sources citées',
+  dashboard: 'Échéances et pièces manquantes',
+  chronologie: 'Les faits dans l’ordre',
+  dates: 'Corriger une date, historique gardé',
+  echeances: 'Dates à tenir, pour votre agenda',
+  relances: 'Brouillons, jamais envoyés',
+};
+
+export const DELIVERABLES = DELIVERABLE_CATALOG.map((d) => ({ ...d, formats: DELIVERABLE_FORMATS[d.key], use: DELIVERABLE_USE[d.key] }));
 
 /** Onglets réels de la page dossier (DossierDetail.tsx) ; la démo y ajoute ses compteurs. */
 export const DOSSIER_TABS = ["Vue d'ensemble", 'Pièces', 'Échéances', 'Tableau de bord', 'Activité'] as const;
@@ -96,31 +106,31 @@ export const readingHeadline = (done: number, total: number) => `Analyse en cour
 export const TRACKER_DONE = 'Analyse terminée';
 export const TRACKER_UPDATING = 'Mise à jour en cours — vos documents restent disponibles.';
 
-/** Les cinq temps du parcours montrés par la démonstration (#demonstration). */
+/** Les cinq étapes du parcours montrées par la démonstration (#demonstration). */
 export const JOURNEY = [
   {
     id: 'depot',
-    title: 'Dépôt',
-    body: 'Contrats, factures, courriers, e-mails, photos : tout rejoint le dossier, dans un espace privé.',
+    title: 'Vous déposez vos documents.',
+    body: 'Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.',
   },
   {
     id: 'traitement',
-    title: 'Traitement',
-    body: 'Les pièces sont lues. L’avancement affiché est réel : pièces lues sur pièces déposées.',
+    title: 'ClairDossier les traite.',
+    body: 'Chaque pièce est lue. Vous voyez combien le sont déjà.',
   },
   {
     id: 'analyse',
-    title: 'Analyse et organisation',
-    body: 'Faits, dates et échéances sont extraits, classés par nature et rattachés à leur pièce source.',
+    title: 'Les informations sont organisées.',
+    body: 'Faits, dates et échéances sont classés, chacun relié à sa pièce source.',
   },
   {
     id: 'actualisation',
-    title: 'Actualisation',
-    body: 'Chaque nouvelle pièce relance l’analyse. Vos documents restent disponibles pendant la mise à jour.',
+    title: 'Votre dossier est actualisé.',
+    body: 'Une nouvelle pièce relance l’analyse. Vos documents restent disponibles.',
   },
   {
     id: 'resultats',
-    title: 'Consultation des résultats',
-    body: 'Six documents à voir ou télécharger, et ClairDossier IA pour poser vos questions (comptes pilotes).',
+    title: 'Vous consultez vos résultats.',
+    body: 'Six documents à voir ou à télécharger.',
   },
 ] as const;

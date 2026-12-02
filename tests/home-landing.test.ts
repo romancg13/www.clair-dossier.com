@@ -135,7 +135,6 @@ test('Ultra-Tech : libellés d’interface repris du produit réel', () => {
   assert.ok(tracker.includes(`"${TRACKER_DONE}"`));
   assert.ok(tracker.includes(`"${TRACKER_UPDATING}"`));
   assert.match(src(`${LANDING}/DemoParcours.tsx`), /<DeliverablesGrid/, 'composant réel de l’espace client');
-  assert.deepEqual(JOURNEY.map((s) => s.title), ['Dépôt', 'Traitement', 'Analyse et organisation', 'Actualisation', 'Consultation des résultats']);
 });
 
 test('Ultra-Tech : aucune capacité inexistante ni chiffre inventé', () => {
@@ -150,24 +149,109 @@ test('Ultra-Tech : aucune capacité inexistante ni chiffre inventé', () => {
   // Texte affiché seulement : les lignes de style (dégradés, largeurs, classes) contiennent des « % » techniques.
   const visible = homeText().split('\n').filter((l) => !/gradient\(|style=|className=|width:/.test(l)).join('\n');
   assert.doesNotMatch(visible, /\d\s?%|\d+\s?(?:secondes|minutes|heures)\b|\bx\d+\b/i, 'aucune statistique ni promesse de délai');
-  assert.match(src(`${LANDING}/HeroCinematic.tsx`), /ouverture progressive/, 'pilote annoncé à côté de la promesse');
-  assert.match(src(`${LANDING}/ProductChapters.tsx`), /Ouverture progressive/);
-  assert.match(src(`${LANDING}/ProductChapters.tsx`), /En pilote/);
   assert.match(src(`${LANDING}/TrustChapter.tsx`), /Anthropic \(États-Unis\)/, 'transfert vers le sous-traitant d’IA dit explicitement');
+  assert.match(src(`${LANDING}/TrustChapter.tsx`), /hors UE/, 'transfert hors UE nommé');
+});
+
+/** Texte affiché par les sections (hors métadonnées SEO de HomeCinematic) : sans commentaires (les en-têtes documentent les règles). */
+const homeVisible = () =>
+  [...HOME_FILES.filter((f) => !f.endsWith('HomeCinematic.tsx')).map(src), JSON.stringify(DEMO_UT)]
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((l) => !/^\s*\/\//.test(l) && !/^\s*\{\/\*/.test(l))
+    .join('\n');
+const count = (text: string, needle: string | RegExp) => text.split(needle).length - 1;
+
+test('V2 : la condition du pilote est dite une fois en haut, puis en entier dans la FAQ', () => {
+  const hero = src(`${LANDING}/HeroCinematic.tsx`);
+  // Courte et visible : ouverture progressive + abonnement actif + acceptation expresse + renvoi CGV, dans le hero.
+  for (const must of ['ouverture progressive', 'abonnement actif', 'expresse requis', 'CGV, art.']) {
+    assert.ok(hero.replace(/\s+/g, ' ').includes(must), `hero : ${must}`);
+  }
+  // Pas de répétition ailleurs sur la page (FAQ exceptée) : une seule occurrence dans les composants.
+  const text = homeVisible().replace(/\s+/g, ' ');
+  assert.equal(count(text, 'abonnement actif'), 1, '« abonnement actif » : une fois (hero)');
+  assert.equal(count(text, /ouverture progressive/gi), 1, '« ouverture progressive » : une fois (hero)');
+  assert.equal(count(text, 'acceptation expresse'), 1, '« acceptation expresse » : une fois (hero), la version complète est dans la FAQ');
+  assert.doesNotMatch(src(`${LANDING}/DemoParcours.tsx`), /PILOTE|Ouverture progressive/, 'la démonstration ne répète plus la condition');
+  assert.doesNotMatch(src(`${LANDING}/ProductChapters.tsx`), /const PILOTE\b|Ouverture progressive/);
+  // Restrictions qui restent là où la capacité est montrée (L.121-1 : pas d'omission).
+  const chapters = src(`${LANDING}/ProductChapters.tsx`).replace(/\s+/g, ' ');
+  assert.match(chapters, /une fois l’analyse activée/, 'automatisation : condition d’activation');
+  assert.match(chapters, /En pilote : réservé à certains comptes/, 'ClairDossier IA : jamais « disponible pour tous »');
+  assert.doesNotMatch(text.toLowerCase(), /disponible pour tous|pour tous les comptes/);
+  for (const f of ['HeroCinematic.tsx', 'DemoParcours.tsx', 'ProductChapters.tsx']) {
+    const t = src(`${LANDING}/${f}`).replace(/\s+/g, ' ');
+    assert.match(t, /génér(?:é|ée)s? par intelligence artificielle/i, `${f} : mention IA là où un résultat généré est montré`);
+    assert.match(t, /à vérifier/, `${f} : vérification humaine`);
+  }
+});
+
+test('V2 : textes simplifiés — parcours, listes courtes, six documents avec leur utilité', () => {
+  assert.deepEqual(
+    JOURNEY.map((s, i) => `${i + 1}. ${s.title}`),
+    [
+      '1. Vous déposez vos documents.',
+      '2. ClairDossier les traite.',
+      '3. Les informations sont organisées.',
+      '4. Votre dossier est actualisé.',
+      '5. Vous consultez vos résultats.',
+    ],
+  );
+  for (const s of JOURNEY) assert.ok(s.body.split(/\s+/).length <= 14, `étape courte : ${s.body}`);
+  const chapters = src(`${LANDING}/ProductChapters.tsx`);
+  const items = (name: string) => chapters.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`))?.[1].match(/^\s{2}['{]/gm)?.length ?? 0;
+  assert.equal(items('AUTOMATIQUE'), 4, 'automatisation : 4 points');
+  assert.equal(items('SOUS_ACCORD'), 4, 'limites : 4 points');
+  assert.equal(items('CAPACITES'), 4, 'ClairDossier IA : 4 usages');
+  for (const limite of ['brouillons', 'Aucun paiement', 'sans votre validation', 'votre contrôle ou celui de votre professionnel']) {
+    assert.ok(chapters.includes(limite), `limite conservée : ${limite}`);
+  }
+  assert.equal(DEMO_UT.assistant.length, 4, 'exemples questions/réponses conservés');
+  // Six documents, formats inchangés, chacun avec son utilité en quelques mots, affichée dans le hero.
+  assert.equal(DELIVERABLES.length, 6);
+  for (const d of DELIVERABLES) {
+    assert.ok(d.use && d.use.split(/\s+/).length <= 9, `utilité courte : ${d.label}`);
+    assert.ok(d.formats.length > 0);
+  }
+  assert.match(DELIVERABLES.find((d) => d.key === 'relances')?.use ?? '', /brouillons.*jamais envoyés/i);
+  assert.match(src(`${LANDING}/HeroCinematic.tsx`), /\{d\.use\}/);
+});
+
+test('V2 : psychologie inversée sobre, une fois chacune, sans fausse urgence ni rareté', () => {
+  const text = homeVisible().replace(/\s+/g, ' ');
+  assert.equal(count(text, 'Si votre organisation actuelle vous fait gagner du temps, gardez-la.'), 1);
+  assert.equal(count(text, 'Si elle vous en fait perdre, découvrez ClairDossier.'), 1);
+  assert.equal(count(text, 'Vous n’avez pas besoin d’un outil de plus.'), 1);
+  assert.equal(count(text, 'Vous avez besoin de retrouver vos dossiers plus rapidement.'), 1);
+  for (const pression of [
+    'dernières places', 'places limitées', 'offre limitée', 'plus que', 'dépêchez', 'vite !', 'urgent', 'aujourd’hui seulement',
+    'avant qu’il ne soit trop tard', 'ne ratez pas', 'en stock', 'expire', 'gratuit pour toujours', '100 %',
+  ]) {
+    assert.ok(!new RegExp(`(?:^|[^\\p{L}])${pression}(?:$|[^\\p{L}])`, 'u').test(text.toLowerCase()), `pression commerciale interdite : « ${pression} »`);
+  }
 });
 
 test('Ultra-Tech : un seul H1, deux CTA, ancre de démonstration, tarifs gelés réutilisés', () => {
   const h1 = [...HOME_FILES, `${LANDING}/PricingCinematic.tsx`, 'src/components/sections/FaqBlock.tsx'].reduce((n, f) => n + (src(f).match(/<h1\b/g)?.length ?? 0), 0);
   assert.equal(h1, 1);
   const hero = src(`${LANDING}/HeroCinematic.tsx`);
-  assert.match(hero, /Vos documents sont déposés\./);
+  assert.match(hero, /ClairDossier organise et analyse vos documents\{' '\}/);
+  assert.match(hero, /pour vous faire gagner du temps\./);
   assert.match(hero, /Créer un dossier/);
   assert.match(hero, /Découvrir la démonstration/);
   assert.match(hero, /export const DEMO_ANCHOR = 'demonstration'/);
   assert.match(hero, /href=\{`#\$\{DEMO_ANCHOR\}`\}/);
   assert.equal(hero.match(/<(?:Link|a)\b/g)?.length, 3, 'deux CTA + le renvoi aux CGV');
   assert.match(src(`${LANDING}/DemoParcours.tsx`), /id=\{DEMO_ANCHOR\}/);
-  assert.match(src(`${LANDING}/FinalCinematic.tsx`), /Votre intelligence professionnelle\./);
+  const final = src(`${LANDING}/FinalCinematic.tsx`).replace(/\s+/g, ' ');
+  assert.match(final, /Moins de temps à chercher\. <span[^>]*>Plus de temps pour votre activité\.<\/span>/);
+  assert.match(final, /Vos documents, vos informations et vos échéances réunis au même endroit\. ClairDossier s’occupe du travail répétitif pour vous laisser avancer\./);
+  assert.match(final, /Créer mon premier dossier/);
+  assert.match(final, /to="\/connexion"/, 'lien de connexion conservé');
+  const trust = src(`${LANDING}/TrustChapter.tsx`);
+  for (const lien of ['to="/cgv"', 'to="/politique-confidentialite"', 'to="/securite"']) assert.ok(trust.includes(lien), `lien légal : ${lien}`);
   const home = src(`${LANDING}/HomeCinematic.tsx`);
   assert.match(home, /<PricingCinematic \/>/, 'section tarifs gelée, réutilisée telle quelle');
   assert.doesNotMatch(home, /pricing'/, 'l’accueil n’importe pas pricing.ts directement');
@@ -191,4 +275,10 @@ test('Ultra-Tech : SEO de la page (title, description, JSON-LD, FAQ)', () => {
   for (const must of ['pilote', 'acceptation expresse', 'abonnement actif', 'aucune pièce n\'est lue', 'à vérifier', 'Anthropic']) {
     assert.ok(ia.includes(must), `mention obligatoire dans la FAQ IA : ${must}`);
   }
+  for (const must of ['hors de l\'Union européenne', 'sans relecture humaine', 'CGV, article 6', 'pas un conseil juridique']) {
+    assert.ok(ia.includes(must), `FAQ IA, version complète : ${must}`);
+  }
+  // V2 : réponses courtes (la FAQ IA, seule version complète de la condition, est la plus longue).
+  for (const e of homeFaq) assert.ok(e.answer.split(/\s+/).length <= (e.id === 'analyse-automatique' ? 90 : 50), `réponse courte : ${e.id}`);
+  assert.ok(!faq.includes('jamais pénalisé'), 'aucune allégation non démontrée');
 });

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { TIMELINE_STEPS } from '../../../packages/core/src/dossiers';
 import { CheckIcon, CrossIcon } from '../icons';
 import { TUNNEL_STEPS } from './demo-dossier';
 import { DEMO_FICTIVE, DEMO_LABEL, DEMO_UT, DOSSIER_TABS } from './demo-ultratech';
@@ -7,29 +6,25 @@ import { DEMO_FICTIVE, DEMO_LABEL, DEMO_UT, DOSSIER_TABS } from './demo-ultratec
 /**
  * Accueil « Ultra-Tech » — automatisation, ClairDossier IA, suivi des dossiers.
  * Uniquement des capacités réelles (docs/homepage/SUIVI_ULTRATECH.md, preuves
- * par affirmation) ; l'analyse et l'assistant sont présentés comme pilotes.
+ * par affirmation). V2 : la condition du pilote est dite en haut (hero) et en
+ * entier dans la FAQ ; ici, seulement « une fois l’analyse activée » et la
+ * mention propre à ClairDossier IA.
  * Aucun effet d'apparition : tout est lisible dans le HTML pré-rendu.
  */
 
 const AUTOMATIQUE = [
-  'Lecture des pièces déposées',
-  'Extraction des faits, des dates et des parties',
-  'Classement des dates : mentionnées, calculées, à confirmer',
-  'Consolidation dans un seul dossier, chaque élément relié à sa source',
+  'Lecture des pièces et extraction des faits, dates et parties',
+  'Organisation : chaque élément classé et relié à sa source',
   'Actualisation à chaque nouvelle pièce',
-  'Préparation des échéances et d’un calendrier ICS à importer',
-  'Génération des six documents',
+  'Préparation des échéances (calendrier ICS) et des six documents',
 ];
 
 const SOUS_ACCORD = [
-  { title: 'Envois à des tiers', body: 'Les relances sont des brouillons. Vous les relisez et les envoyez vous-même.' },
-  { title: 'Validations juridiques', body: 'Les dates incertaines restent « à confirmer » tant que vous, ou un professionnel, ne les avez pas vérifiées.' },
-  { title: 'Paiements', body: 'ClairDossier n’en déclenche aucun.' },
-  { title: 'Engagements', body: 'Aucune signature, aucun accord donné à votre place.' },
+  { title: 'Relances', body: 'Ce sont des brouillons. Vous les relisez et les envoyez vous-même.' },
+  { title: 'Envois à des tiers', body: 'Rien ne part sans votre validation.' },
+  { title: 'Paiements', body: 'Aucun paiement n’est déclenché.' },
+  { title: 'Décisions juridiques', body: 'Elles restent sous votre contrôle ou celui de votre professionnel. Une date incertaine reste « à confirmer ».' },
 ];
-
-const PILOTE =
-  'Ouverture progressive (pilote) : sur acceptation expresse et abonnement actif (CGV, art. 6). Sans acceptation, aucune pièce n’est lue.';
 
 export function AutomationChapter() {
   return (
@@ -38,13 +33,13 @@ export function AutomationChapter() {
         <Heading
           id="automatisation-titre"
           eyebrow="Automatisation"
-          title="Le travail répétitif est fait. Les décisions restent les vôtres."
-          lead="Sur un compte où l’analyse est activée, ClairDossier enchaîne sans clic les tâches qui prennent du temps. Tout ce qui vous engage attend votre accord."
+          title="Le travail répétitif est automatisé."
+          lead="Vous gardez la maîtrise de vos décisions."
         />
 
         <div className="mt-12 grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border hairline bg-white p-6 shadow-card sm:p-8">
-            <h3 className="font-display text-2xl font-semibold text-navy-900">Fait automatiquement</h3>
+            <h3 className="font-display text-2xl font-semibold text-navy-900">Automatisé, une fois l’analyse activée</h3>
             <ul className="mt-5 space-y-3">
               {AUTOMATIQUE.map((item) => (
                 <li key={item} className="flex gap-3 text-[0.95rem] leading-snug text-navy-900">
@@ -56,7 +51,7 @@ export function AutomationChapter() {
           </div>
 
           <div className="rounded-2xl border border-navy-900/15 bg-navy-900 p-6 text-cream-50 sm:p-8">
-            <h3 className="font-display text-2xl font-semibold">Soumis à votre accord</h3>
+            <h3 className="font-display text-2xl font-semibold">Ce qui reste entre vos mains</h3>
             <dl className="mt-5 space-y-4">
               {SOUS_ACCORD.map((item) => (
                 <div key={item.title}>
@@ -67,20 +62,16 @@ export function AutomationChapter() {
             </dl>
           </div>
         </div>
-
-        <p className="mt-6 max-w-3xl text-[0.83rem] leading-relaxed text-slate-600">{PILOTE}</p>
       </div>
     </section>
   );
 }
 
 const CAPACITES = [
-  'Résumer le dossier',
-  'Lister les prochaines démarches',
-  'Retrouver une échéance, une partie, une pièce',
-  'Comparer des éléments du dossier',
-  'Préparer une relance, en brouillon',
-  'Retrouver vos six documents',
+  'Comprendre votre dossier',
+  'Retrouver une information',
+  'Identifier les prochaines échéances',
+  'Préparer une action, comme une relance en brouillon',
 ];
 
 export function AssistantChapter() {
@@ -90,10 +81,10 @@ export function AssistantChapter() {
         <div>
           <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-400">ClairDossier IA</p>
           <h2 id="assistant-titre" className="mt-3 font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.05] tracking-[-0.015em]">
-            Une question sur votre dossier ? La réponse cite ses sources.
+            Posez une question. La réponse cite ses sources.
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-silver-200">
-            L’assistant interroge l’analyse de vos pièces : faits, dates, échéances, parties. Il prépare, vous décidez.
+            ClairDossier IA s’appuie sur l’analyse de vos pièces. Il prépare, vous décidez.
           </p>
 
           <div className="mt-10 grid gap-8 sm:grid-cols-2">
@@ -118,8 +109,8 @@ export function AssistantChapter() {
           </div>
 
           <p className="mt-10 text-[0.8rem] leading-relaxed text-silver-400">
-            En pilote : réservé aux comptes ouverts au pilote. Réponses générées par intelligence artificielle,
-            à vérifier ; elles ne constituent pas un conseil juridique.
+            En pilote : réservé à certains comptes. Réponses générées par intelligence artificielle, à vérifier, sans
+            valeur de conseil juridique.
           </p>
         </div>
 
@@ -156,14 +147,14 @@ export function SuiviChapter() {
   const cards: Array<{ title: string; body: ReactNode }> = [
     {
       title: 'Création guidée',
-      body: `${TUNNEL_STEPS.join(', ')} : cinq étapes, relues par vous avant validation.`,
+      body: `Cinq étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}. Vous relisez avant de valider.`,
     },
     {
       title: 'Un état, une barre',
-      body: `Le suivi tient en une ligne, avec la prochaine action à mener. Le détail s’ouvre à la demande : ${TIMELINE_STEPS.join(' → ')}.`,
+      body: 'Une ligne d’état et la prochaine action à mener. Le détail s’ouvre à la demande.',
     },
     {
-      title: 'Les onglets du dossier',
+      title: 'Tout sur une page',
       body: `${DOSSIER_TABS.join(' · ')}. Chaque pièce reste téléchargeable.`,
     },
   ];
@@ -174,7 +165,7 @@ export function SuiviChapter() {
           id="suivi-titre"
           eyebrow="Suivi des dossiers"
           title="Tous vos dossiers, suivis au même endroit."
-          lead="Avec ou sans analyse automatique, chaque dossier a sa page : son état, ses pièces, ses échéances."
+          lead="Avec ou sans analyse, chaque dossier a sa page : son état, ses pièces, ses échéances."
         />
         <div className="mt-12 grid gap-5 md:grid-cols-3">
           {cards.map((card) => (

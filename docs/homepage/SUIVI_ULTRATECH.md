@@ -147,3 +147,76 @@ Le LCP mobile simulé reste supérieur à 2,5 s. Il est borné par le FCP (envir
    variable, aucun secret, aucun changement Stripe.
 4. Vérifier `https://www.clair-dossier.com/version.json` (commit fusionné), puis l'accueil en 1440 et 390 px.
 5. Retour arrière : revert du commit de fusion sur `main` (redéploiement automatique).
+
+## V2 — simplification des textes (02/12/2026)
+
+Branche `feat/homepage-copy-v2`, partie de `feat/homepage-ultratech-refresh`. Mandat du fondateur : simplifier les textes **sans transformer la page**. Règle appliquée partout : un titre clair, une explication courte, un bénéfice concret ; une idée par paragraphe ; 4 points au plus par liste ; des mots simples.
+
+Inchangés : design, couleurs, visuels, animations, ordre des sections, composants (aucune section ajoutée ni retirée). `PricingCinematic.tsx` n'est **pas** modifié : il est figé par empreinte dans `tests/paiements-geles.json` (« mettre à jour uniquement sur instruction écrite du propriétaire »), introduction comprise. Le bandeau ClairNova (figé par `tests/campagne-droit10.test.ts`) n'est pas modifié non plus.
+
+### Mots visibles, avant → après
+
+Mesure : texte du `<main>` de `dist/index.html` prérendu (balises, scripts et SVG retirés), même script pour les deux versions. Les réponses de la FAQ (accordéon fermé) ne sont pas dans le HTML prérendu ; elles sont comptées à part, depuis `src/data/faq.ts`.
+
+| Section | Avant (v1) | Après (v2) | Écart |
+|---|---:|---:|---:|
+| Bandeau ClairNova (gelé) | 24 | 24 | 0 |
+| Hero (avec la carte des six documents) | 183 | 185 | +2 (dont +24 pour l'utilité des six documents, nouvelle : −22 sur le reste) |
+| Démonstration | 223 | 183 | −40 |
+| Automatisation | 157 | 102 | −55 |
+| ClairDossier IA | 171 | 153 | −18 (les 4 échanges d'exemple sont conservés) |
+| Suivi des dossiers | 87 | 74 | −13 |
+| Sécurité | 132 | 120 | −12 (liens CGV et confidentialité ajoutés) |
+| Tarifs (gelés) | 129 | 129 | 0 |
+| FAQ, questions affichées | 121 | 113 | −8 |
+| Conclusion | 22 | 41 | +19 (texte imposé par le mandat) |
+| **Total `<main>`** | **1 249** | **1 124** | **−125 (−10 %)** |
+| Hors blocs gelés (bandeau, tarifs) | 1 096 | 971 | −125 (−11 %) |
+| Réponses des 5 questions affichées | 304 | 219 | −85 (−28 %) |
+| FAQ complète `homeFaq` (questions + réponses) | 576 | 390 | −186 (−32 %) |
+| **Page lue en entier (`<main>` + 5 réponses)** | **1 553** | **1 343** | **−210 (−14 %)** |
+
+Les étapes 2 à 5 de la démonstration ne sont pas dans le HTML prérendu (onglet 1 actif) ; le message de l'étape 5 passe de 47 à 22 mots.
+
+### Avant → après, par section
+
+| Section | Avant | Après |
+|---|---|---|
+| Hero — H1 | « Vos documents sont déposés. Votre dossier prend forme automatiquement. » | « ClairDossier organise et analyse vos documents pour vous faire gagner du temps. » (règle aussi le point « à valider » sur « automatiquement ») |
+| Hero — texte | Deux phrases sur la centralisation et l'analyse « sur les comptes ouverts au pilote » + « Plus de tri, de recopie ni de recherche de dates » | « Vous n'avez pas besoin d'un outil de plus. Vous avez besoin de retrouver vos dossiers plus rapidement. » puis « Pièces, échéances et résultats : tout est rangé au même endroit. » |
+| Hero — pilote | Phrase longue sous les CTA | **Mention courte et unique** : « Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). » |
+| Hero — carte | Six documents et formats ; avertissement IA de 3 phrases | Chaque document a son utilité en quelques mots (`DELIVERABLE_USE`) ; avertissement IA d'une ligne (IA, sans relecture humaine, à vérifier, ni conseil ni acte juridique) |
+| Démonstration | « Du dépôt au résultat, en cinq temps. » + mention pilote répétée | « Du dépôt au résultat, en cinq étapes. » + « Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre, découvrez ClairDossier. » ; les étapes : « Vous déposez vos documents. / ClairDossier les traite. / Les informations sont organisées. / Votre dossier est actualisé. / Vous consultez vos résultats. » |
+| Automatisation | 7 tâches + 4 « soumis à votre accord » + rappel pilote | « Le travail répétitif est automatisé. » / « Vous gardez la maîtrise de vos décisions. » ; 4 points (lecture et extraction ; organisation ; actualisation ; échéances et documents) sous « Automatisé, une fois l'analyse activée » ; 4 limites : relances = brouillons, rien n'est envoyé à un tiers sans validation, aucun paiement déclenché, décisions juridiques sous le contrôle du client ou du professionnel |
+| ClairDossier IA | 6 capacités | 4 usages (comprendre, retrouver, échéances, préparer une action en brouillon) ; « En pilote : réservé à certains comptes », IA, à vérifier, pas un conseil juridique ; échanges d'exemple inchangés |
+| Suivi | Liste des 4 états du suivi dans la carte | « Une ligne d'état et la prochaine action à mener » (les 4 états restent dans la page dossier et dans `index.md`) |
+| Sécurité | Faits longs, lien unique vers le centre de confiance | Faits raccourcis ; « transfert hors UE » nommé ; liens CGV, politique de confidentialité et centre de confiance ; « pas un cabinet d'avocats, pas de conseil juridique » dans son propre paragraphe |
+| Tarifs | — | Inchangés (fichier gelé, voir plus haut) |
+| FAQ | Réponses de 40 à 80 mots | Réponses de 16 à 45 mots ; la FAQ « analyse automatique » porte **la seule version complète** de la condition (pilote, abonnement actif, acceptation expresse désactivable, aucune lecture sans acceptation, Anthropic hors UE, IA sans relecture, à vérifier, pas un conseil juridique, CGV art. 6). « Jamais pénalisé à l'usage » (allégation non démontrée) est retiré. |
+| Conclusion | « Votre intelligence professionnelle. Votre temps retrouvé. » + « Créer un dossier » | « Moins de temps à chercher. Plus de temps pour votre activité. », texte du mandat, « Créer mon premier dossier », « Se connecter » conservé |
+| SEO | description « … Analyse automatique en pilote. » | « ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive. » (154 caractères) ; title inchangé ; `index.md`/`page.md` régénérés |
+
+### Répétition de la condition du pilote
+
+Texte rendu par les sections (hors métadonnées SEO et FAQ) : « abonnement actif » 1 fois (hero), « ouverture progressive » 1 fois (hero), « acceptation expresse » 1 fois (hero). Avant : la condition revenait dans le hero (deux fois), la démonstration (deux fois), l'automatisation et l'assistant. Restent, parce que la capacité est montrée à cet endroit (pas d'omission, art. L.121-2) : « une fois l'analyse activée » (automatisation), « En pilote : réservé à certains comptes » (ClairDossier IA), la mention IA courte sous les documents générés (carte du hero, étape 5).
+
+### Techniques de persuasion et loyauté
+
+| Technique | Où | Pourquoi elle reste loyale (C. consom. L.121-1 à L.121-3) |
+|---|---|---|
+| Psychologie inversée douce : « Si votre organisation actuelle vous fait gagner du temps, gardez-la… » | Démonstration, une fois | Laisse explicitement le choix de ne pas changer ; aucune pression, aucune comparaison chiffrée. |
+| Recadrage du besoin : « Vous n'avez pas besoin d'un outil de plus… » | Hero, une fois | Décrit un besoin, ne promet ni délai ni gain chiffré. |
+| Bénéfice avant la technique | H1, conclusion | « gagner du temps », « moins de temps à chercher » : qualitatif, aucun chiffre ; le mécanisme réel (tri, extraction, échéances) est détaillé plus bas. |
+| Réduction du risque perçu | « Ce qui reste entre vos mains », « Il prépare, vous décidez » | Ce sont des limites réelles du produit (registre fermé de l'assistant, relances en brouillon, aucun paiement), pas des garanties inventées. |
+| Démonstration concrète | Dossier fictif, étiqueté « Démonstration » et « Données fictives » | Libellés repris du vrai produit ; rien n'est présenté comme un cas client. |
+| Appel à l'action unique et clair | « Créer un dossier » / « Créer mon premier dossier » | Le compte est gratuit ; la restriction substantielle (abonnement actif pour l'analyse) est dite dans le hero, à côté des CTA — pas de fausse gratuité. |
+
+Absents à dessein : urgence, rareté, compte à rebours, témoignages, chiffres de performance, « disponible pour tous ». `tests/home-landing.test.ts` interdit une liste de formules de pression et vérifie que chaque phrase de psychologie inversée n'apparaît qu'une fois.
+
+### Vérifications
+
+- `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 570 tests, 570 réussis, 0 échec.
+- `npm run build` : OK (36 routes prérendues) ; `public/` restauré sauf `index.md` et `page.md`, régénérés volontairement.
+- Navigateur (build servi en local) : 1 H1, 8 H2, aucun débordement horizontal à 390 px ni à 1 440 px ; à 1 440 × 900, la carte du hero tient dans le premier écran (bas à 895 px).
+- **À arbitrer** : à 390 × 844, les deux CTA sont dans le premier écran mais la mention courte du pilote (sous les CTA) arrive à 954 px, juste sous le pli. La remonter au-dessus des CTA changerait l'ordre des éléments du hero, ce que le mandat exclut ; décision laissée à Roman.
+- Non mesuré dans cette passe : Lighthouse (le H1 passe de 10 à 12 mots, élément LCP à remesurer ; aucune ressource ajoutée).
