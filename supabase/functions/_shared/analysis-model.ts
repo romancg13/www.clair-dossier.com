@@ -49,6 +49,28 @@ export function deliverableKeyFromName(fileName: string): DeliverableKey | null 
 export type Precision = 'day' | 'month' | 'year' | 'unknown';
 type Sourced = { evidence: Evidence[]; unverified?: boolean };
 
+/** Nature d'une date lue dans une pièce (lectures récentes ; les anciennes n'ont que `kind`). */
+export const DATE_NATURES = ['date_document', 'evenement_passe', 'date_proposee', 'rendez_vous', 'date_contractuelle', 'echeance_paiement', 'audience', 'delai_procedural', 'delai_administratif', 'autre'] as const;
+export type DateNature = (typeof DATE_NATURES)[number];
+export const NATURE_LABEL: Record<DateNature, string> = {
+  date_document: 'Date du document', evenement_passe: 'Événement passé', date_proposee: 'Date proposée', rendez_vous: 'Rendez-vous',
+  date_contractuelle: 'Date contractuelle', echeance_paiement: 'Échéance de paiement', audience: 'Audience', delai_procedural: 'Délai de procédure',
+  delai_administratif: 'Délai administratif', autre: 'Échéance',
+};
+
+export interface AnalysisDeadline extends Sourced {
+  title: string;
+  date: string | null;
+  kind: 'mentioned' | 'computed' | 'hypothesis';
+  basis: string;
+  priority: 'haute' | 'normale' | 'basse';
+  nature?: DateNature;
+  /** Données d'une échéance calculée (calcul refait sans le modèle, delais.ts). */
+  computation?: { start_date: string; amount: number; unit: 'jour' | 'mois' | 'an'; regime: 'procedure_civile' | 'contractuel' | 'administratif' | 'autre'; acte?: string | null; residence?: string | null } | null;
+  /** Anciennes clés (libellé du modèle) de la même échéance : une suppression ou correction faite sous l'une reste respectée. */
+  aliases?: string[];
+}
+
 export interface ChronoEvent extends Sourced {
   key: string;
   date: string;
@@ -62,7 +84,9 @@ export interface AnalysisData {
   summary_long: string;
   parties: ({ name: string; role: string } & Sourced)[];
   facts: ({ text: string; status: 'documented' | 'asserted_by_party' | 'inferred' | 'missing' } & Sourced)[];
-  deadlines: ({ title: string; date: string | null; kind: 'mentioned' | 'computed' | 'hypothesis'; basis: string; priority: 'haute' | 'normale' | 'basse' } & Sourced)[];
+  deadlines: AnalysisDeadline[];
+  /** Échéances proposées par la synthèse, avant fusion avec celles écrites dans les pièces (recalcul sans nouvel appel). */
+  model_deadlines?: AnalysisDeadline[];
   contradictions: ({ text: string } & Sourced)[];
   missing_items: { text: string; why: string }[];
   attention_points: string[];
@@ -112,11 +136,12 @@ export interface DeadlineRow {
 
 /* ── Chronologie déterministe ───────────────────────────────────────────── */
 
-type ExtractedDate = {
+export type ExtractedDate = {
   date: string;
   precision: Precision;
   label: string;
   kind: 'document_date' | 'event_date' | 'deadline';
+  nature?: DateNature | null;
   /** `locator` et `status` (extrait retrouvé ou non dans la pièce) : posés par le moteur de recette, absents ailleurs. */
   evidence: { page: number | null; quote: string; locator?: string | null; status?: 'found' | 'not_found' | 'unknown' }[];
 };

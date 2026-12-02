@@ -52,10 +52,11 @@ test('collecte récursive des preuves dans une sortie structurée', () => {
   assert.deepEqual(collectEvidence(out).map((e) => e.document_id), ['d1', 'd2']);
 });
 
-test('coût : tarif par modèle, 0 pour un modèle inconnu', () => {
+test('coût : tarif par modèle, tarif le plus élevé pour un modèle inconnu (jamais 0 : plafonds de dépense aveugles)', () => {
   assert.equal(estimateCostCents('claude-opus-5-5', 1_000_000, 0, 1), 400);
   assert.equal(estimateCostCents('claude-opus-5-5', 0, 100_000, 1), 200);
-  assert.equal(estimateCostCents('modele-inconnu', 1_000_000, 1_000_000), 0);
+  assert.equal(estimateCostCents('modele-inconnu', 1_000_000, 1_000_000, 1), estimateCostCents('claude-fable-5-2', 1_000_000, 1_000_000, 1));
+  assert.ok(estimateCostCents('modele-inconnu', 1_000, 0) > 0);
 });
 
 test('CSV : séparateur « ; », BOM, guillemets doublés', () => {

@@ -1,0 +1,148 @@
+/**
+ * Chaîne des échéances : EXTRACTION → CLASSIFICATION → VÉRIFICATION → DÉDUPLICATION → (enregistrement, affichage).
+ *
+ * Cause du défaut corrigé : seule la courte liste choisie par la synthèse (modèle) alimentait les échéances,
+ * alors que la lecture de chaque pièce les relève toutes. Ici, toute date classée « échéance » à la lecture
+ * devient une échéance sourcée (pièce + page), sans appel au modèle ; la synthèse ne fait plus qu'ajouter
+ * des échéances calculées ou des hypothèses, et une date calculée est recalculée par des règles fixes (delais.ts).
+ */
+import { deadlineKey } from './ai-pipeline.ts';
+import { KIND_LABEL, NATURE_LABEL, mergeSameDeadlines, uniqueEvidence, type AnalysisDeadline, type DateNature, type DeadlineRow, type ExtractedDate } from './analysis-model.ts';
+import { computeDeadline, isRealDay, type ActeDistance, type Regime, type Residence, type Unite } from './delais.ts';
+
+type Extraction = { document_id: string; data: { dates?: ExtractedDate[] } | null };
+
+const NOT_A_DEADLINE: ReadonlySet<DateNature> = new Set(['date_document', 'evenement_passe']);
+const HIGH: ReadonlySet<DateNature> = new Set(['audience', 'delai_procedural', 'delai_administratif']);
+
+/** Classification : une date relevée « échéance », sauf si sa nature la contredit (date du document, fait passé). */
+export function isDeadlineDate(d: ExtractedDate): boolean {
+  return d.kind === 'deadline' && !(d.nature && NOT_A_DEADLINE.has(d.nature));
+}
+
+/** Échéances écrites dans les pièces, une par date relevée, avec pièce et page ; doublons (même libellé, même date) fusionnés. */
+export function deadlinesFromExtractions(extractions: Extraction[], names: Map<string, string>): AnalysisDeadline[] {
+  const out: AnalysisDeadline[] = [];
+  for (const x of extractions) {
+    const dates = x.data?.dates ?? [];
+    // Date d'émission de la pièce : une « échéance » antérieure est un fait passé cité, pas une échéance (lectures anciennes).
+    const issued = dates.filter((d) => d.kind === 'document_date' && d.precision === 'day' && isRealDay(d.date)).map((d) => d.date).sort().at(-1);
+    for (const d of dates) {
+      if (!isDeadlineDate(d) || !d.label?.trim()) continue;
+      if (issued && isRealDay(d.date) && d.date < issued) continue;
+      const nature: DateNature = d.nature ?? 'autre';
+      // Date impossible (« 2027-02-30 ») : gardée sans date, jamais enregistrée (elle ferait échouer tout l'enregistrement).
+      const exact = d.precision === 'day' && isRealDay(d.date);
+      const page = d.evidence.find((e) => e.page != null)?.page;
+      const where = `« ${names.get(x.document_id) ?? 'pièce'} »${page != null ? `, p. ${page}` : ''}`;
+      out.push({
+        title: d.label.trim(),
+        date: exact ? d.date : null,
+        kind: nature === 'date_proposee' ? 'hypothesis' : 'mentioned',
+        basis: `${NATURE_LABEL[nature]} — écrite dans ${where}${exact ? '' : ` (date incomplète : ${d.date})`}`,
+        priority: HIGH.has(nature) ? 'haute' : 'normale',
+        nature,
+        evidence: uniqueEvidence(d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }))),
+      });
+    }
+  }
+  return mergeSameDeadlines(out);
+}
+
+const UNITS: ReadonlySet<string> = new Set(['jour', 'mois', 'an']);
+const REGIMES: ReadonlySet<string> = new Set(['procedure_civile', 'contractuel', 'administratif', 'autre']);
+const ACTES: ReadonlySet<string> = new Set(['comparution', 'appel', 'opposition', 'tierce_opposition', 'revision', 'cassation']);
+const RESIDENCES: ReadonlySet<string> = new Set(['metropole', 'outre_mer', 'etranger']);
+
+/** Vérification : une date « calculée » n'est gardée que recalculée par les règles ; sinon elle devient une hypothèse à confirmer. */
+export function verifyComputed(d: AnalysisDeadline): AnalysisDeadline {
+  if (d.kind !== 'computed') return d;
+  const c = d.computation;
+  if (c && UNITS.has(c.unit) && REGIMES.has(c.regime)) {
+    const r = computeDeadline({
+      start_date: c.start_date, amount: c.amount, unit: c.unit as Unite, regime: c.regime as Regime,
+      acte: c.acte && ACTES.has(c.acte) ? (c.acte as ActeDistance) : null,
+      residence: c.residence && RESIDENCES.has(c.residence) ? (c.residence as Residence) : null,
+    });
+    // Toujours « à confirmer » : le calcul est refait par les règles, mais la durée et le point de départ viennent de l'analyse.
+    if (r.date) return { ...d, date: r.date, basis: `${d.basis} — ${r.steps.join(' ')} Durée et point de départ proposés par l'analyse : à confirmer par un professionnel.`, unverified: true };
+  }
+  return { ...d, kind: 'hypothesis', basis: `${d.basis} — calcul non vérifié par les règles de computation : à confirmer.` };
+}
+
+/**
+ * Déduplication avec la synthèse : une échéance « mentionnée » du modèle qui reprend une date relevée dans la même pièce
+ * est absorbée par celle-ci (libellé de la lecture, stable d'une révision à l'autre) ; son ancienne clé est gardée en alias
+ * pour qu'une suppression ou une correction faite sous cette clé reste respectée.
+ */
+export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: AnalysisDeadline[]): AnalysisDeadline[] {
+  const merged = fromPieces.map((d) => ({ ...d, aliases: [...(d.aliases ?? [])], evidence: [...d.evidence] }));
+  const extra: AnalysisDeadline[] = [];
+  for (const m of fromModel.map(verifyComputed)) {
+    // Même date et même pièce ; puis même clé, sinon même page avec un seul candidat : deux échéances du même jour
+    // dans une pièce ne sont jamais confondues (un doublon visible vaut mieux qu'un alias posé sur la mauvaise).
+    const at = new Set(m.evidence.map((e) => `${e.document_id}|${e.page}`));
+    const docs = new Set(m.evidence.map((e) => e.document_id));
+    const sameDoc = m.kind === 'mentioned' && m.date ? merged.filter((p) => p.date === m.date && p.evidence.some((e) => docs.has(e.document_id))) : [];
+    const samePage = sameDoc.filter((p) => p.evidence.some((e) => at.has(`${e.document_id}|${e.page}`)));
+    const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!)) ?? (samePage.length === 1 ? samePage[0] : undefined);
+    if (!twin) { extra.push(m); continue; }
+    const own = deadlineKey(twin.title, twin.date!);
+    for (const alias of [deadlineKey(m.title, m.date!), ...(m.aliases ?? [])]) if (alias !== own && !twin.aliases.includes(alias)) twin.aliases.push(alias);
+    twin.evidence = uniqueEvidence([...twin.evidence, ...m.evidence]);
+    if (m.priority === 'haute') twin.priority = 'haute';
+  }
+  return mergeSameDeadlines([...merged.map(({ aliases, ...d }) => (aliases.length ? { ...d, aliases } : d)), ...extra]);
+}
+
+/**
+ * Alias repris de la révision précédente (même clé) : une suppression ou correction faite sous une ancienne clé reste
+ * respectée même si la nouvelle synthèse omet ou reformule l'échéance. Révision antérieure à cette chaîne (sans
+ * model_deadlines) : ses échéances du modèle sont d'abord rapprochées des échéances des pièces.
+ */
+export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null | undefined, pieces: AnalysisDeadline[]): AnalysisDeadline[] {
+  if (!prev?.deadlines?.length) return next;
+  const src = prev.model_deadlines ? prev.deadlines : mergeDeadlines(prev.deadlines, pieces);
+  const byKey = new Map<string, string[]>();
+  for (const d of src) if (d.date && d.aliases?.length) byKey.set(deadlineKey(d.title, d.date), [...(byKey.get(deadlineKey(d.title, d.date)) ?? []), ...d.aliases]);
+  return next.map((d) => {
+    const extra = d.date ? byKey.get(deadlineKey(d.title, d.date)) : undefined;
+    if (!extra) return d;
+    const own = deadlineKey(d.title, d.date!);
+    const aliases = [...new Set([...(d.aliases ?? []), ...extra])].filter((a) => a !== own);
+    return aliases.length ? { ...d, aliases } : d;
+  });
+}
+
+/* ── Enregistrement (dossier_deadlines) et affichage ────────────────────── */
+
+export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: string; due_date: string; priority: AnalysisDeadline['priority']; description: string }
+
+/** Une ligne par clé pour les échéances datées au jour (deux lignes de même clé feraient échouer tout l'upsert). */
+export function aiDeadlineRows(deadlines: AnalysisDeadline[]): AiDeadlineRow[] {
+  const dated = deadlines.filter((d) => d.date && isRealDay(d.date));
+  return [...new Map(dated.map((d) => {
+    const r: AiDeadlineRow = { ai_key: deadlineKey(d.title, d.date!), aliases: d.aliases ?? [], title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) };
+    return [r.ai_key, r] as const;
+  })).values()];
+}
+
+/** Échéance supprimée ou retouchée par une personne, sous sa clé ou une ancienne clé : jamais recréée. */
+export const isFrozen = (r: AiDeadlineRow, frozen: ReadonlySet<string>) => frozen.has(r.ai_key) || r.aliases.some((k) => frozen.has(k));
+
+/**
+ * Lignes telles qu'elles seront après publication (mode relecture manuelle) : les livrables en attente montrent
+ * les échéances de la révision, sans attendre la synchronisation faite à la publication.
+ */
+export function projectDeadlineRows(existing: DeadlineRow[], dismissed: string[], deadlines: AnalysisDeadline[]): DeadlineRow[] {
+  const frozen = new Set([...existing.filter((r) => r.user_edited && r.ai_key).map((r) => r.ai_key!), ...dismissed]);
+  const unique = aiDeadlineRows(deadlines);
+  const keys = new Set(unique.map((r) => r.ai_key));
+  const fresh = new Map(unique.filter((r) => !isFrozen(r, frozen)).map((r) => [r.ai_key, r]));
+  const prior = new Map(existing.filter((r) => r.ai_key).map((r) => [r.ai_key!, r]));
+  const kept = existing.filter((r) => !r.ai_key || (!fresh.has(r.ai_key) && (r.user_edited || r.done || keys.has(r.ai_key))));
+  return [...kept, ...[...fresh.values()].map((r) => ({
+    ai_key: r.ai_key, title: r.title, due_date: r.due_date, due_time: prior.get(r.ai_key)?.due_time ?? null, priority: r.priority,
+    done: prior.get(r.ai_key)?.done ?? false, user_edited: false, description: r.description,
+  }))];
+}

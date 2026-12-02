@@ -1,0 +1,209 @@
+// Chaîne des échéances (echeances.ts) et computation des délais (delais.ts) : fonctions pures, sans modèle.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
+import type { AnalysisDeadline, DeadlineRow, ExtractedDate } from '../supabase/functions/_shared/analysis-model.ts';
+import { computeDeadline, easter, holidays } from '../supabase/functions/_shared/delais.ts';
+import { buildAttention } from '../supabase/functions/_shared/attention.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isFrozen, mergeDeadlines, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
+
+const civ = (start_date: string, amount: number, unit: 'jour' | 'mois' | 'an', extra = {}) => computeDeadline({ start_date, amount, unit, regime: 'procedure_civile', ...extra });
+
+test('délais CPC 641-642 : jour de départ non compté, même quantième, report au premier jour ouvrable', () => {
+  assert.equal(easter(2026).toISOString().slice(0, 10), '2026-04-05');
+  assert.equal(easter(2027).toISOString().slice(0, 10), '2027-03-28');
+  assert.ok(holidays(2026).has('2026-05-14'), 'Ascension 2026');
+  assert.ok(holidays(2026).has('2026-05-25'), 'lundi de Pentecôte 2026');
+  // 15 jours après le 10/12 = 25/12 (férié), puis samedi, dimanche → lundi 28.
+  assert.equal(civ('2026-12-10', 15, 'jour').date, '2026-12-28');
+  // 1 mois après le 31/01 : pas de 31/02 → 28/02/2027, un dimanche → lundi 01/03.
+  assert.equal(civ('2027-01-31', 1, 'mois').date, '2027-03-01');
+  // Jour ouvrable : aucun report.
+  assert.equal(civ('2026-03-02', 10, 'jour').date, '2026-03-12');
+  assert.equal(civ('2026-03-02', 1, 'an').date, '2027-03-02');
+});
+
+test('délais : Alsace-Moselle (vendredi saint) ; allongements de distance signalés, jamais ajoutés (siège inconnu)', () => {
+  assert.equal(civ('2027-03-11', 15, 'jour').date, '2027-03-26');
+  assert.equal(civ('2027-03-11', 15, 'jour', { alsace_moselle: true }).date, '2027-03-30');
+  // 1 mois après le 15/01/2026 = dimanche 15/02 → lundi 16/02 ; la date la plus prudente, à confirmer.
+  const etranger = civ('2026-01-15', 1, 'mois', { acte: 'appel', residence: 'etranger' });
+  assert.equal(etranger.date, '2026-02-16');
+  assert.equal(etranger.certain, false);
+  assert.match(etranger.steps.join(' '), /643 ou 644 selon le siège.*non ajouté/);
+  assert.equal(civ('2026-01-15', 1, 'mois', { acte: 'appel', residence: 'metropole' }).certain, true);
+  // Résidence inconnue pour un acte concerné : date donnée mais à confirmer.
+  assert.equal(civ('2026-01-15', 1, 'mois', { acte: 'appel' }).certain, false);
+});
+
+test('délais : jamais de date sans données valides ; hors procédure civile, toujours à confirmer', () => {
+  assert.equal(computeDeadline({ start_date: 'bientôt', amount: 15, unit: 'jour', regime: 'procedure_civile' }).date, null);
+  assert.equal(computeDeadline({ start_date: '2026-02-30', amount: 15, unit: 'jour', regime: 'procedure_civile' }).date, null, '30 février refusé');
+  assert.equal(computeDeadline({ start_date: '2026-04-31', amount: 1, unit: 'mois', regime: 'contractuel' }).date, null);
+  // Partie hors métropole sans acte identifié : allongement non écarté → à confirmer.
+  assert.equal(civ('2026-12-10', 15, 'jour', { acte: null, residence: 'etranger' }).certain, false);
+  assert.equal(computeDeadline({ start_date: '2026-03-01', amount: 0, unit: 'jour', regime: 'procedure_civile' }).date, null);
+  const contrat = computeDeadline({ start_date: '2026-03-01', amount: 30, unit: 'jour', regime: 'contractuel' });
+  assert.equal(contrat.date, '2026-03-31');
+  assert.equal(contrat.certain, false);
+  assert.match(contrat.steps.join(' '), /contrat/);
+});
+
+const date = (d: Partial<ExtractedDate> & { date: string; label: string }): ExtractedDate =>
+  ({ precision: 'day', kind: 'deadline', evidence: [{ page: 2, quote: `extrait ${d.label}` }], ...d });
+const names = new Map([['A', 'Assignation.pdf'], ['B', 'Copie assignation.pdf'], ['C', 'Facture.pdf']]);
+
+test('dérivation : chaque date « échéance » d’une pièce devient une échéance sourcée (pièce + page), sans invention', () => {
+  const out = deadlinesFromExtractions([
+    { document_id: 'A', data: { dates: [
+      date({ date: '2027-02-10', label: 'Audience de plaidoirie', nature: 'audience' }),
+      date({ date: '2026-11-02', label: 'Date de l’assignation', kind: 'document_date', nature: 'date_document' }),
+      date({ date: '2026-10-01', label: 'Mise en demeure restée sans effet', nature: 'evenement_passe' }), // contradictoire : écartée
+      date({ date: '2027-03', label: 'Conclusions en réplique', precision: 'month', nature: 'delai_procedural' }),
+      date({ date: '2027-01-20', label: 'Rendez-vous proposé avec l’expert', nature: 'date_proposee' }),
+    ] } },
+    // Copie de la même pièce : même échéance, sources réunies, aucune double ligne.
+    { document_id: 'B', data: { dates: [date({ date: '2027-02-10', label: 'Audience de plaidoirie', nature: 'audience' })] } },
+    { document_id: 'C', data: { dates: [date({ date: '2027-01-15', label: 'Paiement de la facture', nature: null })] } },
+    { document_id: 'D', data: null },
+  ], names);
+  assert.deepEqual(out.map((d) => [d.title, d.date, d.kind, d.priority]), [
+    ['Audience de plaidoirie', '2027-02-10', 'mentioned', 'haute'],
+    ['Conclusions en réplique', null, 'mentioned', 'haute'],
+    ['Rendez-vous proposé avec l’expert', '2027-01-20', 'hypothesis', 'normale'],
+    ['Paiement de la facture', '2027-01-15', 'mentioned', 'normale'],
+  ]);
+  assert.deepEqual(out[0].evidence.map((e) => e.document_id), ['A', 'B']);
+  assert.match(out[0].basis, /Audience — écrite dans « Assignation\.pdf », p\. 2/);
+  assert.match(out[1].basis, /date incomplète : 2027-03/);
+  // Date impossible lue dans une pièce : gardée sans date (jamais enregistrée, elle ferait échouer tout l'enregistrement).
+  const [faux] = deadlinesFromExtractions([{ document_id: 'A', data: { dates: [date({ date: '2027-02-30', label: 'Relance' })] } }], names);
+  assert.equal(faux.date, null);
+  assert.equal(aiDeadlineRows([faux, d({ title: 'Impossible', date: '2027-02-30' })]).length, 0);
+});
+
+const ev = (document_id: string) => [{ document_id, page: 1, quote: 'q' }];
+const d = (x: Partial<AnalysisDeadline> & { title: string }): AnalysisDeadline =>
+  ({ date: '2027-02-10', kind: 'mentioned', basis: 'b', priority: 'normale', evidence: ev('A'), ...x });
+
+test('fusion avec la synthèse : doublon absorbé (ancienne clé gardée en alias), calcul refait par les règles, hypothèse sinon', () => {
+  const pieces = [d({ title: 'Audience de plaidoirie' })];
+  const model = [
+    d({ title: 'Audience devant le tribunal judiciaire', priority: 'haute' }), // même date, même pièce : doublon
+    d({ title: 'Remise de pièces', date: '2027-01-05', evidence: ev('C') }), // relevée par le seul modèle : gardée
+    d({ title: 'Délai d’appel', kind: 'computed', date: '2099-01-01', computation: { start_date: '2026-12-10', amount: 15, unit: 'jour', regime: 'procedure_civile', acte: null, residence: null } }),
+    d({ title: 'Prescription', kind: 'computed', date: '2031-01-01', computation: null }),
+  ];
+  const out = mergeDeadlines(model, pieces);
+  assert.equal(out.length, 4);
+  const audience = out.find((x) => x.title === 'Audience de plaidoirie')!;
+  assert.deepEqual(audience.aliases, [deadlineKey('Audience devant le tribunal judiciaire', '2027-02-10')]);
+  assert.equal(audience.priority, 'haute');
+  const appel = out.find((x) => x.title === 'Délai d’appel')!;
+  assert.equal(appel.date, '2026-12-28', 'date du modèle remplacée par le calcul');
+  assert.match(appel.basis, /CPC 641.*à confirmer par un professionnel/);
+  assert.equal(appel.unverified, true, 'durée et départ viennent de l’analyse : jamais présentée comme vérifiée');
+  assert.equal(out.find((x) => x.title === 'Prescription')!.kind, 'hypothesis');
+  // Idempotent : refaire la fusion depuis les échéances du modèle donne le même résultat (mise à niveau sans appel).
+  assert.deepEqual(mergeDeadlines(model, pieces), out);
+  assert.equal(verifyComputed(model[0]), model[0], 'une échéance mentionnée n’est pas touchée');
+});
+
+test('fusion : deux échéances du même jour dans une pièce ne sont jamais confondues (page exigée, candidat unique)', () => {
+  const page = (n: number) => [{ document_id: 'A', page: n, quote: 'q' }];
+  const pieces = [d({ title: 'Dépôt des conclusions', evidence: page(1) }), d({ title: 'Audience de plaidoirie', evidence: page(2) })];
+  const out = mergeDeadlines([d({ title: 'Audience', evidence: page(2) })], pieces);
+  assert.equal(out.find((x) => x.title === 'Dépôt des conclusions')!.aliases, undefined);
+  assert.deepEqual(out.find((x) => x.title === 'Audience de plaidoirie')!.aliases, [deadlineKey('Audience', '2027-02-10')]);
+  // Deux candidats sur la même page : aucune absorption (doublon visible plutôt qu'alias sur la mauvaise échéance).
+  const ambigu = mergeDeadlines([d({ title: 'Audience', evidence: page(1) })], [d({ title: 'X', evidence: page(1) }), d({ title: 'Y', evidence: page(1) })]);
+  assert.equal(ambigu.length, 3);
+  // Même libellé que l'échéance de la pièce : rattachée à elle par la clé, aucune clé posée en alias d'une autre.
+  const meme = mergeDeadlines([d({ title: 'Audience de plaidoirie', evidence: page(2) })], pieces);
+  assert.ok(meme.every((x) => !x.aliases), 'aucun alias');
+  assert.equal(meme.length, 2);
+});
+
+test('lecture ancienne : une « échéance » antérieure à la date de sa propre pièce est un fait passé, pas une échéance', () => {
+  const out = deadlinesFromExtractions([{ document_id: 'C', data: { dates: [
+    date({ date: '2025-03-01', label: 'Date de la relance', kind: 'document_date' }),
+    date({ date: '2024-10-01', label: 'Échéance de la facture initiale' }),
+    date({ date: '2025-03-31', label: 'Régler avant le' }),
+  ] } }], names);
+  assert.deepEqual(out.map((x) => x.title), ['Régler avant le']);
+});
+
+test('révision suivante : alias repris par clé, même si la nouvelle synthèse omet ou reformule l’échéance', () => {
+  const pieces = [d({ title: 'Réponse attendue avant le', date: '2027-01-15' })];
+  // Révision antérieure à la chaîne : échéances du modèle seules (sans model_deadlines).
+  const ancienne = { deadlines: [d({ title: 'Date limite de réponse', date: '2027-01-15' })] };
+  const [x] = carryAliases(mergeDeadlines([], pieces), ancienne, pieces);
+  assert.deepEqual(x.aliases, [deadlineKey('Date limite de réponse', '2027-01-15')]);
+  // Révision récente : ses alias sont repris tels quels.
+  const [y] = carryAliases(mergeDeadlines([d({ title: 'Répondre à la mise en demeure', date: '2027-01-15', evidence: ev('Z') })], pieces), { deadlines: [x], model_deadlines: [] }, pieces);
+  assert.deepEqual(y.aliases, [deadlineKey('Date limite de réponse', '2027-01-15')]);
+});
+
+test('points d’attention : une ligne cochée faite sous l’ancienne clé (alias) reste rattachée', () => {
+  const analysis = { summary_short: 's', summary_long: 'l', parties: [], facts: [], contradictions: [], missing_items: [], attention_points: [], next_actions: [], reminder_drafts: [], events: [],
+    deadlines: [d({ title: 'Audience de plaidoirie', date: '2027-01-15', aliases: [deadlineKey('Audience', '2027-01-15')] })] };
+  const cov = { total: 1, extracted: 1, unsupported: 0, failed: 0, pending: 0, complete: true };
+  const r = buildAttention({ analysis, coverage: cov, today: '2027-02-01', deadlines: [{ ai_key: deadlineKey('Audience', '2027-01-15'), title: 'Audience', due_date: '2027-01-15', priority: 'normale', done: true }] });
+  assert.ok(![...r.items, ...r.more].some((i) => /Audience/.test(i.title)), 'échéance faite : aucun point « dépassée »');
+});
+
+test('enregistrement : une échéance supprimée ou retouchée sous une ancienne clé n’est jamais recréée', () => {
+  const merged = mergeDeadlines([d({ title: 'Audience devant le tribunal judiciaire' })], [d({ title: 'Audience de plaidoirie' })]);
+  const [row] = aiDeadlineRows(merged);
+  assert.equal(row.ai_key, deadlineKey('Audience de plaidoirie', '2027-02-10'));
+  assert.equal(isFrozen(row, new Set([deadlineKey('Audience devant le tribunal judiciaire', '2027-02-10')])), true);
+  assert.equal(isFrozen(row, new Set(['2027-02-10:autre'])), false);
+  assert.equal(aiDeadlineRows([d({ title: 'Sans date', date: null }), d({ title: 'Mois', date: '2027-03' })]).length, 0);
+});
+
+test('relecture manuelle : les livrables en attente montrent les échéances de la révision, corrections et suppressions respectées', () => {
+  const row = (x: Partial<DeadlineRow> & { ai_key: string | null; title: string }): DeadlineRow =>
+    ({ due_date: '2027-01-01', due_time: null, priority: 'normale', done: false, user_edited: false, description: null, ...x });
+  const existing = [
+    row({ ai_key: null, title: 'Saisie à la main' }),
+    row({ ai_key: '2026-12-01:perimee', title: 'Périmée' }),
+    row({ ai_key: deadlineKey('Paiement', '2027-01-15'), title: 'Paiement', done: true, due_time: '10:00' }),
+    row({ ai_key: deadlineKey('Ancien libellé', '2027-02-10'), title: 'Corrigée par le client', user_edited: true }),
+  ];
+  const analysis = [
+    d({ title: 'Audience', aliases: [deadlineKey('Ancien libellé', '2027-02-10')] }),
+    d({ title: 'Paiement', date: '2027-01-15' }),
+    d({ title: 'Expertise', date: '2027-04-01' }),
+    d({ title: 'Écartée', date: '2027-05-01' }),
+  ];
+  const out = projectDeadlineRows(existing, [deadlineKey('Écartée', '2027-05-01')], analysis);
+  assert.deepEqual(out.map((r) => r.title).sort(), ['Corrigée par le client', 'Expertise', 'Paiement', 'Saisie à la main']);
+  const paiement = out.find((r) => r.title === 'Paiement')!;
+  assert.equal(paiement.done, true);
+  assert.equal(paiement.due_time, '10:00');
+});
+
+test('corpus fictif de 28 échéances réparties sur 12 pièces (dont 4 copies) : rappel 28/28, aucune date inventée, aucun doublon', () => {
+  const natures = ['audience', 'delai_procedural', 'echeance_paiement', 'date_contractuelle', 'rendez_vous', 'delai_administratif', 'autre'] as const;
+  const attendu = Array.from({ length: 28 }, (_, i) => ({
+    doc: `P${i % 8}`, date: `2027-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + i).padStart(2, '0')}`, label: `Échéance n° ${i + 1}`, nature: natures[i % natures.length],
+  }));
+  const bruit = (doc: string) => [
+    date({ date: '2026-06-01', label: `Date de ${doc}`, kind: 'document_date', nature: 'date_document' }),
+    date({ date: '2026-05-01', label: `Fait relaté dans ${doc}`, kind: 'event_date', nature: 'evenement_passe' }),
+  ];
+  const extraction = (doc: string) => ({ document_id: doc, data: { dates: [...bruit(doc), ...attendu.filter((a) => a.doc === doc).map((a) => date(a))] } });
+  const pieces = Array.from({ length: 8 }, (_, i) => extraction(`P${i}`));
+  const copies = [0, 1, 2, 3].map((i) => ({ ...extraction(`P${i}`), document_id: `copie-P${i}` }));
+  const out = deadlinesFromExtractions([...pieces, ...copies, { document_id: 'vide', data: { dates: [] } }], new Map());
+  assert.equal(out.length, 28);
+  const keys = new Set(out.map((x) => deadlineKey(x.title, x.date!)));
+  assert.equal(keys.size, 28, 'aucun doublon');
+  for (const a of attendu) {
+    const found = out.find((x) => x.title === a.label);
+    assert.ok(found, `manquante : ${a.label}`);
+    assert.equal(found.date, a.date, 'date reprise telle quelle');
+    assert.ok(found.evidence.every((e) => e.page === 2 && e.document_id.endsWith(a.doc)), 'source et page');
+  }
+  assert.ok(out.every((x) => attendu.some((a) => a.date === x.date)), 'aucune date hors corpus');
+});

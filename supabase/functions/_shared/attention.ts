@@ -165,15 +165,16 @@ type MergedDeadline = {
  */
 function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | undefined): MergedDeadline[] {
   const left = [...(rows ?? [])];
-  const take = (title: string, date: string | null) => {
-    const key = date ? deadlineKey(title, date) : null;
-    let i = key ? left.findIndex((r) => r.ai_key === key || deadlineKey(r.title, r.due_date) === key) : -1;
+  // Anciennes clés (alias) comprises : une ligne cochée ou corrigée sous la clé d'une révision précédente reste rattachée.
+  const take = (title: string, date: string | null, aliases: string[] = []) => {
+    const keys = date ? [deadlineKey(title, date), ...aliases] : [];
+    let i = keys.length ? left.findIndex((r) => keys.includes(r.ai_key ?? '') || keys.includes(deadlineKey(r.title, r.due_date))) : -1;
     if (i < 0) i = left.findIndex((r) => norm(r.title) === norm(title));
     return i < 0 ? null : left.splice(i, 1)[0];
   };
   const out: MergedDeadline[] = [];
   for (const d of analysis.deadlines) {
-    const row = take(d.title, d.date);
+    const row = take(d.title, d.date, d.aliases);
     if (row?.done) continue;
     const date = row?.due_date ?? d.date;
     out.push({ key: deadlineKey(d.title, d.date ?? 'sans-date'), title: row?.title ?? d.title, date, priority: row?.priority ?? d.priority, kind: d.kind, basis: d.basis, evidence: d.unverified ? [] : d.evidence });
