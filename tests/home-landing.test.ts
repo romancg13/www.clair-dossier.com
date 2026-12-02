@@ -348,7 +348,7 @@ test('V3 : une seule séquence cinématique, six temps, sur le dossier fictif V2
   const all = HOME_FILES.map(src).join('\n');
   assert.equal(count(all, 'sticky top-0'), 1, 'une seule scène épinglée');
   const vh = [...all.matchAll(/h-\[(\d+)vh\]/g)].map((m) => Number(m[1]));
-  assert.deepEqual(vh, [260], 'épinglage : 260 vh au plus');
+  assert.deepEqual(vh, [220], 'épinglage : 220 vh au plus');
   // Montée entre le hero et la démonstration ; les deux scènes 3D : hero + story, rien d'autre.
   const home = src(`${LANDING}/HomeCinematic.tsx`);
   assert.match(home, /<HeroCinematic \/>\s*<StoryScene \/>\s*<DemoParcours \/>/);

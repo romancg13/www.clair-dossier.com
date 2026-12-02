@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { motion, useScroll, useTransform, type MotionValue } from 'motion/react';
 import { DocumentGlyph } from './DocumentGlyph';
 import { DemoBadge } from './Stage';
@@ -15,7 +15,7 @@ import { CINEMATIC_SCENES } from './cinematics/scenes';
  * (STORY_PHASES) :
  *   dispersés → traitement → organisation → analyse → dossier actualisé → résultats.
  *
- * Ordinateur + mouvement autorisé : scène épinglée (sticky) sur 260 vh, pilotée
+ * Ordinateur + mouvement autorisé : scène épinglée (sticky) sur 220 vh, pilotée
  * par le défilement natif (jamais de défilement captif), arrière-plan 3D
  * StoryConvergenceScene chargé à l'approche via CinematicGate (rien sans WebGL2,
  * en économie de données ou en motion réduite ; rendu suspendu hors écran).
@@ -25,7 +25,7 @@ import { CINEMATIC_SCENES } from './cinematics/scenes';
  */
 
 /** Bornes des six temps sur la progression 0 → 1 de la scène épinglée. */
-const B = [0, 0.14, 0.3, 0.46, 0.62, 0.78, 1] as const;
+const B = [0, 0.08, 0.26, 0.43, 0.6, 0.77, 1] as const;
 const PIECES = DEMO_UT.pieces;
 /** Pièce arrivée après la première analyse : elle déclenche l'actualisation. */
 const LATE = DEMO_UT.newPieceIndex;
@@ -49,6 +49,12 @@ const CLUSTER = [
 ];
 // Rangement : colonne gauche du panneau « Pièces du dossier ».
 const slot = (i: number) => ({ x: -185, y: -112 + i * 46, r: 0 });
+/**
+ * Resserre les abscisses dispersées pour que les cartes restent lisibles à
+ * l'écran (1024 px : ×0,45 ; ≥ 1840 px : ×1). Lu au montage.
+ * ponytail: pas de recalcul au redimensionnement ; à ajouter si besoin.
+ */
+const scatterFit = () => (typeof window === 'undefined' ? 1 : Math.min(1, Math.max(0.4, (window.innerWidth / 2 - 180) / 740)));
 
 export function StoryScene() {
   const cinematic = useCinematic();
@@ -78,9 +84,10 @@ function PinnedScene() {
   const updating = useTransform(p, [B[4], B[4] + 0.03, B[5] - 0.01, B[5] + 0.02], [0, 1, 1, 0]);
   const done = useTransform(p, [B[5], B[5] + 0.03], [0, 1]);
   const results = useTransform(p, [B[5] - 0.02, B[5] + 0.02], [0, 1]);
+  const [fit] = useState(scatterFit);
 
   return (
-    <div ref={wrapRef} className="relative h-[260vh]">
+    <div ref={wrapRef} className="relative h-[220vh]">
       <div className="sticky top-0 flex h-screen flex-col items-center justify-center overflow-hidden">
         {CINEMATIC_SCENES.story.enabled && (
           <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ opacity: layerFade }}>
@@ -107,7 +114,7 @@ function PinnedScene() {
                   {DEMO_UT.deadlines.map((d) => (
                     <li key={d.iso} className="rounded-lg border border-cream-50/10 bg-cream-50/5 px-3 py-1.5">
                       <span className="font-display text-[0.95rem] font-semibold text-gold-400">{d.date}</span>
-                      <span className="ml-2 text-[0.7rem] text-silver-200/80">{d.origin}</span>
+                      <span className="ml-2 text-[0.7rem] text-silver-200/80">{d.origin}, à vérifier</span>
                     </li>
                   ))}
                 </ul>
@@ -146,7 +153,7 @@ function PinnedScene() {
 
           <ul className="contents" aria-label="Six pièces fictives, réunies dans un dossier">
             {PIECES.map((piece, i) => (
-              <StoryCard key={piece.name} p={p} i={i} piece={piece} />
+              <StoryCard key={piece.name} p={p} i={i} piece={piece} fit={fit} />
             ))}
           </ul>
         </div>
@@ -167,7 +174,7 @@ function PinnedScene() {
 function PhaseRail({ p }: { p: MotionValue<number> }) {
   const fill = useTransform(p, [0, B[5] + 0.04], [0, 1]);
   return (
-    <div className="absolute inset-x-0 top-[9vh] mx-auto w-full max-w-5xl px-6">
+    <div className="absolute inset-x-0 top-[max(9vh,5rem)] mx-auto w-full max-w-5xl px-6">
       <ol className="grid grid-cols-6 gap-3 text-center">
         {STORY_PHASES.map((label, i) => (
           <PhaseItem key={label} p={p} i={i} label={label} />
@@ -190,8 +197,8 @@ function PhaseItem({ p, i, label }: { p: MotionValue<number>; i: number; label: 
   );
 }
 
-function StoryCard({ p, i, piece }: { p: MotionValue<number>; i: number; piece: UtPiece }) {
-  const s = SCATTER[i];
+function StoryCard({ p, i, piece, fit }: { p: MotionValue<number>; i: number; piece: UtPiece; fit: number }) {
+  const s = { ...SCATTER[i], x: SCATTER[i].x * fit };
   const c = CLUSTER[i];
   const g = slot(i);
   const d = i * 0.006;

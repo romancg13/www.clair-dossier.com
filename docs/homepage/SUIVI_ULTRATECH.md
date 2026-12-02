@@ -253,7 +253,7 @@ Mandat : remettre dans la V2 validée les **vraies** cinématiques 3D du site en
 | `cinematics/CinematicCanvas.tsx`, `quality/DeviceTier.ts`, `quality/QualityManager.ts`, `quality/FpsGovernor.tsx`, `hooks/*`, `camera/CameraRig.tsx`, `primitives/*` | Moteur, tiers de qualité, arrêt hors écran (`frameloop 'never'`), gouverneur de framerate, repli | Inchangés |
 | `cinematics/scenes/HeroScene.tsx` | Couche 3D du hero : feuilles en profondeur autour de la carte, dolly-in, parallaxe pointeur et défilement | Inchangée ; remontée dans `HeroCinematic.tsx` comme en production (calque `pointer-events-none`, fondu au défilement, contenu en `z-10`) |
 | `cinematics/scenes/StoryConvergenceScene.tsx` | Arrière-plan 3D de la séquence : champ de feuilles dispersé qui converge en pile ordonnée, puis se retire | Inchangée |
-| `StoryScene.tsx` (scène épinglée des documents qui convergent) | **Séquence principale**, entre le hero et la démonstration | Reprise sur le dossier fictif V2 (`DEMO_UT`, décembre 2026) au lieu des douze pièces d'octobre ; six temps (`STORY_PHASES`) ; 260 vh au lieu de 340 ; ni le titre « Trois gestes… » ni les légendes d'origine |
+| `StoryScene.tsx` (scène épinglée des documents qui convergent) | **Séquence principale**, entre le hero et la démonstration | Reprise sur le dossier fictif V2 (`DEMO_UT`, décembre 2026) au lieu des douze pièces d'octobre ; six temps (`STORY_PHASES`) ; 220 vh au lieu de 340 ; ni le titre « Trois gestes… » ni les légendes d'origine |
 | `useCinematic.ts` (`useCinematic`, `useSectionProgress`), `Stage.tsx` (`DemoBadge`), `DocumentGlyph.tsx` | Choix épinglé / statique, progression liée au défilement figée en motion réduite, badge de démonstration, pictogrammes | Inchangés |
 | `cinematics/scenes.ts` | Registre | `hero` et `story` actives ; `final` désactivée (une seule séquence) ; test : toute scène active est montée par son hôte, aucune autre ne l'est |
 
@@ -261,16 +261,16 @@ Non repris, à dessein : `ChapterStructure`, `ChapterDeadlines`, `ChapterOvervie
 
 ### La séquence (StoryScene)
 
-Ordinateur (≥ 1 024 px), mouvement autorisé : scène épinglée de 260 vh, défilement natif, jamais captif.
+Ordinateur (≥ 1 024 px), mouvement autorisé : scène épinglée de 220 vh, défilement natif, jamais captif.
 
 | Temps | Progression | Ce qui bouge |
 |---|---|---|
-| Documents dispersés | 0 → 0,14 | Cinq pièces du dossier fictif flottent, inclinées, en dérive ; champ 3D dispersé en profondeur |
-| Traitement | 0,14 → 0,30 | Les pièces se regroupent au centre ; une ligne de lecture dorée se remplit ; le champ 3D converge |
-| Organisation | 0,30 → 0,46 | Le panneau « Pièces du dossier » apparaît (échelle 0,94 → 1) ; chaque pièce prend sa place |
-| Analyse | 0,46 → 0,62 | Les deux échéances apparaissent avec leur nature réelle (« Date calculée », « Date mentionnée dans une pièce ») |
-| Dossier actualisé | 0,62 → 0,78 | La sixième pièce (relevé bancaire, `DEMO_UT.newPieceIndex`) arrive ; « Mise à jour en cours — vos documents restent disponibles. » (libellé réel du suivi) |
-| Résultats disponibles | 0,78 → 1 | Les six documents apparaissent en cascade ; « Analyse terminée » ; « Générés par intelligence artificielle : à vérifier. » |
+| Documents dispersés | 0 → 0,08 | Cinq pièces du dossier fictif flottent, inclinées, en dérive ; champ 3D dispersé en profondeur |
+| Traitement | 0,08 → 0,26 | Les pièces se regroupent au centre ; une ligne de lecture dorée se remplit ; le champ 3D converge |
+| Organisation | 0,26 → 0,43 | Le panneau « Pièces du dossier » apparaît (échelle 0,94 → 1) ; chaque pièce prend sa place |
+| Analyse | 0,43 → 0,60 | Les deux échéances apparaissent avec leur nature réelle, suivie de « à vérifier » (« Date calculée, à vérifier », « Date mentionnée dans une pièce, à vérifier ») |
+| Dossier actualisé | 0,60 → 0,77 | La sixième pièce (relevé bancaire, `DEMO_UT.newPieceIndex`) arrive ; « Mise à jour en cours — vos documents restent disponibles. » (libellé réel du suivi) |
+| Résultats disponibles | 0,77 → 1 | Les six documents apparaissent en cascade ; « Analyse terminée » ; « Générés par intelligence artificielle : à vérifier. » |
 
 Un rail des six temps s'allume au fil de la progression. Mobile, tablette et motion réduite : composition statique compacte (rail, six pièces dans le panneau, « Analyse terminée », « Données fictives ») ; les pièces se rangent au fil du défilement (`useSectionProgress`), état final immédiat en motion réduite ; pas de 3D pour la séquence.
 
@@ -318,5 +318,34 @@ Audit « valid-source-maps » signalé sur ordinateur en V3 (le chunk `three` n'
 ### Vérifications
 
 - `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 578 tests, 578 réussis, 0 échec.
-- Tests ajoutés (`tests/home-landing.test.ts`) : phrase principale et signature exactes et uniques (hero sous le H1 et avant les CTA ; conclusion) ; anciens textes absents ; une seule scène épinglée (260 vh), six temps, données V2 ; deux portes 3D seulement (hero, séquence), conclusion statique ; aucun import statique de `three`, `@react-three/*` ni d'une scène ; armement après `load` + inactivité, IntersectionObserver, `React.lazy`, repli `fallback` ; rendu suspendu hors écran ; calques inertes ; H1 sans animation ; motion réduite → composition statique et état final. `tests/cinematics-quality.test.ts` : registre cohérent avec les hôtes ; téléphone puissant exclu en motion réduite, en économie de données, sans WebGL2 ou en rendu logiciel.
+- Tests ajoutés (`tests/home-landing.test.ts`) : phrase principale et signature exactes et uniques (hero sous le H1 et avant les CTA ; conclusion) ; anciens textes absents ; une seule scène épinglée (220 vh), six temps, données V2 ; deux portes 3D seulement (hero, séquence), conclusion statique ; aucun import statique de `three`, `@react-three/*` ni d'une scène ; armement après `load` + inactivité, IntersectionObserver, `React.lazy`, repli `fallback` ; rendu suspendu hors écran ; calques inertes ; H1 sans animation ; motion réduite → composition statique et état final. `tests/cinematics-quality.test.ts` : registre cohérent avec les hôtes ; téléphone puissant exclu en motion réduite, en économie de données, sans WebGL2 ou en rendu logiciel.
 - `npm run build` : OK ; `public/` restauré sauf `index.md` et `page.md`, régénérés volontairement.
+
+### Relecture V3 — défauts traités (02/12/2026)
+
+| Défaut relevé | Suite |
+|---|---|
+| Échéances de la scène épinglée sans « à vérifier » | **Corrigé** : « Date calculée, à vérifier » / « Date mentionnée dans une pièce, à vérifier » (formule V2 de l'assistant, aucun texte nouveau). |
+| Séquence sans rappel de l'acceptation expresse | Écarté : le rappel est dans le hero juste au-dessus, dans la démonstration et en entier dans la FAQ (règle V2 « une fois en haut, en entier dans la FAQ »). |
+| Six résultats montrés trois fois sur ordinateur | Écarté pour cette livraison : la liste est l'aboutissement de la séquence (« Résultats disponibles ») ; choix éditorial laissé au fondateur, sans enjeu de conformité. |
+| Mobile 86 / LCP 3,5 s | Écarté (existait en V2 : 87 / 3,46 s ; la 3D n'est pas chargée pendant l'audit mobile). Les pistes (sortir Supabase du bundle initial, polices) touchent l'authentification et toutes les pages : passe dédiée, hors mandat. NB : seule la police du H1 est déjà préchargée (`scripts/prerender.ts`) ; les autres sont découvertes par la CSS en ligne. |
+| Épinglage long sur ordinateur | **Corrigé** : 260 → 220 vh ; « Documents dispersés » ramené de 14 % à 8 % de la course. Page à 1 440 px : 10 558 → 10 198 px. |
+| Cartes coupées à 1 024 px ; rail au ras de l'en-tête | **Corrigé** : abscisses dispersées mises à l'échelle de la largeur (×0,45 à 1 024 px, ×1 dès 1 840 px, lu au montage) ; rail à `top: max(9vh, 5rem)`. Vérifié (Chrome) à 1 024×768, 1 280×720, 1 440×900, 1 920×1 080 : 0 carte hors écran en début et fin de séquence ; haut du rail à 80–97 px sous un en-tête de 65 px. |
+| Avertissement `THREE.Clock` | Écarté : vient de `@react-three/fiber`, existait en production ; aucune dépendance changée. |
+| `lastmod` du sitemap | Écarté : attendu ; `public/sitemap.xml` restauré après build. |
+| FAQPage : 5 questions au lieu de 4 | Écarté : question visible sur la page, pas une régression. |
+
+Mesures finales (même protocole, médiane de 3 passes) :
+
+| | V2 (b72f293) | V3 relue |
+|---|---|---|
+| Mobile — performance (3 passes) | 87 (87, 87, 87) | 86 (86, 86, 86) |
+| Mobile — LCP / FCP / TBT / CLS | 3 457 / 2 717 / 0 ms / 0,0001 | 3 537 / 2 722 / 0 ms / 0,0001 |
+| Ordinateur — performance (3 passes) | 99 (99, 99, 99) | 99 (99, 99, 99) |
+| Ordinateur — LCP / FCP / TBT / CLS | 776 / 547 / 0 ms / 0,0002 | 780 / 549 / 0 ms / 0,0002 |
+| Accessibilité / bonnes pratiques / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
+| Élément LCP | H1 | H1 |
+| Hauteur de page 1 440 / 390 px | 8 017 / 12 684 px | 10 198 / 13 451 px |
+| Erreurs console / page | 0 | 0 |
+
+Vérifications : `npm run typecheck` OK ; 578 tests, 578 réussis, 0 échec ; `npm run build` OK, `public/sitemap.xml` restauré.
