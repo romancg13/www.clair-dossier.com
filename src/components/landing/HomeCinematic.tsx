@@ -2,35 +2,33 @@ import { Seo, orgSchema, websiteSchema } from '../../lib/seo';
 import { homeFaq } from '../../data/faq';
 import { FaqBlock } from '../sections/FaqBlock';
 import { HeroCinematic } from './HeroCinematic';
-import { StoryScene } from './StoryScene';
-import { ChapterStructure } from './ChapterStructure';
-import { ChapterDeadlines } from './ChapterDeadlines';
-import { ChapterOverview } from './ChapterOverview';
+import { DemoParcours } from './DemoParcours';
+import { AssistantChapter, AutomationChapter, SuiviChapter } from './ProductChapters';
 import { TrustChapter } from './TrustChapter';
 import { PricingCinematic } from './PricingCinematic';
 import { FinalCinematic } from './FinalCinematic';
 import { OffreClairNova } from './OffreClairNova';
 
 /**
- * Accueil — cinq sections (UX simplifiée, 2026-11-04) :
- *   1. Hero
- *   2. Comment ça fonctionne : trois gestes (déposer, organiser, suivre)
- *   3. Le résultat concret : la page dossier, trois informations
- *   4. Sécurité et confiance : faits vérifiables + liens
- *   5. Offres et action : tarifs (gelés), questions fréquentes, CTA final
+ * Accueil « ClairDossier Ultra-Tech » (02/12/2026) — vendre le temps gagné :
+ *   1. Hero : promesse, deux CTA, aperçu des six documents
+ *   2. Démonstration du parcours (#demonstration) : cinq temps, dossier fictif
+ *   3. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
+ *   4. ClairDossier IA : capacités réelles, limites, pilote
+ *   5. Suivi des dossiers
+ *   6. Sécurité
+ *   7. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, appel final
  *
- * Montée derrière le flag HOME_CINEMATIC (src/lib/flags.ts) depuis
- * src/pages/Home.tsx, dont la composition historique reste intacte.
- * Chapitres déplacés sur /fonctionnalites avec leurs animations : suivi
- * (ChapterTimeline), transmission, bento, avant / avec, pour qui.
+ * Plus de 3D ni de scènes épinglées au scroll sur l'accueil. Le nom du
+ * fichier est conservé (drapeau HOME_CINEMATIC, src/pages/Home.tsx).
+ * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md.
  */
 
-// Aligné sur src/pages/Home.tsx (composition historique) — ne pas diverger.
 const softwareSchema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'ClairDossier',
-  applicationCategory: 'LegalService',
+  applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web',
   offers: {
     '@type': 'Offer',
@@ -39,11 +37,11 @@ const softwareSchema = {
     description: 'Création de compte gratuite, abonnement à partir de 19 €/mois HT.',
   },
   description:
-    'Plateforme legaltech française. Transforme les demandes juridiques en dossiers structurés, suivis et transmis par l\'utilisateur.',
+    'Espace privé qui centralise et organise les documents d’un dossier administratif ou juridique, ses échéances et ses résultats. Analyse automatique en ouverture progressive, sur acceptation expresse.',
 };
 
-const HOME_FAQ_IDS = ['donnees-securisees', 'refus-avocat', 'obligation-avocat', 'export-possible'];
-const faqEntries = homeFaq.filter((entry) => HOME_FAQ_IDS.includes(entry.id));
+const HOME_FAQ_IDS = ['analyse-automatique', 'refus-avocat', 'donnees-securisees', 'export-possible', 'obligation-avocat'];
+const faqEntries = HOME_FAQ_IDS.map((id) => homeFaq.find((entry) => entry.id === id)).filter((e) => e !== undefined);
 
 const faqSchema = {
   '@context': 'https://schema.org',
@@ -55,40 +53,32 @@ const faqSchema = {
   })),
 };
 
+const HOME_TITLE = 'ClairDossier — Vos dossiers organisés, votre temps retrouvé';
+const HOME_DESCRIPTION =
+  'ClairDossier centralise, organise et analyse vos documents : informations essentielles, échéances et résultats de votre dossier, dans un seul espace privé.';
+
 export function HomeCinematic() {
   return (
     <>
-      <Seo
-        title="ClairDossier — Vos dossiers administratifs et juridiques, clairs et suivis"
-        description="ClairDossier réunit vos pièces dans un espace privé, structure votre dossier administratif ou juridique en cinq étapes, affiche vos échéances et ne transmet rien sans votre validation. Pour PME, artisans, indépendants et professions libérales."
-        path="/"
-        jsonLd={[orgSchema, websiteSchema, softwareSchema, faqSchema]}
-      />
+      <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" jsonLd={[orgSchema, websiteSchema, softwareSchema, faqSchema]} />
 
       {/* Bandeau partenaire ClairNova (DROIT10_2026) : dans le flux, sous la navigation, avant la Hero. */}
       <OffreClairNova />
 
       <HeroCinematic />
+      <DemoParcours />
+      <AutomationChapter />
+      <AssistantChapter />
+      <SuiviChapter />
 
-      {/* Comment ça fonctionne + le résultat concret — fond cinéma continu */}
-      <div className="cd-cinema cd-grain text-cream-50">
-        <div aria-hidden="true" className="h-40 bg-gradient-to-b from-cream-50 to-transparent" />
-        <StoryScene />
-        <ChapterStructure />
-        <ChapterDeadlines />
-        <ChapterOverview />
-        <div aria-hidden="true" className="h-32 bg-gradient-to-t from-cream-50 to-transparent" />
-      </div>
-
-      {/* Sections claires : rendu différé hors écran (.cd-cv) — aucune ne pilote
-          une animation par sa propre hauteur. */}
-      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 900px' }}>
+      {/* Rendu différé hors écran (.cd-cv) : sections statiques, sans calcul lié au scroll. */}
+      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
         <TrustChapter />
       </div>
       <div className="cd-cv" style={{ containIntrinsicSize: 'auto 1000px' }}>
         <PricingCinematic />
       </div>
-      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 600px' }}>
+      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
         <FaqBlock entries={faqEntries} />
       </div>
       <FinalCinematic />

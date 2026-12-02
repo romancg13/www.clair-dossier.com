@@ -27,13 +27,19 @@ export const homeFaq: FaqEntry[] = [
     id: "compatible-cabinet",
     question: "Comment je récupère ou partage mes dossiers ?",
     answer:
-      "Depuis la liste de vos dossiers, ouvrez la page détail « Suivi du dossier » : vous y consultez les 4 états du suivi, téléchargez chaque pièce et voyez les échéances. Quand vous le souhaitez, vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix — rien ne part automatiquement.",
+      "Depuis la liste de vos dossiers, ouvrez la page détail « Suivi du dossier » : vous y consultez l'état du suivi, téléchargez chaque pièce et voyez les échéances. Quand vous le souhaitez, vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix — rien ne part automatiquement.",
   },
   {
     id: "refus-avocat",
     question: "Comment je suis l'avancement de mon dossier ?",
     answer:
-      "La page détail « Suivi du dossier » affiche 4 états cliquables : dossier créé, traitement en cours, documents disponibles, dossier clôturé. Vous y voyez où en est votre dossier, les pièces déjà déposées (téléchargeables) et les échéances à venir. Si une pièce manque, vous complétez le dossier directement depuis l'app, puis vous le transmettez quand il est prêt.",
+      "La page du dossier affiche une ligne d'état, une barre d'avancement et la prochaine action à mener. Le détail des quatre étapes (dossier créé, traitement en cours, documents disponibles, dossier clôturé) s'ouvre à la demande. Vous y retrouvez aussi vos pièces, téléchargeables, et vos échéances. Si une pièce manque, vous l'ajoutez directement : elle est prise en compte dès son dépôt.",
+  },
+  {
+    id: "analyse-automatique",
+    question: "L'analyse automatique est-elle disponible sur mon compte ?",
+    answer:
+      "Elle ouvre progressivement, compte par compte (phase pilote). Elle suppose votre acceptation expresse, donnée une fois pour le compte et désactivable à tout moment dans « Mon compte », ainsi qu'un abonnement actif. Sans acceptation, aucune pièce n'est lue. Les documents produits sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs pièces sources, signalent ce qui est incertain et restent à vérifier. Ils ne constituent pas un conseil juridique. L'analyse est confiée au sous-traitant Anthropic (États-Unis), nommé sur la page Sécurité.",
   },
   {
     id: "tarification-cabinet",
@@ -45,7 +51,7 @@ export const homeFaq: FaqEntry[] = [
     id: "export-possible",
     question: "Puis-je récupérer mes pièces et mon dossier ?",
     answer:
-      "Oui. Depuis la page détail du dossier, chaque pièce déposée est téléchargeable. Vous pouvez ainsi transmettre le dossier au destinataire de votre choix, au moment où vous le décidez. Pour une copie complète de vos données personnelles, une demande d'export RGPD est possible via le contact (traitement sous 30 jours).",
+      "Oui. Depuis la page détail du dossier, chaque pièce déposée est téléchargeable. Quand l'analyse est activée, les six documents se téléchargent aussi, un par un ou en un seul fichier .zip. Vous pouvez ainsi transmettre le dossier au destinataire de votre choix, au moment où vous le décidez. Pour une copie complète de vos données personnelles, une demande d'export RGPD est possible via le contact (traitement sous 30 jours).",
   },
   {
     id: "rgpd-donnees",

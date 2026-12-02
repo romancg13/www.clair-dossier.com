@@ -7,6 +7,11 @@
  *
  * Chaque scène exporte par défaut un composant `(props: SceneProps) => JSX`.
  * Le hôte HTML (composant de la landing) monte `<CinematicGate load={...}>`.
+ *
+ * Depuis l'accueil « Ultra-Tech » (02/12/2026), AUCUN composant ne monte de
+ * scène : les hôtes `host` ci-dessous sont historiques (fichiers retirés ou
+ * réécrits sans 3D). Le module reste en place, couvert par
+ * tests/cinematics-quality.test.ts ; voir docs/homepage/SUIVI_ULTRATECH.md.
  */
 import type { ComponentType } from 'react';
 import type { SceneProps } from './CinematicGate';

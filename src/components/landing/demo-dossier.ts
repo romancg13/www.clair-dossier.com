@@ -1,6 +1,7 @@
 /**
- * Dossier de démonstration — source UNIQUE des données fictives affichées par
- * la home cinématique (hero, chapitres, vue d'ensemble, section finale).
+ * Dossier de démonstration — données fictives des chapitres de /fonctionnalites
+ * (suivi, transmission, bento). L'accueil « Ultra-Tech » a sa propre démo,
+ * datée de décembre 2026 : demo-ultratech.ts.
  *
  * Règles (MASTER_PROMPT X.5 « No fake functionality », VI.4) :
  *  - toutes les données sont fictives et présentées comme telles (DEMO_LABEL) ;
