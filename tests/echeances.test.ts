@@ -5,7 +5,7 @@ import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
 import type { AnalysisDeadline, DeadlineRow, ExtractedDate } from '../supabase/functions/_shared/analysis-model.ts';
 import { computeDeadline, easter, holidays } from '../supabase/functions/_shared/delais.ts';
 import { buildAttention } from '../supabase/functions/_shared/attention.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, planDeadlineRows, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
 
 const civ = (start_date: string, amount: number, unit: 'jour' | 'mois' | 'an', extra = {}) => computeDeadline({ start_date, amount, unit, regime: 'procedure_civile', ...extra });
 
@@ -394,4 +394,48 @@ test('ancien libellé du modèle repris en hypothèse : l’alias de l’échéa
   const [row] = aiDeadlineRows(carryAliases(mergeDeadlines(model, [piece], new Set(['F|2027-03-15'])), prev, [piece]));
   assert.ok(isDoneUnderAlias(row, new Set([K_model])), 'cochée sous l’ancienne clé : pas de jumelle ouverte');
   assert.ok(isFrozen(row, new Set([K_model])), 'écartée sous l’ancienne clé : jamais recréée');
+});
+
+test('lignes : coupe sans demi-caractère (emoji, chiffre mathématique), sinon Postgres refuse tout l’enregistrement', () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const [r] = aiDeadlineRows([{ title: `${'L'.repeat(199)}𝟏 échéance`, date: '2027-03-15', kind: 'mentioned', basis: `${'b'.repeat(996)}📎 x`, priority: 'normale', nature: 'audience', evidence: [] }]);
+  assert.ok(!lone.test(r.title) && !lone.test(r.description));
+  assert.ok(r.title.length <= 200 && r.description.length <= 1000);
+});
+
+test('pièce lue dont les extraits sont écartés : la mention du modèle s’y rattache (une ligne, ancienne clé gardée)', () => {
+  const P = { title: 'Date limite de paiement F-9', date: '2027-03-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: [], unverified: true, documents: ['D'] };
+  const out = mergeDeadlines([{ title: 'Régler la facture F-9', date: '2027-03-15', kind: 'mentioned', basis: 'm', priority: 'normale', evidence: [{ document_id: 'D', page: 1, quote: 'q' }] }], [P], new Set(['D|2027-03-15']));
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].aliases, [deadlineKey('Régler la facture F-9', '2027-03-15')]);
+});
+
+test('audience et paiement le même jour sur la même page : l’audience du modèle n’est jamais absorbée par le paiement', () => {
+  const [P] = deadlinesFromExtractions([{ document_id: 'A', data: { dates: [
+    date({ date: '2027-03-15', label: 'Paiement de la provision' }),
+    date({ date: '2027-03-15', label: 'Audience', kind: 'event_date' }),
+  ] } }], names);
+  assert.deepEqual(P.sameDay, [2]);
+  const out = mergeDeadlines([{ title: 'Audience de plaidoirie', date: '2027-03-15', kind: 'mentioned', basis: 'm', priority: 'haute', evidence: [{ document_id: 'A', page: 2, quote: 'q' }] }], [P], new Set(['A|2027-03-15']));
+  assert.equal(out.length, 2, 'deux lignes : audience et paiement');
+  assert.ok(out.every((x) => !x.aliases));
+});
+
+test('décision d’écriture : jamais gelée par une ancienne clé tant qu’une de ses lignes vit ; ligne gardée jamais purgée', () => {
+  const KA = '2027-03-15:echeance-de-paiement-de-la-facture-n-42', KB = '2027-03-15:regler-la-facture-42';
+  const row = { ai_key: KA, aliases: [KB], title: 't', due_date: '2027-03-15', priority: 'normale' as const, description: 'd' };
+  const live = (k: string) => ({ ai_key: k, user_edited: false, done: false });
+  // Doublons visibles, la personne supprime KA et garde KB : KB reste (jamais purgée), KA n'est pas recréée.
+  let p = planDeadlineRows([row], [live(KB)], [KA]);
+  assert.deepEqual([p.write.length, p.inherited, p.keep.has(KB)], [0, [], true]);
+  // Elle supprime KB et garde KA : KA reste écrite, jamais marquée écartée.
+  p = planDeadlineRows([row], [live(KA)], [KB]);
+  assert.deepEqual([p.write.map((r) => r.ai_key), p.inherited], [[KA], []]);
+  // Supprimée sous l'ancienne clé, aucune ligne vivante : gelée et mémorisée sous la nouvelle clé.
+  p = planDeadlineRows([row], [], [KB]);
+  assert.deepEqual([p.write.length, p.inherited], [0, [KA]]);
+  // Projection en relecture : même décision.
+  const existing = [{ ai_key: KB, title: 'Régler la facture 42', due_date: '2027-03-15', due_time: null, priority: 'normale' as const, done: false, user_edited: false, description: null }];
+  const projected = projectDeadlineRows(existing, [KA], [{ title: 'Échéance de paiement de la facture n° 42', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: [], aliases: [KB] }]);
+  assert.deepEqual(projected.map((r) => r.ai_key), [KB]);
 });

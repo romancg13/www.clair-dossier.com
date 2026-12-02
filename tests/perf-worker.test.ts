@@ -176,11 +176,15 @@ test('analyse anticipée : e-mail « encore en cours de lecture », jamais « no
 test('échéances supprimées par une personne (20261205140000) : jamais recréées par une nouvelle analyse', () => {
   const u = body('upsertDeadlines');
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossierId\)/);
-  assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
-  assert.match(u, /const rows = unique\.filter\(\(r\) => !isFrozen\(r, frozen\) && !isDoneUnderAlias\(r, done\)\)/, 'clé ou ancienne clé (alias) gelée ; faite sous une ancienne clé : pas de jumelle');
+  assert.match(u, /const plan = planDeadlineRows\(unique, \(existing \?\? \[\]\) as ExistingDeadline\[\], \(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)\);/, 'clés écartées gelées (décision partagée, testée dans echeances.test.ts)');
+  assert.match(u, /const rows = plan\.write\.map\(/);
+  assert.match(u, /const keys = \[\.\.\.plan\.keep\]\.map/, 'ligne gardée par une personne jamais purgée');
+  // Publication manuelle : lignes écrites avant d'exposer les livrables au client.
+  const pb = body('runPublish');
+  assert.ok(pb.indexOf('await upsertDeadlines(') < pb.indexOf("db.storage.from(BUCKET).move("));
   assert.match(u, /select\('ai_key,user_edited,done'\)/);
   // Lecture ou écriture en échec : ni purge ni publication silencieuse ; erreur levée, travail rejoué sans appel payant.
-  assert.ok(u.indexOf('if (exError || (ecError') < u.indexOf('const frozen = new Set('));
+  assert.ok(u.indexOf('if (exError || (ecError') < u.indexOf('const plan = planDeadlineRows('));
   assert.match(u, /if \(exError \|\| \(ecError && ecError\.code !== '42P01' && ecError\.code !== 'PGRST205'\)\) \{\n    throw new Error\(/);
   assert.match(u, /if \(error\) throw new Error\(`échéances : écriture en échec/);
   assert.ok(u.indexOf('écriture en échec') < u.indexOf('.delete()'));
@@ -189,7 +193,7 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   const dv = body('deliver');
   assert.ok(dv.indexOf('await upsertDeadlines(') < dv.indexOf("review_status: 'published'"));
   // Gel durable : gelée par alias seulement → sa clé actuelle est mémorisée (une synthèse suivante peut perdre l'alias).
-  assert.match(u, /const inherited = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\) && isFrozen\(r, frozen\)\)/);
+  assert.match(u, /const inherited = plan\.inherited\.map\(\(ai_key\) => \(\{ dossier_id: dossierId, ai_key \}\)\);/);
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);
   // En relecture : livrables en attente rendus avec les échéances projetées (mêmes règles de gel).
   const r = body('render');

@@ -51,7 +51,7 @@ import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence,
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type AnalysisDeadline, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 import { DATE_NATURES } from '../_shared/analysis-model.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, projectDeadlineRows } from '../_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, mergeDeadlines, planDeadlineRows, projectDeadlineRows, type ExistingDeadline } from '../_shared/echeances.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -603,6 +603,9 @@ async function runPublish(job: Job): Promise<void> {
   if (!d || d.deleted_at || job.revision === null) return finish(job, true);
   const { data: a } = await db.from('ai_analyses').select('revision,review_status,coverage,data').eq('dossier_id', d.id).eq('revision', job.revision).maybeSingle();
   if (!a || a.review_status !== 'approved') return finish(job, true); // rejetée ou déjà publiée entre-temps
+  // Lignes d'échéances d'abord : en échec (erreur, travail rejoué), rien n'est encore exposé au client.
+  const analysis = a.data as AnalysisData;
+  if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
   const { data: pending } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
   const ids: string[] = [];
   for (const doc of (pending ?? []) as { id: string; file_path: string }[]) {
@@ -619,8 +622,6 @@ async function runPublish(job: Job): Promise<void> {
   let trash = db.from('dossier_documents').update({ deleted_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('generated_by', 'ai').is('deleted_at', null).neq('review_status', 'pending').neq('review_status', 'rejected');
   if (ids.length) trash = trash.not('id', 'in', `(${ids.join(',')})`);
   await trash.or('ai_revision.is.null,ai_revision.neq.' + job.revision);
-  const analysis = a.data as AnalysisData;
-  if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
   await db.from('ai_analyses').update({ review_status: 'published', published_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('revision', job.revision);
   const covA = a.coverage as (CoverageInfo & { lectures_en_cours?: number }) | null;
   const complete = Boolean(covA?.complete);
@@ -660,18 +661,15 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
   if (exError || (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205')) {
     throw new Error(`échéances : lecture en échec (${exError?.code ?? ecError?.code})`);
   }
-  const frozen = new Set([
-    ...(existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string),
-    ...(ecartees ?? []).map((r) => r.ai_key as string),
-  ]);
-  // Une ligne par clé ; gelée si sa clé OU une ancienne clé (alias) a été supprimée ou retouchée.
+  // Une ligne par clé ; décision d'écriture partagée avec la projection en relecture (echeances.ts, testée à part) :
+  // gelée si sa clé, ou une ancienne clé sans autre ligne vivante, a été supprimée ou retouchée ; cochée « faite » sous
+  // une ancienne clé : la ligne faite (jamais purgée) la représente, pas de jumelle ouverte.
   const unique = aiDeadlineRows(a.deadlines);
-  // Cochée « faite » sous une ancienne clé : la ligne faite (jamais purgée) la représente, pas de jumelle ouverte.
-  const done = new Set((existing ?? []).filter((r) => r.done).map((r) => r.ai_key as string));
-  const rows = unique.filter((r) => !isFrozen(r, frozen) && !isDoneUnderAlias(r, done)).map(({ aliases: _aliases, ...r }) => ({ dossier_id: dossierId, user_id: userId, ...r }));
+  const plan = planDeadlineRows(unique, (existing ?? []) as ExistingDeadline[], (ecartees ?? []).map((r) => r.ai_key as string));
+  const rows = plan.write.map(({ aliases: _aliases, ...r }) => ({ dossier_id: dossierId, user_id: userId, ...r }));
   // Gelée par une ancienne clé seulement : sa clé actuelle est mémorisée aussi, sinon l'écart serait oublié dès
   // qu'une synthèse suivante formule autrement l'échéance (l'alias disparaîtrait). dismissed_by nul = report automatique.
-  const inherited = unique.filter((r) => !frozen.has(r.ai_key) && isFrozen(r, frozen)).map((r) => ({ dossier_id: dossierId, ai_key: r.ai_key }));
+  const inherited = plan.inherited.map((ai_key) => ({ dossier_id: dossierId, ai_key }));
   if (inherited.length) {
     const { error } = await db.from('dossier_deadline_dismissals').upsert(inherited, { onConflict: 'dossier_id,ai_key', ignoreDuplicates: true });
     if (error) console.error('ai-worker échéances écartées', error.code);
@@ -682,7 +680,7 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
     if (error) throw new Error(`échéances : écriture en échec (${error.code})`);
   }
   // Clés de la forme AAAA-MM-JJ:[a-z0-9-] : la liste entre guillemets est sûre pour PostgREST.
-  const keys = unique.map((r) => `"${r.ai_key}"`).join(',');
+  const keys = [...plan.keep].map((k) => `"${k}"`).join(',');
   let del = db.from('dossier_deadlines').delete().eq('dossier_id', dossierId).eq('user_edited', false).eq('done', false).not('ai_key', 'is', null);
   if (keys) del = del.not('ai_key', 'in', `(${keys})`);
   const { error: delError } = await del;

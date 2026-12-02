@@ -71,6 +71,8 @@ export interface AnalysisDeadline extends Sourced {
   aliases?: string[];
   /** Pièces d'où la date a été lue, gardées même si leurs extraits de preuve sont écartés à la vérification. */
   documents?: string[];
+  /** Pages (null : inconnue) des autres dates du même jour dans la lecture de la pièce : rapprochement prudent. */
+  sameDay?: (number | null)[];
 }
 
 export interface ChronoEvent extends Sourced {

@@ -53,6 +53,7 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
         nature,
         evidence: uniqueEvidence(d.evidence.map((e) => ({ document_id: x.document_id, page: e.page, quote: e.quote }))),
         documents: [x.document_id],
+        ...sameDayPages(dates, d),
       };
       mine.push(dl);
     }
@@ -66,6 +67,12 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
     const list = others.map((e) => `« ${names.get(e.document_id) ?? 'pièce'} »${e.page != null ? `, p. ${e.page}` : ''}`).join(' ; ');
     return { ...d, basis: `${d.basis} ; aussi dans ${list}` };
   });
+}
+
+/** Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. */
+function sameDayPages(dates: ExtractedDate[], d: ExtractedDate): { sameDay?: (number | null)[] } {
+  const pages = dates.filter((o) => o !== d && o.date === d.date).map((o) => o.evidence.find((e) => e.page != null)?.page ?? null);
+  return pages.length ? { sameDay: pages } : {};
 }
 
 /** Dates d'une copie identique : rattachées à la première copie (alias + sources) ; renvoie celles restées sans jumelle. */
@@ -122,11 +129,17 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
   for (const m of fromModel.map(verifyComputed)) {
     // Même date et même pièce ; puis même clé, sinon même page avec un seul candidat : deux échéances du même jour
     // dans une pièce ne sont jamais confondues (un doublon visible vaut mieux qu'un alias posé sur la mauvaise).
-    const at = new Set(m.evidence.map((e) => `${e.document_id}|${e.page}`));
+    // Pièce de la date : extraits de preuve ou pièce de lecture (un extrait écarté ne coupe pas le lien).
     const docs = new Set(m.evidence.map((e) => e.document_id));
-    const sameDoc = m.kind === 'mentioned' && m.date ? merged.filter((p) => p.date === m.date && p.evidence.some((e) => docs.has(e.document_id))) : [];
+    const pagesCited = new Set(m.evidence.map((e) => e.page));
+    const at = new Set(m.evidence.map((e) => `${e.document_id}|${e.page}`));
+    const sameDoc = m.kind === 'mentioned' && m.date ? merged.filter((p) => p.date === m.date && (p.evidence.some((e) => docs.has(e.document_id)) || (p.documents ?? []).some((id) => docs.has(id)))) : [];
     const samePage = sameDoc.filter((p) => p.evidence.some((e) => at.has(`${e.document_id}|${e.page}`)));
-    const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!)) ?? (samePage.length === 1 ? samePage[0] : undefined);
+    // Libellé différent : rapprochement seulement sans autre date ce jour-là dans la pièce (pièce seule) ou sur la page
+    // citée (page), sinon une audience et un paiement du même jour seraient confondus ; dans le doute, deux lignes.
+    const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!))
+      ?? (sameDoc.length === 1 && !sameDoc[0].sameDay?.length ? sameDoc[0] : undefined)
+      ?? (samePage.length === 1 && !(samePage[0].sameDay ?? []).some((pg) => pg == null || pagesCited.has(pg)) ? samePage[0] : undefined);
     if (!twin) { extra.push(unwritten(m, written) ? { ...m, kind: 'hypothesis', basis: `${m.basis} — date non retrouvée dans la lecture de la pièce citée : à confirmer.` } : m); continue; }
     const own = deadlineKey(twin.title, twin.date!);
     for (const alias of [deadlineKey(m.title, m.date!), ...(m.aliases ?? [])]) if (alias !== own && !twin.aliases.includes(alias)) twin.aliases.push(alias);
@@ -208,6 +221,9 @@ export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: strin
  * possible (deux feraient échouer tout l'upsert) ; alias réunis pour que le gel reste respecté, l'autre libellé
  * gardé en description (aucune échéance effacée sans trace).
  */
+/** Coupe sans laisser de demi-caractère (emoji, chiffre mathématique) : Postgres refuserait tout l'enregistrement. */
+export const cut = (s: string, n: number) => s.slice(0, n).replace(/[\ud800-\udbff]$/, '');
+
 export function aiDeadlineRows(deadlines: AnalysisDeadline[]): AiDeadlineRow[] {
   const byKey = new Map<string, AiDeadlineRow>();
   for (const d of deadlines) {
@@ -216,13 +232,13 @@ export function aiDeadlineRows(deadlines: AnalysisDeadline[]): AiDeadlineRow[] {
     const aliases = (d.aliases ?? []).filter((a) => a !== key);
     const prev = byKey.get(key);
     if (!prev) {
-      byKey.set(key, { ai_key: key, aliases, title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) });
+      byKey.set(key, { ai_key: key, aliases, title: cut(d.title, 200), due_date: d.date!, priority: d.priority, description: cut(`${KIND_LABEL[d.kind]} — ${d.basis}`, 1000) });
       continue;
     }
-    const also = d.title.slice(0, 200) !== prev.title ? ` Également : ${d.title}.` : '';
+    const also = cut(d.title, 200) !== prev.title ? ` Également : ${d.title}.` : '';
     byKey.set(key, {
       ...prev, aliases: [...new Set([...prev.aliases, ...aliases])],
-      priority: d.priority === 'haute' ? 'haute' : prev.priority, description: `${prev.description}${also}`.slice(0, 1000),
+      priority: d.priority === 'haute' ? 'haute' : prev.priority, description: cut(`${prev.description}${also}`, 1000),
     });
   }
   return [...byKey.values()];
@@ -234,18 +250,46 @@ export const isFrozen = (r: AiDeadlineRow, frozen: ReadonlySet<string>) => froze
 /** Échéance déjà cochée « faite » sous une ancienne clé : la ligne existante la représente, aucune seconde ligne ouverte. */
 export const isDoneUnderAlias = (r: AiDeadlineRow, done: ReadonlySet<string>) => r.aliases.some((k) => done.has(k));
 
+/** Ligne existante (dossier_deadlines) : seules ces colonnes décident de l'écriture. */
+export type ExistingDeadline = Pick<DeadlineRow, 'ai_key' | 'user_edited' | 'done'>;
+
+/**
+ * Décision d'écriture, partagée par l'enregistrement (ai-worker) et la projection en relecture :
+ * - `write` : lignes à écrire ;
+ * - `inherited` : clés actuelles à mémoriser comme écartées (supprimée sous une ancienne clé seulement) ;
+ * - `keep` : clés à ne jamais purger.
+ * Règle : une échéance n'est gelée par une ancienne clé (alias) que si plus aucune de ses clés n'a de ligne vivante.
+ * Deux doublons visibles dont une personne a supprimé l'un : celui gardé reste (jamais purgé), rien n'est perdu.
+ */
+export function planDeadlineRows(unique: AiDeadlineRow[], existing: ExistingDeadline[], dismissed: string[]) {
+  const live = new Set(existing.filter((r) => r.ai_key).map((r) => r.ai_key!));
+  const frozen = new Set([...existing.filter((r) => r.user_edited && r.ai_key).map((r) => r.ai_key!), ...dismissed]);
+  const done = new Set(existing.filter((r) => r.done && r.ai_key).map((r) => r.ai_key!));
+  const write: AiDeadlineRow[] = [];
+  const inherited: string[] = [];
+  const keep = new Set(unique.map((r) => r.ai_key));
+  for (const r of unique) {
+    // Clé propre supprimée ou corrigée, ou cochée sous une ancienne clé : non réécrite ; ses lignes vivantes restent.
+    if (frozen.has(r.ai_key) || isDoneUnderAlias(r, done)) {
+      for (const k of r.aliases) if (live.has(k)) keep.add(k);
+      continue;
+    }
+    const alive = live.has(r.ai_key) || r.aliases.some((k) => live.has(k) && !frozen.has(k));
+    if (isFrozen(r, frozen) && !alive) { inherited.push(r.ai_key); continue; }
+    write.push(r);
+  }
+  return { write, inherited, keep };
+}
+
 /**
  * Lignes telles qu'elles seront après publication (mode relecture manuelle) : les livrables en attente montrent
  * les échéances de la révision, sans attendre la synchronisation faite à la publication.
  */
 export function projectDeadlineRows(existing: DeadlineRow[], dismissed: string[], deadlines: AnalysisDeadline[]): DeadlineRow[] {
-  const frozen = new Set([...existing.filter((r) => r.user_edited && r.ai_key).map((r) => r.ai_key!), ...dismissed]);
-  const done = new Set(existing.filter((r) => r.done && r.ai_key).map((r) => r.ai_key!));
-  const unique = aiDeadlineRows(deadlines);
-  const keys = new Set(unique.map((r) => r.ai_key));
-  const fresh = new Map(unique.filter((r) => !isFrozen(r, frozen) && !isDoneUnderAlias(r, done)).map((r) => [r.ai_key, r]));
+  const plan = planDeadlineRows(aiDeadlineRows(deadlines), existing, dismissed);
+  const fresh = new Map(plan.write.map((r) => [r.ai_key, r]));
   const prior = new Map(existing.filter((r) => r.ai_key).map((r) => [r.ai_key!, r]));
-  const kept = existing.filter((r) => !r.ai_key || (!fresh.has(r.ai_key) && (r.user_edited || r.done || keys.has(r.ai_key))));
+  const kept = existing.filter((r) => !r.ai_key || (!fresh.has(r.ai_key) && (r.user_edited || r.done || plan.keep.has(r.ai_key))));
   return [...kept, ...[...fresh.values()].map((r) => ({
     ai_key: r.ai_key, title: r.title, due_date: r.due_date, due_time: prior.get(r.ai_key)?.due_time ?? null, priority: r.priority,
     done: prior.get(r.ai_key)?.done ?? false, user_edited: false, description: r.description,
