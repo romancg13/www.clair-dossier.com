@@ -5,7 +5,7 @@ import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
 import type { AnalysisDeadline, DeadlineRow, ExtractedDate } from '../supabase/functions/_shared/analysis-model.ts';
 import { computeDeadline, easter, holidays } from '../supabase/functions/_shared/delais.ts';
 import { buildAttention } from '../supabase/functions/_shared/attention.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isFrozen, mergeDeadlines, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, projectDeadlineRows, verifyComputed } from '../supabase/functions/_shared/echeances.ts';
 
 const civ = (start_date: string, amount: number, unit: 'jour' | 'mois' | 'an', extra = {}) => computeDeadline({ start_date, amount, unit, regime: 'procedure_civile', ...extra });
 
@@ -235,4 +235,45 @@ test('copies identiques lues séparément, libellés reformulés : une seule éc
     { document_id: 'F-020', sha: 'h3', data: r001('Échéance F-020') },
   ], new Map());
   assert.equal(distinctes.length, 2);
+});
+
+test('copie relue avec une échéance de plus le même jour : rien n’est perdu, aucun alias erroné', () => {
+  const out = deadlinesFromExtractions([
+    { document_id: 'R', sha: 'h1', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001', nature: 'echeance_paiement' })] } },
+    { document_id: 'C', sha: 'h1', data: { dates: [
+      date({ date: '2026-02-01', label: 'Paiement F-001 relance', nature: 'echeance_paiement' }),
+      date({ date: '2026-02-01', label: 'Audience tribunal', nature: 'audience' }),
+    ] } },
+  ], new Map());
+  // Rattachement ambigu côté copie (deux dates ce jour-là) : les deux restent visibles, la première copie intacte.
+  assert.deepEqual(out.map((d) => d.title).sort(), ['Audience tribunal', 'Paiement F-001', 'Paiement F-001 relance']);
+  assert.ok(out.every((d) => !d.aliases));
+});
+
+test('fusion de deux échéances identiques : les alias des deux côtés sont gardés', () => {
+  const out = deadlinesFromExtractions([
+    { document_id: 'B', sha: 'h2', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001', nature: 'echeance_paiement' })] } },
+    { document_id: 'R', sha: 'h1', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001', nature: 'echeance_paiement' })] } },
+    { document_id: 'C', sha: 'h1', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001 relance', nature: 'echeance_paiement' })] } },
+  ], new Map());
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].aliases, [deadlineKey('Paiement F-001 relance', '2026-02-01')]);
+  assert.ok(isFrozen(aiDeadlineRows(out)[0], new Set([deadlineKey('Paiement F-001 relance', '2026-02-01')])));
+});
+
+test('première copie supprimée : l’échéance change de clé mais reste supprimée, ou cochée, sous l’ancienne', () => {
+  const R = { document_id: 'R', sha: 'h1', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001', nature: 'echeance_paiement' })] } };
+  const C = { document_id: 'C', sha: 'h1', data: { dates: [date({ date: '2026-02-01', label: 'Paiement F-001 relance', nature: 'echeance_paiement' })] } };
+  const X = deadlineKey('Paiement F-001', '2026-02-01');
+  const rev1 = deadlinesFromExtractions([R, C], new Map());
+  const piecesRev2 = deadlinesFromExtractions([C], new Map()); // R supprimée : C devient la première copie
+  const rev2 = carryAliases(mergeDeadlines([], piecesRev2), { deadlines: rev1, model_deadlines: [] }, piecesRev2);
+  assert.equal(rev2.length, 1);
+  assert.ok(rev2[0].aliases?.includes(X), 'ancienne clé gardée en alias');
+  const [row] = aiDeadlineRows(rev2);
+  assert.ok(isFrozen(row, new Set([X])), 'supprimée sous X : jamais recréée sous la nouvelle clé');
+  assert.ok(isDoneUnderAlias(row, new Set([X])), 'cochée faite sous X : pas de seconde ligne ouverte');
+  const existing: DeadlineRow[] = [{ ai_key: X, title: 'Paiement F-001', due_date: '2026-02-01', due_time: null, priority: 'normale', done: true, user_edited: false, description: null }];
+  const projected = projectDeadlineRows(existing, [], rev2);
+  assert.deepEqual(projected.map((r) => [r.ai_key, r.done]), [[X, true]]);
 });

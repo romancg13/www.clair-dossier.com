@@ -165,12 +165,15 @@ export function uniqueEvidence<E extends EvidenceLike>(ev: E[]): E[] {
  * Deux objets différents le même jour restent deux échéances : le libellé replié complet est aussi
  * comparé, car `deadlineKey` le tronque à 60 caractères.
  */
-export function mergeSameDeadlines<T extends { title: string; date: string | null; evidence: EvidenceLike[] }>(deadlines: T[]): T[] {
+export function mergeSameDeadlines<T extends { title: string; date: string | null; evidence: EvidenceLike[]; aliases?: string[] }>(deadlines: T[]): T[] {
   const byKey = new Map<string, T>();
   for (const d of deadlines) {
     const k = `${deadlineKey(d.title, d.date ?? '0000')}|${d.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()}`;
     const prev = byKey.get(k);
-    byKey.set(k, prev ? { ...prev, evidence: uniqueEvidence([...prev.evidence, ...d.evidence]) } : d);
+    if (!prev) { byKey.set(k, d); continue; }
+    // Anciennes clés (alias) des deux côtés : une correction ou suppression faite sous l'une d'elles reste respectée.
+    const aliases = [...new Set([...(prev.aliases ?? []), ...(d.aliases ?? [])])];
+    byKey.set(k, { ...prev, evidence: uniqueEvidence([...prev.evidence, ...d.evidence]), ...(aliases.length ? { aliases } : {}) });
   }
   return [...byKey.values()];
 }

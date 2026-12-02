@@ -51,7 +51,7 @@ import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence,
 import { docxToText, xlsxToText } from '../_shared/office.ts';
 import { buildChronology, buildDeliverables, type AnalysisData, type AnalysisDeadline, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
 import { DATE_NATURES } from '../_shared/analysis-model.ts';
-import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isFrozen, mergeDeadlines, projectDeadlineRows } from '../_shared/echeances.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, isDoneUnderAlias, isFrozen, mergeDeadlines, projectDeadlineRows } from '../_shared/echeances.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -643,7 +643,7 @@ async function runRender(job: Job): Promise<void> {
  */
 async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisData): Promise<void> {
   const [{ data: existing }, { data: ecartees }] = await Promise.all([
-    db.from('dossier_deadlines').select('ai_key,user_edited').eq('dossier_id', dossierId).not('ai_key', 'is', null),
+    db.from('dossier_deadlines').select('ai_key,user_edited,done').eq('dossier_id', dossierId).not('ai_key', 'is', null),
     // Échéances supprimées par une personne (20261205140000) : jamais recréées. Table absente : aucune.
     db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossierId),
   ]);
@@ -653,7 +653,9 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
   ]);
   // Une ligne par clé ; gelée si sa clé OU une ancienne clé (alias) a été supprimée ou retouchée.
   const unique = aiDeadlineRows(a.deadlines);
-  const rows = unique.filter((r) => !isFrozen(r, frozen)).map(({ aliases: _aliases, ...r }) => ({ dossier_id: dossierId, user_id: userId, ...r }));
+  // Cochée « faite » sous une ancienne clé : la ligne faite (jamais purgée) la représente, pas de jumelle ouverte.
+  const done = new Set((existing ?? []).filter((r) => r.done).map((r) => r.ai_key as string));
+  const rows = unique.filter((r) => !isFrozen(r, frozen) && !isDoneUnderAlias(r, done)).map(({ aliases: _aliases, ...r }) => ({ dossier_id: dossierId, user_id: userId, ...r }));
   // Gelée par une ancienne clé seulement : sa clé actuelle est mémorisée aussi, sinon l'écart serait oublié dès
   // qu'une synthèse suivante formule autrement l'échéance (l'alias disparaîtrait). dismissed_by nul = report automatique.
   const inherited = unique.filter((r) => !frozen.has(r.ai_key) && isFrozen(r, frozen)).map((r) => ({ dossier_id: dossierId, ai_key: r.ai_key }));
