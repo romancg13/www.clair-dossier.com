@@ -349,3 +349,98 @@ Mesures finales (même protocole, médiane de 3 passes) :
 | Erreurs console / page | 0 | 0 |
 
 Vérifications : `npm run typecheck` OK ; 578 tests, 578 réussis, 0 échec ; `npm run build` OK, `public/sitemap.xml` restauré.
+
+## Performance finale (02/12/2026)
+
+Protocole : Lighthouse 12.8.2 (`mesure.mjs`), mobile simulé (4G lente, CPU ×4) et ordinateur, médiane de 3 passes ; build de
+production à la racine (`/`), servi en local avec gzip ; « avant » = `d6bdba7`, « après » = `d6bdba7` + cette passe, construits
+chacun depuis `git archive` dans un dossier isolé (sans `.env` : Supabase non configuré, identique des deux côtés).
+
+### Décomposition du LCP mobile (élément : le H1, texte prérendu)
+
+| Sous-partie (simulée) | Avant | Après |
+|---|---|---|
+| TTFB | 452 ms | 451 ms |
+| Délai de chargement de ressource | 0 ms (texte, aucune ressource) | 0 ms |
+| Durée de chargement de ressource | 0 ms | 0 ms |
+| Délai de rendu | 3 081 ms | 2 028 ms |
+| **LCP** | **3 533 ms** | **2 479 ms** |
+
+Le délai de rendu n'est pas une ressource bloquante classique (aucune CSS ni script bloquant : CSS en ligne, script module en fin
+de `<body>`). Lighthouse simule le chargement en comptant toutes les requêtes terminées avant le premier affichage observé ; or le
+script module, découvert dès l'analyse du HTML, tirait tout le JavaScript avant ce premier affichage.
+
+Chaîne critique (requêtes terminées avant le FCP observé) :
+
+| | Avant | Après |
+|---|---|---|
+| Document (HTML + CSS en ligne de 95 ko) | 31,1 ko | 31,1 ko |
+| Polices (Cormorant 600 préchargée, Inter 400/500/600, JetBrains Mono 400/500) | 137 ko | 137 ko |
+| JavaScript | 230 ko : `index`, `react`, `router`, `motion`, **`supabase` (55 ko)** | 2 ko : entrée + assistant de préchargement |
+| Préchargements | police du H1 seulement ; aucun `modulepreload` | inchangé |
+
+Supabase était dans le paquet initial de **toutes** les pages : `App` → `RequireAuth` → `AiAccountConsent` → `lib/ai-account` →
+`lib/supabase` (import statique), malgré le chargement à la demande déjà en place dans `lib/auth.tsx`.
+
+### Changements
+
+- `src/components/RequireAuth.tsx` : `AiAccountConsent` chargé à la demande (`lazy` + `Suspense` local, fallback vide). Le SDK
+  Supabase (55 ko compressés) ne part plus qu'avec l'espace client.
+- `src/main.tsx` → entrée minimale (1,5 ko) : la feuille (toujours mise en ligne par `scripts/prerender.ts`) et un import à la
+  demande de `src/boot.tsx` (l'ancien contenu de `main.tsx`, inchangé), lancé **après le premier affichage de contenu**
+  (`PerformanceObserver` « paint ») ; démarrage immédiat pour une coquille vide (`/connexion`, `/compte`, 404), un onglet en
+  arrière-plan ou un navigateur sans mesure du FCP ; filet à 3 s. C'est l'intention déjà écrite dans `prerender.ts` (« les chunks
+  se chargent après le paint ») que la seule position du script en fin de `<body>` ne réalisait pas.
+- `vite.config.ts` : l'assistant de préchargement de Vite dans son propre chunk (`preload`, 1 ko). Dans le chunk React, l'entrée
+  tirerait React avant le premier affichage ; dans l'entrée, chaque import dynamique héritait de la feuille d'entrée et la
+  re-téléchargeait en `<link>` (16 ko, constaté sur ordinateur à l'import de la 3D). Effet de bord utile : les chunks `admin` et
+  `dossier-workspace`, qui re-téléchargeaient déjà cette feuille avant cette passe, ne le font plus.
+- `tests/chargement-initial.test.ts` (3 tests, échouent sur `d6bdba7`) : entrée minimale, consentement IA à la demande, chunk
+  `preload`.
+
+Non retenu : préchargement des autres polices (consigne : seule la police du H1) ; `font-display: optional` (changerait le
+rendu au premier passage) ; CSS critique par page (95 ko en ligne, gain estimé faible, risque de styles manquants pour le contenu
+rendu après hydratation) ; sous-ensembles de polices supplémentaires (les sous-ensembles latins sont déjà les seuls chargés).
+
+### Mesures avant → après
+
+| | Avant (`d6bdba7`) | Après |
+|---|---|---|
+| Mobile — performance (3 passes) | 86 (86, 86, 86) | **97 (97, 97, 97)** |
+| Mobile — LCP (3 passes) | 3 540 / 3 533 / 3 532 ms | **2 407 / 2 479 / 2 479 ms** |
+| Mobile — FCP / Speed Index | 2 720 / 2 720 ms | 1 653 / 1 653 ms |
+| Mobile — TBT / CLS | 0 ms / 0,0001 | 0 ms / 0,0001 |
+| Mobile — transféré (total / JS) | 458,7 / 230,1 ko | 404,3 / 176,0 ko |
+| Ordinateur — performance (3 passes) | 99 (99, 99, 99) | 100 (100, 100, 100) |
+| Ordinateur — LCP / FCP / TBT / CLS | 782 / 550 / 0 ms / 0,0002 | 564 / 363 / 0 ms / 0,0002 |
+| Ordinateur — JS transféré (3D comprise) | 476,6 ko | 422,5 ko |
+| Accessibilité / bonnes pratiques / SEO | 100 / 100 / 100 | 100 / 100 / 100 |
+| Navigateur réel non bridé 390 / 1 440 px : LCP, CLS | 60 / 84 ms, 0,0001 / 0,0002 | 48 / 88 ms, 0,0001 / 0,0002 |
+| Erreurs console / page (accueil) | 0 | 0 |
+
+Navigateur réel bridé (Chrome, 390 px, RTT 150 ms, 1,6 Mb/s, CPU ×4, 3 passes) — contrôle que l'hydratation n'est pas retardée :
+
+| | Avant | Après |
+|---|---|---|
+| FCP = LCP | 512 / 484 / 480 ms | 496 / 480 / 488 ms |
+| Hydratation (React attaché à `#root`) | 2 571 / 2 573 / 2 560 ms | **2 202 / 2 204 / 2 214 ms** |
+| Événement `load` | 2 517 / 2 513 / 2 508 ms | 1 252 / 1 267 / 1 277 ms |
+
+Le gain Lighthouse vient surtout de la manière dont la simulation compte le JavaScript découvert tôt ; en navigateur réel, le
+premier affichage était déjà rapide et reste identique, l'application s'hydrate ~360 ms plus tôt (Supabase en moins) et la page
+finit de charger deux fois plus vite. Reste du délai de rendu simulé : les 5 polices non préchargées (137 ko avec Cormorant) ;
+l'expérience « sans autre police que Cormorant » donne FCP 0,8 s, mais changerait le rendu. Piste hors de ce chantier :
+`public/apple-touch-icon.png` (42 ko, demandé par Chrome avant le LCP observé).
+
+### Vérifications
+
+- `npm run typecheck` : OK. `node --import tsx --test tests/*.test.ts` : 614 tests, 614 réussis (dont 4 ajoutés en parallèle par
+  un autre chantier). `node tests/sql/migrations.pglite.mjs` : 185 réussis, 0 échec.
+- Parcours (Playwright, Chrome) sur le build « après » : `/` (390 et 1 440 px ; menu mobile ouvert au clic), `/tarifs/`,
+  `/fonctionnalites/`, `/contact/`, `/securite/`, `/blog/` hydratés ; `/connexion` et `/inscription` (formulaires rendus),
+  `/compte` (espace rendu), URL inconnue (page 404) ; messages console identiques à « avant » (avertissement `THREE.Clock`
+  connu ; une ressource 404 sur `/securite/` ; appels Supabase refusés par la CSP sur `/compte` dans ce build sans `.env`).
+- Aucune requête `three-*` ni `supabase-*` avant le premier affichage ; `index.html` sans `modulepreload`, une seule police
+  préchargée ; le chunk `three` reste importé à la demande.
+- Non vérifié : session réelle (connexion Supabase distante interdite dans ce chantier) — le consentement IA chargé à la demande
+  n'a été vérifié que par le typage et le test statique.

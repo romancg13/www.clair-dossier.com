@@ -1,40 +1,34 @@
-import { StrictMode } from 'react';
-import { demarrerPwa } from './lib/pwa';
-import { MiseAJourDisponible } from './components/pwa/InstallApp';
-import { createRoot, hydrateRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
-import App, { preloadForPath } from './App';
-import { AuthProvider } from './lib/auth';
-import { initAnalytics } from './lib/analytics';
-import { appPath, routerBasename } from './lib/base-path';
 import './index.css';
 
-// Mesure d'audience sans cookie (Lot 2.1) — no-op tant que
-// VITE_PLAUSIBLE_DOMAIN n'est pas configuré.
-initAnalytics();
+// Point d'entrée minimal (perf mobile). Une page publique arrive entièrement pré-rendue
+// (HTML + CSS en ligne) : son premier affichage n'a besoin d'aucun JavaScript. Le code
+// de l'application (React, routeur, animations ~180 ko compressés) n'est donc demandé
+// qu'après le premier affichage de contenu (FCP), au lieu de disputer la bande passante
+// au texte et aux polices. Coquille vide (espace client, 404), onglet en arrière-plan ou
+// navigateur sans mesure du FCP : démarrage immédiat.
+const FILET_MS = 3000; // FCP jamais signalé : on démarre quand même.
 
-const container = document.getElementById('root');
-if (!container) throw new Error('Missing #root element');
+let demarre = false;
+const demarrer = () => {
+  if (demarre) return;
+  demarre = true;
+  void import('./boot');
+};
 
-const app = (
-  <StrictMode>
-    <BrowserRouter basename={routerBasename(import.meta.env.BASE_URL)}>
-      <AuthProvider>
-        <App />
-        <MiseAJourDisponible />
-      </AuthProvider>
-    </BrowserRouter>
-  </StrictMode>
-);
+const root = document.getElementById('root');
+const attendreFcp =
+  !!root?.firstElementChild &&
+  document.visibilityState === 'visible' &&
+  typeof PerformanceObserver !== 'undefined' &&
+  PerformanceObserver.supportedEntryTypes?.includes('paint');
 
-// Routes publiques pré-rendues (Lot 3) : #root contient déjà le HTML de la
-// page → hydratation, après préchargement du chunk de la route pour que la
-// frontière Suspense n'affiche jamais son fallback par-dessus le contenu
-// serveur. Coquille SPA vierge (routes privées, fallback) : rendu client
-// classique, comportement inchangé.
-demarrerPwa();
-if (container.firstElementChild) {
-  void preloadForPath(appPath(window.location.pathname, import.meta.env.BASE_URL)).finally(() => hydrateRoot(container, app));
+if (attendreFcp) {
+  new PerformanceObserver((liste, observateur) => {
+    if (liste.getEntriesByName('first-contentful-paint').length === 0) return;
+    observateur.disconnect();
+    setTimeout(demarrer, 0);
+  }).observe({ type: 'paint', buffered: true });
+  setTimeout(demarrer, FILET_MS);
 } else {
-  createRoot(container).render(app);
+  demarrer();
 }
