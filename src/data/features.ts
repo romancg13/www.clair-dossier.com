@@ -6,6 +6,8 @@ export type Feature = {
   shortTitle: string;
   icon: FeatureIconKey;
   blurb: string;
+  /** Description de la balise meta (120–160 car.) quand la blurb visible n'y tient pas. */
+  metaDescription?: string;
   hero: string;
   body: string[];
   bullets: string[];
@@ -92,6 +94,8 @@ export const features: Feature[] = [
   },
   {
     slug: "depot-de-pieces",
+    metaDescription:
+      "Déposez contrats, courriers et factures dans un espace privé rattaché au dossier : pièces rangées par catégorie d'après leur nom, téléchargeables à tout moment.",
     title: "Dépôt de pièces dans un espace privé",
     shortTitle: "Dépôt de pièces",
     icon: "scan-ocr",
@@ -144,6 +148,8 @@ export const features: Feature[] = [
   },
   {
     slug: "transmission-validee",
+    metaDescription:
+      "Votre dossier validé est enregistré dans votre compte, jamais envoyé automatiquement : vous le transmettez vous-même, au destinataire de votre choix.",
     title: "Transmission validée par vous",
     shortTitle: "Transmission",
     icon: "validate",
@@ -170,6 +176,8 @@ export const features: Feature[] = [
   },
   {
     slug: "suivi-statuts",
+    metaDescription:
+      "Tous vos dossiers réunis dans votre espace de compte : vous voyez où chacun en est et vous ouvrez le bon d'un clic, avec ses pièces et ses échéances.",
     title: "Liste de vos dossiers en un espace",
     shortTitle: "Mes dossiers",
     icon: "status-track",
@@ -275,6 +283,8 @@ export const features: Feature[] = [
   },
   {
     slug: "recapitulatif-transmission",
+    metaDescription:
+      "Avant de valider, ClairDossier présente un récapitulatif complet du dossier : vous relisez, corrigez si besoin, puis l'enregistrez dans votre compte.",
     title: "Récapitulatif avant transmission",
     shortTitle: "Récapitulatif",
     icon: "ai-brief",

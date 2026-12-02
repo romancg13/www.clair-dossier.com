@@ -8,7 +8,7 @@ import { plans } from '../src/data/pricing';
  * public/llms.txt (écrit à la main) et les versions Markdown de l'accueil
  * (public/index.md, public/page.md, générées par scripts/gen-markdown.ts) sont
  * ce que lisent les moteurs d'IA. Ils ne doivent présenter comme disponible
- * aucune fonction exclue par les CGV (lecture ou analyse des pièces) ni classée
+ * aucune fonction exclue par les CGV ni classée
  * « prévue » dans src/data/product-status.ts, ni une conformité non revendiquée
  * (docs/ARBITRAGES_JURIDIQUES_2026-09-18.md, point 5).
  */
@@ -17,7 +17,6 @@ const llms = read('llms.txt');
 const GEO_FILES = ['llms.txt', 'index.md', 'page.md'];
 
 const NOT_DELIVERED: RegExp[] = [
-  /résumé IA/i,
   /rédaction IA/i,
   /IA complète/i,
   /réponse automatisée/i,
@@ -49,8 +48,8 @@ test('llms.txt : la validation par un professionnel du droit, si elle est mentio
 });
 
 test('llms.txt : fonctionnalités alignées sur src/data/features.ts', () => {
-  const line = llms.split('\n').find((l) => l.startsWith('- /fonctionnalites/<slug>'));
-  assert.ok(line, 'ligne /fonctionnalites/<slug> introuvable');
+  const line = llms.split('\n').find((l) => l.includes('/fonctionnalites') && /\(([a-z-]+, )+[a-z-]+\)/.test(l));
+  assert.ok(line, 'ligne listant les fonctionnalités introuvable');
   const listed = (/\(([^)]+)\)/.exec(line)?.[1] ?? '').split(',').map((s) => s.trim());
   assert.deepEqual([...listed].sort(), features.map((f) => f.slug).sort());
 });

@@ -88,5 +88,5 @@ export const organiserUnDossier: BlogPostInput = {
     },
   ],
   sources: [SRC.cpc9, SRC.codeCivil1366, SRC.cnilGuideSecurite2024],
-  relatedSlugs: ['conservation-documents', 'preparer-rendez-vous-avocat', 'rgpd-legaltech'],
+  relatedSlugs: ['conservation-documents', 'preparer-rendez-vous-avocat', 'kit-documentaire-checklists'],
 };

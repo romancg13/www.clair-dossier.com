@@ -6,7 +6,11 @@
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="theme-color" content="#0d1b3d" />
     <title>ClairDossier — Téléchargement du deck d'investissement</title>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <style>
       :root { color-scheme: light; }
       body {
@@ -71,12 +75,6 @@
         Ou <a href="/investisseurs/clairdossier-pitch-deck.pdf">consulter le deck dans le navigateur</a>.
       </p>
     </main>
-    <script>
-      // Déclenche le téléchargement une seule fois, sans quitter la page.
-      window.addEventListener('DOMContentLoaded', function () {
-        var link = document.getElementById('dl');
-        if (link && typeof link.click === 'function') link.click();
-      });
-    </script>
+    <script src="/investisseurs/telecharger-pitch-deck/telecharger.js"></script>
   </body>
 </html>

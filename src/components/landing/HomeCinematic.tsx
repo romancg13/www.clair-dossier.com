@@ -3,34 +3,38 @@ import { homeFaq } from '../../data/faq';
 import { FaqBlock } from '../sections/FaqBlock';
 import { HeroCinematic } from './HeroCinematic';
 import { StoryScene } from './StoryScene';
-import { ChapterStructure } from './ChapterStructure';
-import { ChapterDeadlines } from './ChapterDeadlines';
-import { ChapterOverview } from './ChapterOverview';
+import { DemoParcours } from './DemoParcours';
+import { AssistantChapter, AutomationChapter, SuiviChapter } from './ProductChapters';
 import { TrustChapter } from './TrustChapter';
 import { PricingCinematic } from './PricingCinematic';
 import { FinalCinematic } from './FinalCinematic';
 import { OffreClairNova } from './OffreClairNova';
 
 /**
- * Accueil — cinq sections (UX simplifiée, 2026-11-04) :
- *   1. Hero
- *   2. Comment ça fonctionne : trois gestes (déposer, organiser, suivre)
- *   3. Le résultat concret : la page dossier, trois informations
- *   4. Sécurité et confiance : faits vérifiables + liens
- *   5. Offres et action : tarifs (gelés), questions fréquentes, CTA final
+ * Accueil « ClairDossier Ultra-Tech » — vendre le temps gagné :
+ *   1. Hero : promesse, deux CTA, mention courte du pilote, aperçu des six documents,
+ *      couche 3D d'origine (HeroScene) en amélioration progressive (V3)
+ *   2. Séquence cinématique (V3, StoryScene) : documents dispersés → traitement →
+ *      organisation → analyse → dossier actualisé → résultats disponibles
+ *   3. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
+ *   4. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
+ *   5. ClairDossier IA : capacités réelles, limites, pilote
+ *   6. Suivi des dossiers
+ *   7. Sécurité
+ *   8. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, appel final (signature)
  *
- * Montée derrière le flag HOME_CINEMATIC (src/lib/flags.ts) depuis
- * src/pages/Home.tsx, dont la composition historique reste intacte.
- * Chapitres déplacés sur /fonctionnalites avec leurs animations : suivi
- * (ChapterTimeline), transmission, bento, avant / avec, pour qui.
+ * Une seule séquence épinglée (StoryScene, ordinateur uniquement) ; la 3D n'est
+ * jamais sur le chemin critique (CinematicGate). Le nom du fichier est conservé
+ * (drapeau HOME_CINEMATIC, src/pages/Home.tsx).
+ * Décisions et preuves : docs/homepage/SUIVI_ULTRATECH.md (V2 : textes simplifiés ;
+ * V3 : cinématiques historiques réintégrées).
  */
 
-// Aligné sur src/pages/Home.tsx (composition historique) — ne pas diverger.
 const softwareSchema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'ClairDossier',
-  applicationCategory: 'LegalService',
+  applicationCategory: 'BusinessApplication',
   operatingSystem: 'Web',
   offers: {
     '@type': 'Offer',
@@ -39,11 +43,11 @@ const softwareSchema = {
     description: 'Création de compte gratuite, abonnement à partir de 19 €/mois HT.',
   },
   description:
-    'Plateforme legaltech française. Transforme les demandes juridiques en dossiers structurés, suivis et transmis par l\'utilisateur.',
+    'Espace privé qui centralise et organise les documents d’un dossier administratif ou juridique, ses échéances et ses résultats. Analyse automatique en ouverture progressive, sur acceptation expresse.',
 };
 
-const HOME_FAQ_IDS = ['donnees-securisees', 'refus-avocat', 'obligation-avocat', 'export-possible'];
-const faqEntries = homeFaq.filter((entry) => HOME_FAQ_IDS.includes(entry.id));
+const HOME_FAQ_IDS = ['analyse-automatique', 'refus-avocat', 'donnees-securisees', 'export-possible', 'obligation-avocat'];
+const faqEntries = HOME_FAQ_IDS.map((id) => homeFaq.find((entry) => entry.id === id)).filter((e) => e !== undefined);
 
 const faqSchema = {
   '@context': 'https://schema.org',
@@ -55,40 +59,33 @@ const faqSchema = {
   })),
 };
 
+const HOME_TITLE = 'ClairDossier — Dossiers juridiques organisés, temps retrouvé';
+const HOME_DESCRIPTION =
+  'ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive.';
+
 export function HomeCinematic() {
   return (
     <>
-      <Seo
-        title="ClairDossier — Vos dossiers administratifs et juridiques, clairs et suivis"
-        description="ClairDossier réunit vos pièces dans un espace privé, structure votre dossier administratif ou juridique en cinq étapes, affiche vos échéances et ne transmet rien sans votre validation. Pour PME, artisans, indépendants et professions libérales."
-        path="/"
-        jsonLd={[orgSchema, websiteSchema, softwareSchema, faqSchema]}
-      />
+      <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" jsonLd={[orgSchema, websiteSchema, softwareSchema, faqSchema]} />
 
       {/* Bandeau partenaire ClairNova (DROIT10_2026) : dans le flux, sous la navigation, avant la Hero. */}
       <OffreClairNova />
 
       <HeroCinematic />
+      <StoryScene />
+      <DemoParcours />
+      <AutomationChapter />
+      <AssistantChapter />
+      <SuiviChapter />
 
-      {/* Comment ça fonctionne + le résultat concret — fond cinéma continu */}
-      <div className="cd-cinema cd-grain text-cream-50">
-        <div aria-hidden="true" className="h-40 bg-gradient-to-b from-cream-50 to-transparent" />
-        <StoryScene />
-        <ChapterStructure />
-        <ChapterDeadlines />
-        <ChapterOverview />
-        <div aria-hidden="true" className="h-32 bg-gradient-to-t from-cream-50 to-transparent" />
-      </div>
-
-      {/* Sections claires : rendu différé hors écran (.cd-cv) — aucune ne pilote
-          une animation par sa propre hauteur. */}
-      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 900px' }}>
+      {/* Rendu différé hors écran (.cd-cv) : sections statiques, sans calcul lié au scroll. */}
+      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
         <TrustChapter />
       </div>
       <div className="cd-cv" style={{ containIntrinsicSize: 'auto 1000px' }}>
         <PricingCinematic />
       </div>
-      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 600px' }}>
+      <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
         <FaqBlock entries={faqEntries} />
       </div>
       <FinalCinematic />

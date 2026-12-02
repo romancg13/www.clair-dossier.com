@@ -106,10 +106,13 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          // L'assistant de préchargement de Vite (module virtuel) est partagé par tous les
-          // imports dynamiques : il voyage avec le chunk React, toujours chargé — sinon Rollup
-          // le range dans un chunk différé (three) et force son préchargement partout.
-          if (id.includes('vite/preload-helper')) return 'react';
+          // L'assistant de préchargement de Vite (module virtuel), partagé par tous les imports
+          // dynamiques, vit dans un petit chunk à lui (1 ko) :
+          // - dans le chunk React, l'entrée minimale (src/main.tsx) tirerait React avant le
+          //   premier affichage ;
+          // - dans le chunk d'entrée, chaque import dynamique hériterait de la feuille d'entrée
+          //   (déjà en ligne dans chaque page, scripts/prerender.ts) et la re-téléchargerait en <link>.
+          if (id.includes('vite/preload-helper')) return 'preload';
           if (id.includes('node_modules')) {
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('/scheduler/')) return 'react';
             // Couche 3D (Phase 4b) : chunk dédié, importé dynamiquement après le LCP.

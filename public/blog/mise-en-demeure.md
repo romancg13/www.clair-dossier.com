@@ -104,7 +104,7 @@ Temps estimé : 20 minutes.
 ## Articles liés
 
 - [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
+- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists)
 - [Médiation ou contentieux : trois critères pour choisir](https://www.clair-dossier.com/blog/mediation-contentieux)
 
 

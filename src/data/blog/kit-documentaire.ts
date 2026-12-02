@@ -9,7 +9,7 @@ import type { BlogPostInput } from './types';
 export const kitDocumentaire: BlogPostInput = {
   slug: 'kit-documentaire-checklists',
   title: 'Kit documentaire : cinq listes de contrôle pour constituer un dossier complet',
-  metaTitle: 'Kit documentaire — cinq checklists pour vos dossiers',
+  metaTitle: 'Kit documentaire : 5 checklists pour vos dossiers',
   metaDescription:
     "Facture impayée, dossier administratif, pièces comptables, dossier client, échéances : cinq listes de contrôle pour réunir les bonnes pièces sans rien oublier.",
   summary:

@@ -1,83 +1,83 @@
 import { Link } from 'react-router-dom';
-import { Reveal, Stagger, StaggerItem } from '../primitives/Reveal';
-import { ArrowRightIcon, AuditIcon, BackupIcon, ComplianceRinIcon, RgpdIcon } from '../icons';
+import { ArrowRightIcon, ComplianceRinIcon, EncryptionIcon, LockIcon, VaultIcon } from '../icons';
 
 /**
- * Sécurité et confiance — quatre faits vérifiables dans le dépôt (règles
- * d'accès en base et test d'accès croisé, stockage privé et liens signés,
- * CGV art. 6, délais RGPD). Le détail daté, y compris ce qui reste « à
- * confirmer » (sous-traitants, localisation), vit sur /securite.
+ * Sécurité — quatre faits vérifiables (src/data/trust.ts, SecurityBlock,
+ * CGV art. 6). Le transfert vers le sous-traitant d'IA est dit explicitement :
+ * « rien ne quitte votre espace » serait faux une fois l'analyse acceptée.
+ * Rendu statique (pas de Reveal) : lisible dans le HTML pré-rendu.
  */
 const FACTS = [
   {
-    Icon: AuditIcon,
+    Icon: LockIcon,
     title: 'Chaque compte est cloisonné',
-    body: 'Un compte ne voit que ses propres dossiers ; l’isolation est appliquée par la base de données.',
+    body: 'Un compte ne voit que ses dossiers. La base de données l’impose.',
   },
   {
-    Icon: BackupIcon,
+    Icon: VaultIcon,
     title: 'Pièces en stockage privé',
-    body: 'Elles s’ouvrent par des liens signés temporaires, jamais par une adresse publique.',
+    body: 'Elles s’ouvrent par des liens temporaires, jamais publics. Échanges chiffrés (HTTPS).',
+  },
+  {
+    Icon: EncryptionIcon,
+    title: 'Données hébergées dans l’UE',
+    body: 'Base de données et pièces à Francfort (Allemagne).',
   },
   {
     Icon: ComplianceRinIcon,
-    title: 'Rien ne part sans vous',
-    body: 'Aucun envoi automatique à un tiers : vous transmettez le dossier vous-même.',
-  },
-  {
-    Icon: RgpdIcon,
-    title: 'Vos droits RGPD',
-    body: 'Accès, export et suppression de vos données sur demande, sous 30 jours.',
+    title: 'L’IA seulement avec votre accord',
+    body: 'Analyse confiée à Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types. Seulement si vous l’acceptez, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
   },
 ];
 
 export function TrustChapter() {
   return (
-    <Reveal as="section" id="confiance" className="border-y hairline bg-cream-100/40">
-      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12 lg:py-32">
+    <section id="confiance" aria-labelledby="confiance-titre" className="border-y hairline bg-cream-100/40">
+      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12 lg:py-28">
         <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
-          <div className="lg:sticky lg:top-28 lg:self-start">
-            <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Sécurité &amp; confiance</p>
-            <h2 className="mt-3 font-display text-[clamp(2.1rem,4.4vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.015em] text-navy-900">
+          <div>
+            <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Sécurité</p>
+            <h2 id="confiance-titre" className="mt-3 font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.05] tracking-[-0.015em] text-navy-900">
               Un espace privé, sous votre contrôle.
             </h2>
-            <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-500">
-              Le détail, daté, est sur le centre de confiance.
+            <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-600">
+              Accès, export ou suppression de vos données sur demande, sous 30 jours. Conditions :{' '}
+              <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+                CGV
+              </Link>{' '}
+              et{' '}
+              <Link to="/politique-confidentialite" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+                politique de confidentialité
+              </Link>
+              .
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                to="/securite"
-                className="group inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
-              >
-                Centre de confiance
-                <ArrowRightIcon width={14} height={14} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
-              </Link>
-              <Link
-                to="/etat-du-produit"
-                className="border-b hairline-gold text-sm font-medium text-navy-900 transition-colors hover:text-gold-700"
-              >
-                État du produit, daté
-              </Link>
-            </div>
+            <p className="mt-3 max-w-lg text-base leading-relaxed text-slate-600">
+              ClairDossier n’est pas un cabinet d’avocats et ne donne pas de conseil juridique.
+            </p>
+            <Link
+              to="/securite"
+              className="group mt-8 inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
+            >
+              Centre de confiance
+              <ArrowRightIcon width={14} height={14} strokeWidth={2} className="transition-transform group-hover:translate-x-0.5" />
+            </Link>
           </div>
 
-          <Stagger inView className="divide-y hairline border-y hairline sm:grid sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 sm:border-y-0">
+          <ul className="divide-y divide-navy-900/8 border-y border-navy-900/8 sm:grid sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 sm:border-y-0">
             {FACTS.map((item) => (
-              <StaggerItem key={item.title} className="sm:border-b sm:hairline">
-                <div className="flex gap-4 py-6">
-                  <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md bg-white text-navy-900 ring-1 ring-navy-900/8">
-                    <item.Icon width={18} height={18} />
-                  </span>
-                  <div>
-                    <h3 className="font-display text-lg font-semibold leading-snug text-navy-900">{item.title}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{item.body}</p>
-                  </div>
+              <li key={item.title} className="flex gap-4 py-6 sm:border-b sm:border-navy-900/8">
+                <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md bg-white text-navy-900 ring-1 ring-navy-900/8">
+                  <item.Icon width={18} height={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="font-display text-lg font-semibold leading-snug text-navy-900">{item.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{item.body}</p>
                 </div>
-              </StaggerItem>
+              </li>
             ))}
-          </Stagger>
+          </ul>
         </div>
       </div>
-    </Reveal>
+    </section>
   );
 }

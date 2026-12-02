@@ -113,7 +113,7 @@ export function Pricing() {
     <>
       <Seo
         title="Tarifs"
-        description="Sept formules ClairDossier, de l'indépendant à l'entreprise : Essentiel, Entrepreneur, Business PME 20/50, Pro, Premium et offre sur-mesure. Compte gratuit, sans engagement. −10 % en annuel."
+        description="Sept formules ClairDossier, de l'indépendant à l'entreprise. Compte gratuit, abonnement sans engagement, −10 % en facturation annuelle."
         path="/tarifs"
         jsonLd={[
           breadcrumbSchema([

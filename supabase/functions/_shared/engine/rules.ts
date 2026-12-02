@@ -4,6 +4,7 @@
 // Il ne lit pas les scans ni les photos (lecture visuelle = fournisseur IA).
 import type { PreparedPiece } from './reading.ts';
 import type { AnalysisOutput, ExtractionOutput } from './schemas.ts';
+import { uniqueEvidence } from '../analysis-model.ts';
 import { capitalize, findAmounts, findDates, fold, frEuro, frLongDate, pdfParagraphs, sentences, shortLabel, squash, tidy, type DateHit } from './text-rules.ts';
 
 type Quote = { page: number | null; locator: string | null; quote: string };
@@ -379,8 +380,16 @@ export function consolidateByRules(input: ConsolidationInput): AnalysisOutput {
     }
   }
   const dedup = new Map<string, AnalysisOutput['deadlines'][number]>();
-  // À date égale, l'échéance du client prime sur celle demandée au tiers.
-  for (const d of [...deadlines].sort((a, b) => Number(askedOfThird.has(a)) - Number(askedOfThird.has(b)))) if (!dedup.has(`${d.date}|${d.kind}`)) dedup.set(`${d.date}|${d.kind}`, d);
+  // À date, nature et libellé égaux, l'échéance du client prime sur celle demandée au tiers. Le libellé est
+  // dans la clé : deux échéances distinctes du même jour restent deux échéances, chacune avec ses sources.
+  // Même échéance dans plusieurs pièces : on garde l'objet retenu (askedOfThird repose sur son identité)
+  // et on y réunit les preuves des autres pièces.
+  for (const d of [...deadlines].sort((a, b) => Number(askedOfThird.has(a)) - Number(askedOfThird.has(b)))) {
+    const k = `${d.date}|${d.kind}|${squash(fold(d.title))}`;
+    const kept = dedup.get(k);
+    if (!kept) dedup.set(k, d);
+    else kept.evidence = uniqueEvidence([...kept.evidence, ...d.evidence]);
+  }
   const dl = [...dedup.values()].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
   const nextConfirmed = dl.find((d) => d.kind === 'mentioned' && !askedOfThird.has(d) && d.date && d.date >= today);
 

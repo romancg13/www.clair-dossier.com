@@ -1,6 +1,6 @@
 ---
 title: "Préparer un dossier prud'homal : la chronologie qui fait la différence"
-description: "Pourquoi la chronologie compte autant que les arguments en prud'hommes. Méthode, pièges classiques et exemple illustré."
+description: "Pourquoi la chronologie compte autant que les arguments en prud'hommes : méthode en trois temps, pièges classiques et exemple illustré."
 date: 2026-05-12
 author: Rédaction ClairDossier
 category: Droit social

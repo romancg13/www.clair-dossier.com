@@ -14,6 +14,7 @@ import { prerender } from 'react-dom/static';
 import { StaticRouter } from 'react-router-dom';
 import App, { preloadAllRoutes } from './App';
 import { AuthProvider } from './lib/auth';
+import { routerBasename } from './lib/base-path';
 import { setSsrSeoCollector, type CollectedSeo } from './lib/seo';
 
 // Toutes les pages sont résolues AVANT tout rendu : aucune frontière
@@ -27,7 +28,7 @@ export async function render(url: string): Promise<{ html: string; seo: Collecte
   });
   const app = (
     <StrictMode>
-      <StaticRouter location={url}>
+      <StaticRouter location={url} basename={routerBasename(import.meta.env.BASE_URL)}>
         <AuthProvider>
           <App />
         </AuthProvider>
