@@ -174,17 +174,15 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
 }
 
 /**
- * Date « mentionnée » du modèle lue dans la pièce citée sous un seul libellé (événement, date d'acte, audience lue comme
- * événement) : clé du libellé de la lecture, stable d'une synthèse à l'autre, l'ancienne clé du modèle gardée en alias.
- * Une suppression ou une coche faite sous cette ligne n'est pas perdue quand le modèle reformule. Plusieurs libellés lus
- * ce jour-là : aucun choix (clé du modèle).
+ * Date « mentionnée » du modèle lue sous un seul libellé dans tout le dossier ce jour-là (événement, date d'acte, audience
+ * lue comme événement) : clé du libellé de la lecture, stable d'une synthèse à l'autre quelle que soit la pièce citée,
+ * l'ancienne clé du modèle gardée en alias. Une suppression ou une coche faite sous cette ligne n'est pas perdue quand le
+ * modèle reformule. Plusieurs libellés lus ce jour-là (dans une ou plusieurs pièces) : aucun choix (clé du modèle).
  */
 function readingTitle(m: AnalysisDeadline, written?: WrittenDates): AnalysisDeadline {
   if (m.kind !== 'mentioned' || !m.date || !(written instanceof Map)) return m;
   const labels = new Map<string, string>();
-  for (const id of new Set(m.evidence.map((e) => e.document_id))) {
-    for (const l of written.get(`${id}|${m.date}`) ?? []) labels.set(deadlineKey(l, m.date), l);
-  }
+  for (const [k, ls] of written) if (k.endsWith(`|${m.date}`)) for (const l of ls) labels.set(deadlineKey(l, m.date), l);
   if (labels.size !== 1) return m;
   const [[key, title]] = [...labels];
   const own = deadlineKey(m.title, m.date);
@@ -256,8 +254,9 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
 
 /**
  * Rapprochement d'une révision précédente gardé : une mention du modèle (sans pièce de lecture) dont une clé était
- * l'ancienne clé (alias) d'une échéance lue du même jour y reste rattachée. Un doute nouveau (autre page citée) ne la
- * refait pas ligne à part sous cette ancienne clé (une suppression ou une coche faite sur l'échéance lue tient).
+ * l'ancienne clé (alias) d'une échéance lue du même jour, et qui cite l'une de ses pièces, y reste rattachée. Un doute
+ * nouveau (autre page citée) ne la refait pas ligne à part sous cette ancienne clé (une suppression ou une coche faite sur
+ * l'échéance lue tient). Une mention d'une autre pièce sous le même libellé générique reste une échéance à part.
  */
 function keepPreviousTwins(deadlines: AnalysisDeadline[], byOwn: Map<string, string[]>): AnalysisDeadline[] {
   const keyOf = (d: AnalysisDeadline) => deadlineKey(d.title, d.date!);
@@ -266,7 +265,8 @@ function keepPreviousTwins(deadlines: AnalysisDeadline[], byOwn: Map<string, str
   const absorbed = new Map<AnalysisDeadline, AnalysisDeadline[]>();
   const rest = deadlines.filter((d) => {
     if (!isCalendarDeadline(d) || d.documents) return true;
-    const p = [keyOf(d), ...(d.aliases ?? [])].map((k) => holderOf.get(k)).find((h) => h && h !== d && h.date === d.date);
+    const p = [keyOf(d), ...(d.aliases ?? [])].map((k) => holderOf.get(k))
+      .find((h) => h && h !== d && h.date === d.date && d.evidence.some((e) => h.documents!.includes(e.document_id) || h.evidence.some((x) => x.document_id === e.document_id)));
     if (!p) return true;
     absorbed.set(p, [...(absorbed.get(p) ?? []), d]);
     return false;

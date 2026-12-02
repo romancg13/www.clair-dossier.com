@@ -543,3 +543,38 @@ test('rapprochement d’une révision précédente gardé : un doute nouveau (au
   assert.deepEqual(planDeadlineRows(rows, [], [KP]).write, []);
   assert.deepEqual(planDeadlineRows(rows, [{ ai_key: KP, user_edited: true, done: true }], []).write, []);
 });
+
+test('rapprochement gardé : jamais une échéance d’une autre pièce absorbée sous un ancien libellé générique', () => {
+  const A = { document_id: 'A', data: { dates: [date({ date: '2027-03-31', label: 'Échéance facture n° 12' })] } };
+  const C = { document_id: 'C', data: { dates: [date({ date: '2027-03-31', label: 'Exigibilité facture n° 57', kind: 'event_date' })] } };
+  const m = (title: string, doc: string) => ({ title, date: '2027-03-31', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, evidence: [{ document_id: doc, page: 2, quote: 'q' }] });
+  const KA = deadlineKey('Échéance facture n° 12', '2027-03-31');
+  const piecesN = deadlinesFromExtractions([A], names);
+  const modelN = [m('Paiement de la facture', 'A')];
+  const revN = mergeDeadlines(modelN, piecesN, readingDates([A]));
+  assert.deepEqual(aiDeadlineRows(revN).map((r) => [r.ai_key, r.aliases]), [[KA, [deadlineKey('Paiement de la facture', '2027-03-31')]]]);
+  const pieces = deadlinesFromExtractions([A, C], names);
+  for (const model of [[m('Paiement de la facture n° 12', 'A'), m('Paiement de la facture', 'C')], [m('Paiement de la facture', 'C')]]) {
+    const next = carryAliases(mergeDeadlines(model, pieces, readingDates([A, C])), { deadlines: revN, model_deadlines: modelN }, pieces);
+    const rows = aiDeadlineRows(next);
+    assert.equal(rows.length, 2, 'facture 57 gardée à part');
+    const write = planDeadlineRows(rows, [{ ai_key: KA, user_edited: true, done: true }], []).write;
+    assert.equal(write.length, 1, 'facture 12 faite : la facture 57 reste ouverte');
+    assert.notEqual(write[0], KA);
+  }
+});
+
+test('date lue sous deux libellés dans deux pièces : clé du modèle, stable quelle que soit la pièce citée', () => {
+  const x = [
+    { document_id: 'A', data: { dates: [date({ date: '2027-03-10', label: 'Audience du 10 mars 2027', kind: 'event_date', nature: 'audience' })] } },
+    { document_id: 'C', data: { dates: [date({ date: '2027-03-10', label: 'Audience de plaidoirie fixée', kind: 'event_date', nature: 'audience' })] } },
+  ];
+  const pieces = deadlinesFromExtractions(x, names);
+  const written = readingDates(x);
+  const m = (doc: string) => ({ title: 'Audience de plaidoirie', date: '2027-03-10', kind: 'mentioned' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: doc, page: 2, quote: 'q' }] });
+  const revN = mergeDeadlines([m('A')], pieces, written);
+  const [KN] = aiDeadlineRows(revN).map((r) => r.ai_key);
+  const next = carryAliases(mergeDeadlines([m('C')], pieces, written), { deadlines: revN, model_deadlines: [m('A')] }, pieces);
+  assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [], [KN]).write, [], 'supprimée : jamais recréée');
+  assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [{ ai_key: KN, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
+});
