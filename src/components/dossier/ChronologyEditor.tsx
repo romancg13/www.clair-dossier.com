@@ -11,6 +11,8 @@ type Props = {
 
 type Filter = "tous" | "evenements" | "documents" | "corrigees";
 const ESSENTIAL = 5;
+/** Chronologie complète affichée par paliers : recherche et filtres portent toujours sur la liste entière. */
+const PALIER = 50;
 
 /**
  * Chronologie éditable et tracée : chaque correction (date retenue, masquage)
@@ -28,6 +30,7 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
   const [error, setError] = useState<string | null>(null);
   // Premier niveau : les jalons essentiels. Recherche, filtres et corrections au second niveau.
   const [full, setFull] = useState(false);
+  const [limit, setLimit] = useState(PALIER);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -43,7 +46,7 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
     const facts = visible.filter((e) => e.kind === "event_date");
     return (facts.length >= 3 ? facts : visible).slice(-ESSENTIAL);
   }, [events]);
-  const list = full ? shown : essential;
+  const list = full ? shown.slice(0, limit) : essential;
 
   const start = (e: RetainedEvent) => {
     setEditing(e.key);
@@ -81,9 +84,9 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
         {full && (
           <div className="flex flex-wrap gap-2">
             <label className="sr-only" htmlFor="chrono-q">Rechercher un événement</label>
-            <input id="chrono-q" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher…" className="w-40 rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900" />
+            <input id="chrono-q" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PALIER); }} placeholder="Rechercher…" className="w-40 rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900" />
             <label className="sr-only" htmlFor="chrono-f">Filtrer</label>
-            <select id="chrono-f" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900">
+            <select id="chrono-f" value={filter} onChange={(e) => { setFilter(e.target.value as Filter); setLimit(PALIER); }} className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900">
               <option value="tous">Tous</option>
               <option value="evenements">Événements</option>
               <option value="documents">Dates des documents</option>
@@ -161,6 +164,11 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
         })}
         {list.length === 0 && <li className="py-3 text-sm text-slate-500">{full ? "Aucun événement pour ce filtre." : "Aucun événement daté pour le moment."}</li>}
       </ol>
+      {full && shown.length > limit && (
+        <button type="button" onClick={() => setLimit((n) => n + PALIER)} className="mt-3 mr-2 rounded-full border hairline-strong px-4 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100">
+          {`Afficher ${Math.min(PALIER, shown.length - limit)} de plus (${shown.length - limit} restant${shown.length - limit > 1 ? "s" : ""})`}
+        </button>
+      )}
       {events.length > 0 && (
         <button type="button" onClick={() => setFull((v) => !v)} aria-expanded={full} className="mt-3 rounded-full border hairline-strong px-4 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100">
           {full ? "Revenir aux jalons essentiels" : `Voir toute la chronologie (${events.length})${canEdit ? " et corriger une date" : ""}`}

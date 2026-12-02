@@ -3658,5 +3658,224 @@ console.log('\nPièces identiques : lecture reprise sans appel payé (2026113017
   });
 }
 
+console.log('\nPerf — reprise des pauses de plafond, lecture par règles hors quota, index des réceptions (20261205110000 → 20261205130000)');
+{
+  const lire = (dossier, f) => readFileSync(join(root, 'supabase', dossier, f), 'utf8');
+  const REPRISE = lire('migrations', '20261205110000_ia_reprise_quota.sql');
+  const REPRISE_RETOUR = lire('rollback', '20261205110000_ia_reprise_quota.down.sql');
+  const REGLES = lire('migrations', '20261205120000_ia_regles_hors_quota.sql');
+  const REGLES_RETOUR = lire('rollback', '20261205120000_ia_regles_hors_quota.down.sql');
+  const INDEX = lire('migrations', '20261205130000_index_inbound_emails_dossier.sql');
+  const INDEX_RETOUR = lire('rollback', '20261205130000_index_inbound_emails_dossier.down.sql');
+  await asSuperuser();
+  // Des blocs précédents ont rejoué 20261130170000 (ai_usage_record) : état de production = ces migrations en dernier.
+  await db.exec(REGLES);
+  await db.exec(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+
+  const reprendre = async () => { await asSuperuser(); return (await q('select public.ai_resume_quota_paused() as n'))[0].n; };
+  const ouverts = async (doc) => {
+    await asSuperuser();
+    return (await q(`select count(*)::int as n from public.ai_jobs where document_id = $1 and kind = 'extract' and status in ('queued', 'running')`, [doc]))[0].n;
+  };
+  const moisDernier = `date_trunc('month', now()) - interval '3 days'`;
+  /** Dossier activé dont toutes les lectures sont en échec, avec le motif donné pour chaque pièce. */
+  const dossierEnPause = async (u, titre, motifs) => {
+    await subscribe(u, 'essentiel', { status: 'active' }); // 50 pages par mois
+    const d = await insertDossier(u, { title: titre });
+    await asUser(u);
+    await q(`select public.enable_ai_processing($1, 'ia-2026-11')`, [d]);
+    const pieces = [];
+    for (const [i, motif] of motifs.entries()) pieces.push({ id: await addPiece(u, d, `p${i}.pdf`), motif });
+    await asSuperuser();
+    for (const p of pieces) {
+      await q(`update public.ai_jobs set status = 'failed', attempts = 1, last_error = $2, lease_until = null,
+                      created_at = ${moisDernier}, updated_at = ${moisDernier}, finished_at = ${moisDernier}
+                where document_id = $1 and kind = 'extract'`, [p.id, p.motif]);
+    }
+    await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where dossier_id = $1 and kind = 'consolidate'`, [d]);
+    return { d, pieces: pieces.map((p) => p.id) };
+  };
+  const PAGES = 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés';
+
+  const R = await newUser('reprise-quota@test.fr');
+  const { d: DR, pieces: [pPause, pLue, pEssai, pSupprimee, pRefus] } = await dossierEnPause(R, 'Reprise des pauses', [
+    PAGES, PAGES, 'BUDGET: essai gratuit (BUDGET_ESSAI_EPUISE) — traitement suspendu, documents et résultats conservés',
+    PAGES, 'refus du modèle',
+  ]);
+  // Pièce lue depuis la pause, et pièce mise à la corbeille.
+  await asService();
+  await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, cost_cents) values ($1, $2, $3, 'ok', 'modele-test', 1, 0)`, [DR, R, pLue]);
+  await asSuperuser();
+  await q('update public.dossier_documents set deleted_at = now() where id = $1', [pSupprimee]);
+  await q(`update public.ai_jobs set status = 'cancelled', finished_at = now() where dossier_id = $1 and kind = 'consolidate' and status = 'queued'`, [DR]);
+
+  // Compte dont le quota est encore épuisé ce mois-ci (50 pages lues).
+  const R2 = await newUser('reprise-epuise@test.fr');
+  const { d: DR2, pieces: [pEpuise] } = await dossierEnPause(R2, 'Quota épuisé', [PAGES]);
+  await asSuperuser();
+  await q(`insert into public.ai_usage_ledger (user_id, dossier_id, kind, pages, model) values ($1, $2, 'lecture', 50, 'modele-test')`, [R2, DR2]);
+
+  await test('reprise : seule la pièce encore présente, non lue, en pause de plafond d’un compte avec du quota repart en lecture', async () => {
+    assert.equal(await reprendre(), 1);
+    assert.deepEqual(
+      [await ouverts(pPause), await ouverts(pLue), await ouverts(pEssai), await ouverts(pSupprimee), await ouverts(pRefus), await ouverts(pEpuise)],
+      [1, 0, 0, 0, 0, 0], 'lue depuis, essai gratuit, à la corbeille, échec ordinaire, quota épuisé : rien');
+    assert.equal(await openJobs(DR, 'consolidate'), 1, 'synthèse redemandée une fois');
+    assert.equal(await openJobs(DR2, 'consolidate'), 0);
+    // Aucun travail existant n'est réécrit : l'historique des pauses reste lisible.
+    assert.equal((await q(`select count(*)::int as n from public.ai_jobs where dossier_id = $1 and kind = 'extract' and status = 'failed'`, [DR]))[0].n, 5);
+    // Aucun plafond touché : le quota du compte épuisé refuse toujours une page.
+    await asService();
+    assert.equal((await q('select public.ai_quota_allows_pages($1, 1) as a', [R2]))[0].a, false);
+  });
+
+  await test('reprise : deux appels ne créent aucun doublon ; un quota renouvelé (mois suivant) reprend la pièce', async () => {
+    assert.equal(await reprendre(), 0, 'le dernier travail de la pièce est désormais en file');
+    assert.equal(await ouverts(pPause), 1);
+    assert.equal((await q(`select count(*)::int as n from public.ai_jobs where document_id = $1 and kind = 'extract'`, [pPause]))[0].n, 2);
+    // Mois suivant pour le compte épuisé : sa consommation passe au mois précédent.
+    await q(`update public.ai_usage_ledger set created_at = ${moisDernier} where user_id = $1`, [R2]);
+    assert.equal(await reprendre(), 1);
+    assert.deepEqual([await ouverts(pEpuise), await ouverts(pPause)], [1, 1]);
+    assert.equal(await reprendre(), 0);
+  });
+
+  await test('reprise : la pièce remise en pause par le worker repart au passage suivant ; dossier clos → rien', async () => {
+    await asSuperuser();
+    await q(`update public.ai_jobs set status = 'failed', finished_at = now(), last_error = $2 where document_id = $1 and status = 'queued'`, [pPause, PAGES]);
+    assert.equal(await reprendre(), 1);
+    assert.equal(await ouverts(pPause), 1);
+    await q(`update public.ai_jobs set status = 'failed', finished_at = now(), last_error = $2 where document_id = $1 and status = 'queued'`, [pPause, PAGES]);
+    await q(`update public.ai_jobs set status = 'cancelled' where dossier_id = $1 and status in ('queued', 'running')`, [DR]);
+    await q(`update public.dossiers set status = 'archive' where id = $1`, [DR]);
+    assert.equal((await q('select public.dossier_is_closed($1) as c', [DR]))[0].c, true);
+    await reprendre();
+    assert.equal(await ouverts(pPause), 0, 'ai_enqueue garde ses contrôles (dossier clos)');
+  });
+
+  await test('reprise : réservée au serveur (ni client ni anonyme) ; retour arrière puis réinstallation rejouables', async () => {
+    await asUser(R);
+    await rejects(q('select public.ai_resume_quota_paused()'), /permission denied/);
+    await asAnon();
+    await rejects(q('select public.ai_resume_quota_paused()'), /permission denied/);
+    await asSuperuser();
+    const [f] = await q(`select p.prosecdef as definer, p.proconfig as config from pg_proc p where p.oid = 'public.ai_resume_quota_paused()'::regprocedure`);
+    assert.equal(f.definer, true);
+    assert.ok(f.config.some((c) => c.startsWith('search_path=')), 'search_path fixé');
+    await db.exec(REPRISE_RETOUR);
+    await db.exec(REPRISE_RETOUR);
+    assert.equal((await q(`select to_regprocedure('public.ai_resume_quota_paused()') as f`))[0].f, null);
+    await db.exec(REPRISE);
+    await db.exec(REPRISE);
+    assert.equal(await reprendre(), 0);
+  });
+
+  // ── Lecture par règles : hors quota de pages ─────────────────────────────
+  const L = await newUser('regles-quota@test.fr');
+  await subscribe(L, 'essentiel', { status: 'active' });
+  const DL = await insertDossier(L, { title: 'Lecture par règles' });
+  const [L1, L2, L3] = [await addPiece(L, DL, 'r1.pdf'), await addPiece(L, DL, 'r2.pdf'), await addPiece(L, DL, 'r3.pdf')];
+  // Une relecture = horodatage renouvelé (le worker écrit new Date()). L'horloge de PGlite est à la
+  // milliseconde : deux écritures rapprochées auraient le même created_at et le registre y verrait, à
+  // raison, une simple mise à jour. On force donc un horodatage strictement postérieur.
+  const ecrireLecture = async (doc, model, pages, cost = 0) => {
+    await asService();
+    await q(`insert into public.ai_extractions (dossier_id, user_id, document_id, status, model, pages, cost_cents, created_at)
+             values ($1, $2, $3, 'ok', $4, $5, $6, clock_timestamp())
+             on conflict (document_id) do update set model = excluded.model, pages = excluded.pages, cost_cents = excluded.cost_cents,
+               created_at = greatest(excluded.created_at, public.ai_extractions.created_at + interval '1 millisecond')`,
+    [DL, L, doc, model, pages, cost]);
+  };
+  const pagesLues = async () => { await asService(); return (await q('select pages_used from public.ai_quota_state($1)', [L]))[0].pages_used; };
+
+  await test('règles : une lecture par règles (sans coût) ne compte aucune page ; une lecture par le modèle compte ; une relecture par le modèle compte', async () => {
+    assert.equal(await pagesLues(), 0);
+    await ecrireLecture(L1, 'regles', 5);
+    assert.equal(await pagesLues(), 0, 'règles : aucune page IA');
+    await ecrireLecture(L2, 'modele-test', 5);
+    assert.equal(await pagesLues(), 5);
+    await ecrireLecture(L1, 'modele-test', 5);
+    assert.equal(await pagesLues(), 10, 'la pièce lue par règles puis par le modèle compte alors');
+    await ecrireLecture(L3, 'regles', 4, 2);
+    assert.equal(await pagesLues(), 14, 'une ligne « regles » qui porte un coût reste comptée');
+  });
+
+  await test('règles : retour arrière (règles comptées comme avant) puis réinstallation', async () => {
+    await asSuperuser();
+    await db.exec(REGLES_RETOUR);
+    await q(`delete from public.ai_extractions where document_id = $1`, [L3]);
+    await ecrireLecture(L3, 'regles', 3);
+    assert.equal(await pagesLues(), 17, 'définition de 20261130170000 rétablie');
+    await asSuperuser();
+    await db.exec(REGLES);
+    await db.exec(REGLES);
+    await ecrireLecture(L3, 'regles', 3);
+    assert.equal(await pagesLues(), 17);
+  });
+
+  // ── Index des réceptions par dossier ─────────────────────────────────────
+  await test('réceptions : index (dossier_id, created_at desc) utilisé — parcours complet sans lui ; retour arrière rejouable', async () => {
+    const E = await newUser('index-receptions@test.fr');
+    const DE = await insertDossier(E, { title: 'Réceptions' });
+    await asSuperuser();
+    await q(`insert into public.inbound_emails (user_id, dossier_id, provider_email_id, created_at)
+             select $1, case when g % 1000 = 0 then $2::uuid end, 'perf-' || g, now() - make_interval(secs => g)
+               from generate_series(1, 5000) g`, [E, DE]);
+    await db.exec('analyze public.inbound_emails');
+    const plan = async () => (await q(`explain select created_at from public.inbound_emails where dossier_id = $1 order by created_at desc limit 1`, [DE]))
+      .map((r) => r['QUERY PLAN']).join('\n');
+    const [idx] = await q(`select indexdef from pg_indexes where schemaname = 'public' and indexname = 'inbound_emails_dossier_created_idx'`);
+    assert.match(idx.indexdef, /\(dossier_id, created_at DESC\)/);
+    assert.doesNotMatch(await plan(), /Seq Scan/);
+    await db.exec(INDEX_RETOUR);
+    await db.exec(INDEX_RETOUR);
+    assert.match(await plan(), /Seq Scan/, 'sans index : parcours de toute la table');
+    await db.exec(INDEX);
+    await db.exec(INDEX);
+    assert.doesNotMatch(await plan(), /Seq Scan/);
+    await q(`delete from public.inbound_emails where provider_email_id like 'perf-%'`);
+  });
+}
+
+console.log('\nPerf — échéance IA supprimée par une personne : jamais recréée (20261205140000)');
+{
+  const lire = (dossier, f) => readFileSync(join(root, 'supabase', dossier, f), 'utf8');
+  const ECARTS = lire('migrations', '20261205140000_echeances_ecartees.sql');
+  const ECARTS_RETOUR = lire('rollback', '20261205140000_echeances_ecartees.down.sql');
+  const U = await newUser('echeances-ecartees@test.fr');
+  const D = await insertDossier(U, { title: 'Échéances écartées' });
+  const ecartees = async () => { await asSuperuser(); return (await q(`select ai_key from public.dossier_deadline_dismissals where dossier_id = $1 order by ai_key`, [D])).map((r) => r.ai_key); };
+  const echeance = async (cle) => {
+    await asSuperuser();
+    return (await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date, ai_key) values ($1, $2, $3, '2026-12-10', $3) returning id`, [D, U, cle]))[0].id;
+  };
+
+  await test('suppression par le client → clé mémorisée ; retrait par le worker ou ligne manuelle → rien ; le client ne lit pas la table', async () => {
+    const ia = await echeance('2026-12-10:paiement-loyer');
+    const perimee = await echeance('2026-12-10:ancienne');
+    await asUser(U);
+    await q(`delete from public.dossier_deadlines where id = $1`, [ia]);
+    await asSuperuser(); // le worker (sans auth.uid) retire une échéance périmée
+    await q(`delete from public.dossier_deadlines where id = $1`, [perimee]);
+    await asUser(U);
+    const [man] = await q(`insert into public.dossier_deadlines (dossier_id, user_id, title, due_date) values ($1, $2, 'Manuelle', '2026-12-11') returning id`, [D, U]);
+    await q(`delete from public.dossier_deadlines where id = $1`, [man.id]);
+    await rejects(q(`select * from public.dossier_deadline_dismissals`), /permission denied/);
+    assert.deepEqual(await ecartees(), ['2026-12-10:paiement-loyer']);
+  });
+
+  await test('suppression du dossier : clés effacées en cascade, aucune erreur ; retour arrière puis réinstallation rejouables', async () => {
+    await asSuperuser();
+    await q(`delete from public.dossiers where id = $1`, [D]);
+    assert.equal((await q(`select count(*)::int as n from public.dossier_deadline_dismissals where dossier_id = $1`, [D]))[0].n, 0);
+    await db.exec(ECARTS_RETOUR);
+    await db.exec(ECARTS_RETOUR);
+    assert.equal((await q(`select to_regclass('public.dossier_deadline_dismissals') as t`))[0].t, null);
+    await db.exec(ECARTS);
+    await db.exec(ECARTS);
+    assert.ok((await q(`select to_regclass('public.dossier_deadline_dismissals') as t`))[0].t);
+  });
+}
+
 console.log(`\n${passed} réussis, ${failed} échoués`);
 process.exit(failed ? 1 : 0);

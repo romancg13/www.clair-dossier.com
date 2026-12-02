@@ -70,7 +70,12 @@ export function AttentionBox({ attention, changes, sinceNote }: Props) {
       {more.length > 0 && (
         <details className="mt-2">
           <summary className="cursor-pointer rounded-lg py-1.5 text-sm font-medium text-slate-600 hover:text-navy-900">
-            {more.length === 1 ? "1 autre point, moins pressant" : `${more.length} autres points, moins pressants`}
+            {/* Un point urgent replié n'est jamais dit « moins pressant ». */}
+            {more.some((i) => i.level === "urgent")
+              ? `${more.length} autre${more.length > 1 ? "s" : ""} point${more.length > 1 ? "s" : ""}`
+              : more.length === 1
+                ? "1 autre point, moins pressant"
+                : `${more.length} autres points, moins pressants`}
           </summary>
           <ul className="mt-2 space-y-2">
             {more.map((it) => (

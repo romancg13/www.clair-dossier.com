@@ -73,6 +73,8 @@ export interface AttentionInput {
   documentNames?: Record<string, string>;
   /** Nombre de points affichés d'emblée ; le reste est replié. */
   max?: number;
+  /** Lecture suspendue : limite mensuelle (reprise au renouvellement) ou essai gratuit (jamais renouvelé, aucune reprise automatique). */
+  paused?: 'limite' | 'essai' | null;
 }
 
 export interface AttentionResult {
@@ -84,6 +86,8 @@ export interface AttentionResult {
 }
 
 export const ATTENTION_MAX = 5;
+/** Seuls champs de l'analyse lus ici (summary_short décide de l'affichage) : l'espace client ne télécharge qu'eux. */
+export const ATTENTION_FIELDS = ['summary_short', 'deadlines', 'facts', 'contradictions', 'missing_items'] as const;
 /** Jalons de rappel d'une échéance proche, en jours. */
 export const NEAR_MILESTONES = [1, 3, 7] as const;
 
@@ -254,7 +258,7 @@ export function buildAttention(input: AttentionInput): AttentionResult {
   });
 
   if (!c.complete) {
-    const todo = c.failed ? 'Redéposer les pièces en échec dans un format lisible (PDF, photo nette).' : c.pending ? 'Aucune action de votre part : la lecture se poursuit.' : 'Vérifier les pièces non exploitées.';
+    const todo = c.failed ? 'Redéposer les pièces en échec dans un format lisible (PDF, photo nette).' : c.pending ? (input.paused ? 'Lecture suspendue : vos pièces sont conservées.' : 'Aucune action de votre part : la lecture se poursuit.') : 'Vérifier les pièces non exploitées.';
     const parts = [c.pending ? `${c.pending} en attente` : '', c.failed ? `${c.failed} en échec` : '', c.unsupported ? `${c.unsupported} non prise(s) en charge` : ''].filter(Boolean).join(', ');
     items.push({ id: 'analyse_partielle', level: 'important', category: 'analyse_partielle', nature: 'missing', title: `Analyse partielle : ${c.extracted}/${c.total} pièces exploitées${parts ? ` (${parts})` : ''}`, source: 'Couverture documentaire de la dernière analyse', evidence: [], consequence: 'Les conclusions ne tiennent pas compte des pièces non lues et peuvent changer.', action: todo });
   } else if (c.unsupported > 0) {

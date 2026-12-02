@@ -10,6 +10,7 @@
 import { C, CW, Charte, type Cell, type ListBlock, type Piece, type TimelineItem } from './pdf-charte.ts';
 import { buildIcs, deadlineKey, toCsv } from './ai-pipeline.ts';
 import { buildDocx, buildXlsx, type DocBlock } from './office.ts';
+import { parisDay } from './rendus/view.ts';
 import {
   DELIVERABLE_CATALOG,
   KIND_LABEL,
@@ -17,6 +18,7 @@ import {
   applyOverrides,
   coverageLabel,
   frDate,
+  mergeSameDeadlines,
   sources,
   type AnalysisData,
   type CoverageInfo,
@@ -62,7 +64,7 @@ export const MIME = {
 type MergedDeadline = { title: string; date: string | null; time: string | null; origin: string; basis: string; priority: string; sources: string; done: boolean; uid: string };
 
 function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>): MergedDeadline[] {
-  const fromAnalysis = a.deadlines.map((d) => ({
+  const fromAnalysis = mergeSameDeadlines(a.deadlines).map((d) => ({
     title: d.title, date: d.date, time: null as string | null, origin: KIND_LABEL[d.kind], basis: d.basis, priority: d.priority,
     sources: sources(d.evidence, names), done: false, uid: d.date ? deadlineKey(d.title, d.date) : `nd-${deadlineKey(d.title, '0000')}`,
   }));
@@ -79,6 +81,9 @@ function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names:
   }
   return out.sort((x, y) => (x.date ?? '9999').localeCompare(y.date ?? '9999'));
 }
+
+/** État affiché d'une échéance au jour du rendu : une date passée non cochée est « dépassée », pas « à venir ». */
+const deadlineState = (d: MergedDeadline, today: string) => (d.done ? 'terminée' : d.date && d.date < today ? 'dépassée' : 'à venir');
 
 /* ── Rendu PDF : six compositions dans une même charte (pdf-charte.ts) ──── */
 
@@ -303,7 +308,7 @@ async function echeancesPdf(x: Ctx): Promise<Uint8Array> {
         { text: `Source : ${d.sources}`, size: 7.4, color: C.slate, emph: false, before: 2 },
       ],
       [{ text: d.priority, size: 8.4, font: d.priority === 'haute' ? c.f.bold : c.f.reg, color: d.priority === 'haute' ? C.gold700 : C.ink }],
-      [{ text: d.done ? 'terminée' : 'à venir', size: 8.4, color: d.done ? C.slate : C.ink }],
+      [{ text: deadlineState(d, x.today), size: 8.4, color: d.done ? C.slate : C.ink }],
     ]), 'tableau-echeances');
   }
   c.note('Une date calculée ou une hypothèse n’est pas une date juridiquement validée. Le calendrier ICS joint s’importe dans Outlook, Google Agenda ou Calendrier (dates sans heure conservées comme journées entières).');
@@ -340,7 +345,7 @@ function context(input: DeliverableInput): Ctx {
   const stamp = input.generatedAt.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
   const events = applyOverrides(a.events, input.overrides ?? []);
   const deadlines = mergeDeadlines(a, input.deadlineRows, names);
-  const today = input.generatedAt.toISOString().slice(0, 10);
+  const today = parisDay(input.generatedAt); // même jour que la vue web (rendus/view.ts)
   return {
     a, cov, names, stamp, events, deadlines, today,
     pieces: input.pieces,
@@ -428,7 +433,7 @@ export async function buildDeliverables(input: DeliverableInput): Promise<OutFil
   // 5. Échéances et calendrier (PDF + ICS + XLSX)
   files.push({ key: 'echeances', name: name('echeances', 'pdf'), mime: MIME.pdf, bytes: await echeancesPdf(ctx) });
   files.push({ key: 'echeances', name: name('echeances', 'ics'), mime: MIME.ics, bytes: enc.encode(buildIcs(deadlines.filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && !d.done).map((d) => ({ uid: `${d.uid}@clair-dossier.com`, date: d.date!, time: d.time, summary: `${title} — ${d.title}`, description: `${d.origin}. ${d.basis}` })), `ClairDossier — ${title}`, input.generatedAt)) });
-  files.push({ key: 'echeances', name: name('echeances', 'xlsx'), mime: MIME.xlsx, bytes: buildXlsx([{ name: 'Échéances', headers: ['Date', 'Heure', 'Échéance', 'Nature', 'Base / motif', 'Priorité', 'Statut', 'Sources'], rows: deadlines.map((d) => [frDate(d.date), d.time?.slice(0, 5) ?? '', d.title, d.origin, d.basis, d.priority, d.done ? 'terminée' : 'à venir', d.sources]), widths: [12, 8, 40, 32, 44, 10, 10, 36] }]) });
+  files.push({ key: 'echeances', name: name('echeances', 'xlsx'), mime: MIME.xlsx, bytes: buildXlsx([{ name: 'Échéances', headers: ['Date', 'Heure', 'Échéance', 'Nature', 'Base / motif', 'Priorité', 'Statut', 'Sources'], rows: deadlines.map((d) => [frDate(d.date), d.time?.slice(0, 5) ?? '', d.title, d.origin, d.basis, d.priority, deadlineState(d, ctx.today), d.sources]), widths: [12, 8, 40, 32, 44, 10, 10, 36] }]) });
 
   // 6. Relances e-mails (DOCX éditable + PDF) — brouillons uniquement
   const drafts: DocBlock[] = [
