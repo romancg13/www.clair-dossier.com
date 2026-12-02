@@ -146,7 +146,9 @@ const unwritten = (m: AnalysisDeadline, written?: ReadonlySet<string>) =>
  * l'autre ; dans le doute, l'alias est retiré (un doublon visible vaut mieux qu'une échéance effacée).
  */
 export function cleanAliases(deadlines: AnalysisDeadline[]): AnalysisDeadline[] {
-  const own = new Set(deadlines.filter((d) => d.date).map((d) => deadlineKey(d.title, d.date!)));
+  // Clés propres des seules échéances de calendrier (lignes) : une hypothèse du modèle n'est jamais une ligne, elle ne
+  // peut ni être cochée ni écartée ; reprendre un ancien libellé ne doit pas retirer l'alias de l'échéance réelle.
+  const own = new Set(deadlines.filter(isCalendarDeadline).map((d) => deadlineKey(d.title, d.date!)));
   const claims = new Map<string, number>();
   for (const d of deadlines) for (const k of new Set(d.aliases ?? [])) claims.set(k, (claims.get(k) ?? 0) + 1);
   return deadlines.map((d) => {
@@ -177,16 +179,25 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
   // échéance sans lien qui reprendrait un libellé générique).
   // Pièces sources : extraits de preuve ET pièces de lecture (un extrait écarté à la vérification ne coupe pas le lien).
   const docs = (d: AnalysisDeadline) => new Set([...d.evidence.map((e) => e.document_id), ...(d.documents ?? [])]);
-  const successors = new Map<string, { keys: string[]; docs: Set<string> }[]>();
+  const successors = new Map<string, { keys: string[]; docs: Set<string> | null }[]>();
   for (const d of src) {
     if (present.has(keyOf(d))) continue;
     for (const a of d.aliases ?? []) successors.set(a, [...(successors.get(a) ?? []), { keys: [keyOf(d), ...(d.aliases ?? [])], docs: docs(d) }]);
+  }
+  // Délai calculé reformulé par le modèle : même calcul (date, point de départ, durée, régime), un seul de chaque côté.
+  const calc = (d: AnalysisDeadline) => (d.kind === 'computed' && d.computation && d.date ? JSON.stringify([d.date, d.computation.start_date, d.computation.amount, d.computation.unit, d.computation.regime]) : null);
+  const count = (list: AnalysisDeadline[], sig: string) => list.filter((x) => calc(x) === sig).length;
+  for (const d of src) {
+    const sig = calc(d);
+    if (!sig || present.has(keyOf(d)) || count(src, sig) !== 1 || count(next, sig) !== 1) continue;
+    const heir = keyOf(next.find((x) => calc(x) === sig)!);
+    successors.set(heir, [...(successors.get(heir) ?? []), { keys: [keyOf(d), ...(d.aliases ?? [])], docs: null }]);
   }
   return cleanAliases(next.map((d) => {
     if (!d.date) return d;
     const own = keyOf(d);
     const mine = docs(d);
-    const inherited = (successors.get(own) ?? []).filter((s) => [...s.docs].some((id) => mine.has(id))).flatMap((s) => s.keys);
+    const inherited = (successors.get(own) ?? []).filter((s) => !s.docs || [...s.docs].some((id) => mine.has(id))).flatMap((s) => s.keys);
     const aliases = [...new Set([...(d.aliases ?? []), ...(byOwn.get(own) ?? []), ...inherited])].filter((a) => a !== own);
     return aliases.length ? { ...d, aliases } : d;
   }));

@@ -373,3 +373,27 @@ test('copies dont les extraits de preuve sont écartés à la vérification : la
   const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([], p2), { deadlines: rev1, model_deadlines: [] }, p2));
   assert.ok(isFrozen(row, new Set([KA])), 'jamais recréée sous la clé de la copie restante');
 });
+
+test('délai calculé reformulé par le modèle : la suppression ou la case « faite » suivent le même calcul', () => {
+  const c = { start_date: '2026-12-10', amount: 1, unit: 'mois' as const, regime: 'procedure_civile' as const, acte: 'appel', residence: 'metropole' };
+  const calc = (title: string) => ({ title, date: '2027-01-11', kind: 'computed' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: 'J', page: 1, quote: 'q' }], computation: c });
+  const rev1 = mergeDeadlines([calc('Délai d’appel du jugement')], []);
+  const K1 = deadlineKey('Délai d’appel du jugement', rev1[0].date!);
+  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([calc('Date limite pour interjeter appel')], []), { deadlines: rev1, model_deadlines: rev1 }, []));
+  assert.ok(isFrozen(row, new Set([K1])), 'supprimé : jamais recréé sous le nouveau libellé');
+  assert.ok(isDoneUnderAlias(row, new Set([K1])), 'coché : pas de jumelle ouverte');
+  // Deux délais de même calcul d'un côté : aucun rattachement (ambigu).
+  const two = carryAliases(mergeDeadlines([calc('Appel A'), calc('Appel B')], []), { deadlines: rev1, model_deadlines: rev1 }, []);
+  assert.ok(two.every((x) => !x.aliases?.includes(K1)));
+});
+
+test('ancien libellé du modèle repris en hypothèse : l’alias de l’échéance réelle est gardé', () => {
+  const K_model = deadlineKey('Paiement facture 12', '2027-03-15');
+  const piece = { title: 'Date limite de paiement de la facture n° 12', date: '2027-03-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: [{ document_id: 'F', page: 1, quote: 'q' }], documents: ['F'] };
+  const prev = { model_deadlines: [], deadlines: [{ ...piece, aliases: [K_model] }] };
+  // Le modèle reprend l'ancien libellé, extraits écartés à la vérification : hypothèse datée.
+  const model = [{ title: 'Paiement facture 12', date: '2027-03-15', kind: 'mentioned' as const, basis: 'm', priority: 'normale' as const, evidence: [], unverified: true }];
+  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines(model, [piece], new Set(['F|2027-03-15'])), prev, [piece]));
+  assert.ok(isDoneUnderAlias(row, new Set([K_model])), 'cochée sous l’ancienne clé : pas de jumelle ouverte');
+  assert.ok(isFrozen(row, new Set([K_model])), 'écartée sous l’ancienne clé : jamais recréée');
+});

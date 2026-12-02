@@ -12,6 +12,7 @@
 // non-paiement est un « paiement à vérifier », jamais un « impayé ».
 import { deadlineKey, type Evidence } from './ai-pipeline.ts';
 import { FACT_LABEL, KIND_LABEL, frDate, sources, type AnalysisData, type CoverageInfo, type DeadlineRow } from './analysis-model.ts';
+import { isRealDay } from './delais.ts';
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -166,16 +167,20 @@ type MergedDeadline = {
 function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | undefined): MergedDeadline[] {
   const left = [...(rows ?? [])];
   // Anciennes clés (alias) comprises : une ligne cochée ou corrigée sous la clé d'une révision précédente reste rattachée.
+  // Datée : rattachée par sa clé ou une ancienne clé seulement (deux échéances de même libellé ne se volent jamais leur
+  // ligne) ; sans date : par libellé, pour retrouver la date saisie à la main.
   const take = (title: string, date: string | null, aliases: string[] = []) => {
     const keys = date ? [deadlineKey(title, date), ...aliases] : [];
-    let i = keys.length ? left.findIndex((r) => keys.includes(r.ai_key ?? '') || keys.includes(deadlineKey(r.title, r.due_date))) : -1;
-    if (i < 0) i = left.findIndex((r) => norm(r.title) === norm(title));
+    const i = keys.length ? left.findIndex((r) => keys.includes(r.ai_key ?? '') || keys.includes(deadlineKey(r.title, r.due_date))) : left.findIndex((r) => norm(r.title) === norm(title));
     return i < 0 ? null : left.splice(i, 1)[0];
   };
   const out: MergedDeadline[] = [];
   for (const d of analysis.deadlines) {
     const row = take(d.title, d.date, d.aliases);
     if (row?.done) continue;
+    // Lignes fournies : une date de calendrier (lue dans une pièce ou recalculée) sans ligne a été supprimée par une
+    // personne (l'analyse publiée est toujours synchronisée avec la table) ; elle ne revient pas.
+    if (rows && !row && d.date != null && isRealDay(d.date) && !(d.kind === 'hypothesis' && !d.nature)) continue;
     const date = row?.due_date ?? d.date;
     out.push({ key: deadlineKey(d.title, d.date ?? 'sans-date'), title: row?.title ?? d.title, date, priority: row?.priority ?? d.priority, kind: d.kind, basis: d.basis, evidence: d.unverified ? [] : d.evidence });
   }

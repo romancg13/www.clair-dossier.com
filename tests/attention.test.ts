@@ -289,3 +289,14 @@ test('écart entre pièces : contestation, différence documentaire et contradic
   assert.equal(divergenceNature('Le bon de livraison indique 12 colis, la facture 14.'), 'contradiction');
   assert.equal(divergenceNature('Deux versions, alors que la seconde contredit la première.'), 'contradiction');
 });
+
+test('échéances de même libellé : une supprimée ne vole jamais la ligne « faite » de l’autre, et ne revient pas', () => {
+  const d = (date: string) => ({ title: 'Échéance de paiement', date, kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: ev('p1') });
+  const analysis = empty({ deadlines: [d('2026-12-05'), d('2026-12-20')] });
+  const k20 = '2026-12-20:echeance-de-paiement';
+  // 05/12 supprimée (ligne effacée), 20/12 cochée faite.
+  const r = buildAttention({ analysis, coverage: cov, today: '2026-12-21', documentNames: names, deadlines: [{ title: 'Échéance de paiement', due_date: '2026-12-20', priority: 'normale', done: true, ai_key: k20 }] });
+  assert.doesNotMatch(text(r), /Échéance de paiement/);
+  // Sans lignes fournies (démo) : l'analyse seule, inchangé.
+  assert.match(text(buildAttention({ analysis, coverage: cov, today: '2026-12-21', documentNames: names })), /Échéance de paiement/);
+});

@@ -87,7 +87,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     caller.from('dossier_ai_settings').select('enabled_at').eq('dossier_id', dossier.id).maybeSingle(),
     caller.from('ai_analyses').select('coverage,data').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle(),
     caller.from('dossier_documents').select('id,file_name').eq('dossier_id', dossier.id).eq('kind', 'piece').is('deleted_at', null).order('created_at').limit(500),
-    caller.from('dossier_deadlines').select('title,due_date,priority,done,ai_key').eq('dossier_id', dossier.id).limit(200),
+    caller.from('dossier_deadlines').select('title,due_date,priority,done,ai_key').eq('dossier_id', dossier.id).limit(1000),
     caller.from('assistant_turns').select('author,body').eq('dossier_id', dossier.id).order('created_at', { ascending: false }).limit(6),
     caller.from('assistant_preferences').select('body').limit(12),
   ]);

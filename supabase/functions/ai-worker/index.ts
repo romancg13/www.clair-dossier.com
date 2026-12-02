@@ -697,7 +697,8 @@ async function render(dossier: { id: string; user_id: string; title: string | nu
   ]);
   // Lecture en échec : aucun rendu (une table lue vide ferait revenir des échéances supprimées, corrigées ou faites) ;
   // l'erreur rend le travail à la file avec délai croissant.
-  const readError = ovError ?? dlError ?? ecError;
+  // Table des écarts absente (environnement sans la migration, ou retour arrière documenté) : lue vide, comme à l'écriture.
+  const readError = ovError ?? dlError ?? (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205' ? ecError : null);
   if (readError) throw new Error(`rendu : lecture en échec (${readError.code})`);
   const overrides: EventOverride[] = (ov ?? []).map((o) => ({ ...o, author: o.author_role === 'equipe' ? 'Équipe ClairDossier' : 'Titulaire du dossier' })) as EventOverride[];
   // En relecture, la table n'est synchronisée qu'à la publication : les livrables en attente montrent les lignes telles qu'elles seront.
