@@ -32,11 +32,14 @@ import { publicRoutes } from '../src/data/routes';
 import { LEGACY_FEATURE_SLUGS, getFeatureBySlug } from '../src/data/features';
 import { canonicalPath, canonicalUrl, type CollectedSeo } from '../src/lib/seo';
 import { cspCovers } from './lib/csp';
+import { routerBasename } from '../src/lib/base-path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
 const dist = join(root, 'dist');
 const distSsr = join(root, 'dist-ssr');
+// Même préfixe que vite.config.ts : '/' en production, sous-chemin pour une démonstration.
+const base = process.env.VITE_BASE_PATH ?? '/';
 
 /** Au-delà, Google tronque ; en deçà, la description est trop pauvre. */
 const TITLE_WARN_MAX = 70;
@@ -215,9 +218,9 @@ async function main(): Promise<void> {
   // CSS critique : la feuille est inlinée dans chaque HTML pré-rendu pour
   // retirer une requête bloquante du chemin de rendu (LCP mobile). Les URLs
   // du bundle CSS sont absolues (/assets/…), l'inline est donc sans risque.
-  const cssLink = template.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/);
-  if (!cssLink) throw new Error('prerender: lien stylesheet introuvable dans dist/index.html — inline CSS impossible.');
-  const cssText = readFileSync(join(dist, cssLink[1].slice(1)), 'utf-8');
+  const cssLink = template.match(/<link rel="stylesheet" crossorigin href="([^"]*\/assets\/[^"]+\.css)">/);
+  if (!cssLink || !cssLink[1].startsWith(`${base}assets/`)) throw new Error('prerender: lien stylesheet introuvable dans dist/index.html — inline CSS impossible.');
+  const cssText = readFileSync(join(dist, cssLink[1].slice(base.length)), 'utf-8');
   if (cssText.includes('</style>')) throw new Error('prerender: le CSS contient « </style> », inline refusé.');
   template = template.replace(cssLink[0], `<style>${cssText}</style>`);
 
@@ -226,7 +229,7 @@ async function main(): Promise<void> {
   // resserre au chargement (décalage de mise en page mesuré).
   const titleFont = readdirSync(join(dist, 'assets')).find((f) => /^cormorant-garamond-latin-600-normal-.+\.woff2$/.test(f));
   if (!titleFont) throw new Error('prerender: police Cormorant 600 introuvable dans dist/assets.');
-  template = template.replace('</head>', `<link rel="preload" href="/assets/${titleFont}" as="font" type="font/woff2" crossorigin></head>`);
+  template = template.replace('</head>', `<link rel="preload" href="${base}assets/${titleFont}" as="font" type="font/woff2" crossorigin></head>`);
 
   // Chemin critique mobile : le script module (différé par nature) part en fin
   // de <body> et les modulepreload sont retirés — la page étant entièrement
@@ -257,7 +260,7 @@ async function main(): Promise<void> {
   const descriptions = new Map<string, string>();
   const warnings: string[] = [];
   for (const route of routes) {
-    const { html, seo } = await render(route.path);
+    const { html, seo } = await render(`${routerBasename(base) ?? ''}${route.path}`);
     if (!html || html.length < 500) {
       throw new Error(`prerender: rendu suspect pour ${route.path} (${html.length} octets)`);
     }

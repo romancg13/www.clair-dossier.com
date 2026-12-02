@@ -1,6 +1,7 @@
 // Application installable (PWA) : même site, mêmes comptes, même serveur — aucune donnée privée gardée sur l'appareil.
 // Enregistrement du service worker minimal (public/sw.js), invitation d'installation, détection des mises à jour.
 import { useEffect, useState } from 'react';
+import { serviceWorkerTarget } from './base-path';
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> };
 export type Plateforme = 'ios' | 'android' | 'mac-safari' | 'ordinateur' | 'autre';
@@ -50,9 +51,11 @@ export function demarrerPwa(): void {
     void (async () => {
       try {
         // Coupe-circuit : /pwa.json { "actif": false } désinscrit le service worker et vide ses caches.
-        const cfg = (await fetch('/pwa.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { actif?: boolean } | null;
+        const base = import.meta.env.BASE_URL;
+        const cfg = (await fetch(`${base}pwa.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as { actif?: boolean } | null;
         if (cfg && cfg.actif === false) return void (await desactiverPwa());
-        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
+        const { url, scope } = serviceWorkerTarget(base);
+        const reg = await navigator.serviceWorker.register(url, { scope, updateViaCache: 'none' });
         const signaler = (sw: ServiceWorker | null) => sw && navigator.serviceWorker.controller && publier({ miseAJour: sw });
         signaler(reg.waiting);
         reg.addEventListener('updatefound', () => {
