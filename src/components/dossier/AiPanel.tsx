@@ -222,11 +222,14 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
             <h3 id="ai-panel-title" className="font-display text-lg text-navy-900">
               Traitement automatique
             </h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              {settings?.enabled_at
-                ? "Vos pièces sont lues et consolidées automatiquement ; vos documents paraissent ici dès qu'ils sont prêts et sont actualisés à chaque nouvelle pièce."
-                : "Sur activation, ClairDossier lit vos pièces et prépare vos documents : résumé, tableau de bord, chronologie, dates, échéances et projets de relance."}
-            </p>
+            {/* Explication utile avant la première analyse ; ensuite, les résultats parlent d'eux-mêmes. */}
+            {(!settings?.enabled_at || !analysis) && (
+              <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                {settings?.enabled_at
+                  ? "Vos pièces sont lues et consolidées automatiquement ; vos documents paraissent ici dès qu'ils sont prêts et sont actualisés à chaque nouvelle pièce."
+                  : "Sur activation, ClairDossier lit vos pièces et prépare vos documents : résumé, tableau de bord, chronologie, dates, échéances et projets de relance."}
+              </p>
+            )}
             {detail && <p className="mt-2 font-mono text-xs text-gold-700">{detail}</p>}
             {settings?.enabled_at && quota && quota.pages_limit !== null && (
               <p className="mt-2 text-xs text-slate-500">

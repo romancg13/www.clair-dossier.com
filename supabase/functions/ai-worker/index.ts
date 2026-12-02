@@ -323,7 +323,8 @@ async function runExtract(job: Job): Promise<void> {
   const twin = await db.from('ai_extractions').select('document_id,data,pages,model')
     .eq('user_id', doc.user_id).eq('content_sha256', sha).eq('status', 'ok').eq('schema_version', SCHEMA_VERSION)
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
-  const fingerprint = twin.error ? {} : { content_sha256: sha };
+  // reused_from remis à vide : une pièce d'abord reprise d'une jumelle puis réellement relue est une lecture payée.
+  const fingerprint = twin.error ? {} : { content_sha256: sha, reused_from: null };
   if (twin.data) {
     const source = twin.data as { document_id: string; data: unknown; pages: number | null; model: string | null };
     // Pièce déjà lue elle-même (même contenu, même schéma : bail expiré, relance) : ni relue ni recomptée.

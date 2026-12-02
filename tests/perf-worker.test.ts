@@ -161,3 +161,7 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
   assert.match(u, /const rows = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\)\);/);
 });
+
+test('quota : une pièce reprise d’une jumelle puis réellement relue redevient une lecture payée (reused_from remis à vide)', () => {
+  assert.match(src, /const fingerprint = twin\.error \? \{\} : \{ content_sha256: sha, reused_from: null \};/);
+});
