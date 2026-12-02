@@ -223,6 +223,9 @@ test('révision antérieure à la chaîne (cd47944) publiée ou rendue en relect
   const pb = body('runPublish');
   assert.match(pb, /const analysis = await chainDeadlines\(d\.id, a\.coverage as \{ echeances\?: string \} \| null, a\.data as AnalysisData\);/);
   assert.ok(pb.indexOf('await chainDeadlines(') < pb.indexOf('await upsertDeadlines('));
+  // Analyse refaite enregistrée avec la publication : boîte d'attention, assistant et rendus suivants lisent les mêmes clés que les lignes.
+  assert.match(pb, /const chained = analysis !== a\.data;/);
+  assert.match(pb, /review_status: 'published', published_at: new Date\(\)\.toISOString\(\), \.\.\.\(chained \? \{ data: analysis, coverage: \{ \.\.\.\(a\.coverage as object \| null\), echeances: ECHEANCES_VERSION \} \} : \{\}\)/);
   const rr = body('runRender');
   assert.match(rr, /status === 'pending' \? await chainDeadlines\(dossier\.id, last\.coverage as \{ echeances\?: string \} \| null, last\.data as AnalysisData\) : last\.data as AnalysisData/);
 });

@@ -86,7 +86,9 @@ function joinCopy(copy: AnalysisDeadline[], original: AnalysisDeadline[]): Analy
   return copy.filter((dl) => {
     if (!dl.date) return true;
     const sameDay = original.filter((o) => o.date === dl.date && !used.has(o));
-    const alone = copy.filter((c) => c.date === dl.date).length === 1 && original.filter((o) => o.date === dl.date).length === 1;
+    // Clés distinctes du jour (un libellé répété sur deux pages reste une seule date).
+    const distinct = (list: AnalysisDeadline[]) => new Set(list.filter((x) => x.date === dl.date).map(keyOf)).size;
+    const alone = distinct(copy) === 1 && distinct(original) === 1;
     const twin = sameDay.find((o) => keyOf(o) === keyOf(dl)) ?? (alone ? sameDay[0] : undefined);
     if (!twin) return true;
     used.add(twin);
@@ -168,11 +170,13 @@ export function cleanAliases(deadlines: AnalysisDeadline[]): AnalysisDeadline[] 
   // Clés propres des seules échéances de calendrier (lignes) : une hypothèse du modèle n'est jamais une ligne, elle ne
   // peut ni être cochée ni écartée ; reprendre un ancien libellé ne doit pas retirer l'alias de l'échéance réelle.
   const own = new Set(deadlines.filter(isCalendarDeadline).map((d) => deadlineKey(d.title, d.date!)));
+  // Revendications comptées sur les seules dates de calendrier (lignes) : une hypothèse qui garde ses anciennes clés ne
+  // les retire pas à l'échéance réelle.
   const claims = new Map<string, number>();
-  for (const d of deadlines) for (const k of new Set(d.aliases ?? [])) claims.set(k, (claims.get(k) ?? 0) + 1);
+  for (const d of deadlines.filter(isCalendarDeadline)) for (const k of new Set(d.aliases ?? [])) claims.set(k, (claims.get(k) ?? 0) + 1);
   return deadlines.map((d) => {
     if (!d.aliases?.length) return d;
-    const aliases = [...new Set(d.aliases)].filter((k) => !own.has(k) && claims.get(k) === 1);
+    const aliases = [...new Set(d.aliases)].filter((k) => !own.has(k) && (claims.get(k) ?? 0) <= 1);
     if (aliases.length === d.aliases.length) return d;
     const { aliases: _drop, ...rest } = d;
     return aliases.length ? { ...rest, aliases } : rest;
@@ -192,7 +196,8 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
   if (!prev?.deadlines?.length) return next;
   const src = (prev.model_deadlines ? prev.deadlines : mergeDeadlines(prev.deadlines, pieces)).filter((d) => d.date);
   const keyOf = (d: AnalysisDeadline) => deadlineKey(d.title, d.date!);
-  const present = new Set(next.filter((d) => d.date).map(keyOf));
+  // Présente = encore une date de calendrier : une hypothèse du modèle sous la même clé ne retient pas ses clés.
+  const present = new Set(next.filter(isCalendarDeadline).map(keyOf));
   const byOwn = new Map(src.map((d) => [keyOf(d), d.aliases ?? []]));
   // Échéance disparue : ses clés passent à celle qui porte l'un de ses alias ET cite l'une de ses pièces (jamais à une
   // échéance sans lien qui reprendrait un libellé générique).

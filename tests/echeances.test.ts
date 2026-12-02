@@ -466,3 +466,28 @@ test('même échéance dans deux pièces, autre date du jour dans l’une : le r
     assert.deepEqual(out.map((x) => [x.title, x.aliases ?? []]), [['Audience devant le tribunal', []], ['Paiement des frais', []]], order[0].document_id);
   }
 });
+
+test('copie identique, libellé répété sur deux pages de la première : une seule échéance (clés distinctes comptées)', () => {
+  const out = deadlinesFromExtractions([
+    { document_id: 'A', sha: 'h1', data: { dates: [
+      date({ date: '2027-01-15', label: 'Paiement de la facture F-102', evidence: [{ page: 1, quote: 'en-tête' }] }),
+      date({ date: '2027-01-15', label: 'Paiement de la facture F-102', evidence: [{ page: 2, quote: 'corps' }] }),
+    ] } },
+    { document_id: 'B', sha: 'h1', data: { dates: [date({ date: '2027-01-15', label: 'Règlement facture F-102' })] } },
+  ], names);
+  assert.deepEqual(aiDeadlineRows(out).map((r) => [r.ai_key, r.aliases]), [[deadlineKey('Paiement de la facture F-102', '2027-01-15'), [deadlineKey('Règlement facture F-102', '2027-01-15')]]]);
+});
+
+test('héritage des clés : une hypothèse du modèle sous l’ancienne clé ne bloque pas la transmission à l’échéance lue', () => {
+  const KA = deadlineKey('Paiement de la facture F-102', '2027-01-15'), KB = deadlineKey('Règlement facture F-102', '2027-01-15'), KC = '2027-01-15:reglement-f102';
+  const prev = [{ title: 'Paiement de la facture F-102', date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: [{ document_id: 'A', page: 1, quote: 'q' }], documents: ['A', 'B'], aliases: [KB, KC] }];
+  const next = [
+    { title: 'Règlement facture F-102', date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: [{ document_id: 'B', page: 1, quote: 'q' }], documents: ['B'] },
+    { title: 'Paiement de la facture F-102', date: '2027-01-15', kind: 'hypothesis' as const, basis: 'non retrouvée : à confirmer', priority: 'normale' as const, evidence: [] },
+  ];
+  const out = carryAliases(next, { deadlines: prev, model_deadlines: [] }, []);
+  assert.deepEqual(out[0].aliases?.sort(), [KA, KC].sort(), 'la lecture hérite de toutes les clés, KC compris');
+  const rows = aiDeadlineRows(out);
+  assert.deepEqual(planDeadlineRows(rows, [], [KA]).write, [], 'supprimée sous KA : jamais recréée');
+  assert.deepEqual(planDeadlineRows(rows, [{ ai_key: KA, user_edited: true, done: true }], []).write, [], 'faite sous KA : aucune jumelle ouverte');
+});

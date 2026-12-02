@@ -626,6 +626,7 @@ async function runPublish(job: Job): Promise<void> {
   // Lignes d'échéances d'abord : en échec (erreur, travail rejoué), rien n'est encore exposé au client.
   // Révision antérieure à la chaîne : lignes refaites depuis les lectures (livrables relus inchangés).
   const analysis = await chainDeadlines(d.id, a.coverage as { echeances?: string } | null, a.data as AnalysisData);
+  const chained = analysis !== a.data;
   if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
   const { data: pending } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
   const ids: string[] = [];
@@ -643,7 +644,9 @@ async function runPublish(job: Job): Promise<void> {
   let trash = db.from('dossier_documents').update({ deleted_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('generated_by', 'ai').is('deleted_at', null).neq('review_status', 'pending').neq('review_status', 'rejected');
   if (ids.length) trash = trash.not('id', 'in', `(${ids.join(',')})`);
   await trash.or('ai_revision.is.null,ai_revision.neq.' + job.revision);
-  await db.from('ai_analyses').update({ review_status: 'published', published_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('revision', job.revision);
+  // Analyse refaite enregistrée avec la publication : boîte d'attention, assistant et rendus suivants lisent les mêmes clés
+  // que les lignes (sinon une échéance faite sous sa nouvelle clé resterait affichée sous l'ancienne).
+  await db.from('ai_analyses').update({ review_status: 'published', published_at: new Date().toISOString(), ...(chained ? { data: analysis, coverage: { ...(a.coverage as object | null), echeances: ECHEANCES_VERSION } } : {}) }).eq('dossier_id', d.id).eq('revision', job.revision);
   const covA = a.coverage as (CoverageInfo & { lectures_en_cours?: number }) | null;
   const complete = Boolean(covA?.complete);
   await db.from('dossier_events').insert({ dossier_id: d.id, user_id: d.user_id, type: 'livrables_generes', label: `Livrables disponibles — révision ${job.revision}${complete ? '' : ' (analyse partielle)'}` });
@@ -662,6 +665,8 @@ async function runRender(job: Job): Promise<void> {
   // En relecture, révision antérieure à la chaîne : livrables rendus avec les échéances refaites depuis les lectures.
   const data = status === 'pending' ? await chainDeadlines(dossier.id, last.coverage as { echeances?: string } | null, last.data as AnalysisData) : last.data as AnalysisData;
   await render(dossier, last.revision as number, data, last.coverage as CoverageInfo, await loadPieces(dossier.id), status);
+  // Mise à niveau enregistrée comme celle de runConsolidate : la publication et la boîte d'attention lisent la même analyse.
+  if (data !== last.data) await db.from('ai_analyses').update({ data, coverage: { ...(last.coverage as object | null), echeances: ECHEANCES_VERSION } }).eq('dossier_id', dossier.id).eq('revision', last.revision);
   await db.from('dossier_events').insert({ dossier_id: dossier.id, user_id: dossier.user_id, type: 'livrables_mis_a_jour', label: `Livrables mis à jour après correction — révision ${last.revision}` });
   await finish(job, true);
 }
