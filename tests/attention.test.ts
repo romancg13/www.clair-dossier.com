@@ -305,3 +305,14 @@ test('échéances de même libellé : une supprimée ne vole jamais la ligne « 
   assert.match(run(cov, [done20]), /05\/12\/2026/);
   assert.match(run(chain), /Échéance de paiement/);
 });
+
+test('hypothèse sous l’ancienne clé (alias) d’une échéance faite : aucun point « à confirmer » en double', () => {
+  const A = '2027-03-15:delai-de-paiement';
+  const analysis = empty({ deadlines: [
+    { title: 'Échéance facture 12', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: ev('p1'), aliases: [A] },
+    { title: 'Délai de paiement', date: '2027-03-15', kind: 'hypothesis', basis: 'à confirmer', priority: 'normale', evidence: [] },
+  ] });
+  const done = { title: 'Échéance facture 12', due_date: '2027-03-15', priority: 'normale' as const, done: true, ai_key: '2027-03-15:echeance-facture-12' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  assert.doesNotMatch(text(buildAttention({ analysis, coverage: chain, today: '2027-03-01', documentNames: names, deadlines: [done] })), /Délai de paiement/);
+});

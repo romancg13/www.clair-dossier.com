@@ -69,9 +69,13 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
   });
 }
 
-/** Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. */
+/**
+ * Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. La même date
+ * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci.
+ */
 function sameDayPages(dates: ExtractedDate[], d: ExtractedDate): { sameDay?: (number | null)[] } {
-  const pages = dates.filter((o) => o !== d && o.date === d.date).map((o) => o.evidence.find((e) => e.page != null)?.page ?? null);
+  const key = deadlineKey(d.label ?? '', d.date);
+  const pages = dates.filter((o) => o.date === d.date && deadlineKey(o.label ?? '', o.date) !== key).map((o) => o.evidence.find((e) => e.page != null)?.page ?? null);
   return pages.length ? { sameDay: pages } : {};
 }
 
@@ -211,6 +215,15 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
 
 /** Date de calendrier : lue dans une pièce ou recalculée par les règles ; une hypothèse du modèle (sans nature) n'en est pas une. */
 export const isCalendarDeadline = (d: AnalysisDeadline) => d.date != null && isRealDay(d.date) && !(d.kind === 'hypothesis' && !d.nature);
+
+/**
+ * Hypothèse dont la clé est l'ancienne clé (alias) d'une autre échéance de l'analyse : la même obligation, déjà tenue par
+ * celle-ci (sa ligne, faite, corrigée ou écartée). Jamais affichée en double, ni « à confirmer » à côté d'une échéance faite.
+ */
+export function withoutAliasedHypotheses<T extends AnalysisDeadline>(deadlines: T[]): T[] {
+  const aliases = new Set(deadlines.flatMap((d) => d.aliases ?? []));
+  return deadlines.filter((d) => isCalendarDeadline(d) || !d.date || !aliases.has(deadlineKey(d.title, d.date)));
+}
 
 export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: string; due_date: string; priority: AnalysisDeadline['priority']; description: string }
 

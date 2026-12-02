@@ -11,7 +11,7 @@ import { C, CW, Charte, type Cell, type ListBlock, type Piece, type TimelineItem
 import { buildIcs, deadlineKey, toCsv } from './ai-pipeline.ts';
 import { buildDocx, buildXlsx, type DocBlock } from './office.ts';
 import { parisDay } from './rendus/view.ts';
-import { isCalendarDeadline } from './echeances.ts';
+import { isCalendarDeadline, withoutAliasedHypotheses } from './echeances.ts';
 import {
   DELIVERABLE_CATALOG,
   KIND_LABEL,
@@ -70,7 +70,7 @@ type MergedDeadline = { title: string; date: string | null; time: string | null;
 function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>, dismissed: string[] = []): MergedDeadline[] {
   // Clé déjà tenue par une ligne (faite, corrigée, ajoutée) ou écartée : l'hypothèse sous cette clé ou un alias s'efface.
   const taken = new Set([...(rows ?? []).map((r) => r.ai_key).filter((k): k is string => !!k), ...dismissed]);
-  const fromAnalysis = mergeSameDeadlines(a.deadlines).map((d) => ({
+  const fromAnalysis = withoutAliasedHypotheses(mergeSameDeadlines(a.deadlines)).map((d) => ({
     held: !!d.date && (taken.has(deadlineKey(d.title, d.date)) || (d.aliases ?? []).some((k) => taken.has(k))),
     title: d.title, date: d.date, time: null as string | null, origin: KIND_LABEL[d.kind], basis: d.basis, priority: d.priority,
     sources: sources(d.evidence, names), done: false, uid: d.date ? deadlineKey(d.title, d.date) : `nd-${deadlineKey(d.title, '0000')}`,

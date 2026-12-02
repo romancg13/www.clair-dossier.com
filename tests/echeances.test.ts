@@ -439,3 +439,17 @@ test('décision d’écriture : jamais gelée par une ancienne clé tant qu’un
   const projected = projectDeadlineRows(existing, [KA], [{ title: 'Échéance de paiement de la facture n° 42', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: [], aliases: [KB] }]);
   assert.deepEqual(projected.map((r) => r.ai_key), [KB]);
 });
+
+test('date répétée sur deux pages d’une pièce : ce n’est pas une autre date du jour, la mention du modèle est rapprochée', () => {
+  const pieces = deadlinesFromExtractions([{ document_id: 'A', data: { dates: [
+    date({ date: '2027-03-15', label: 'Audience devant le tribunal judiciaire', nature: 'audience', evidence: [{ page: 1, quote: 'en-tête' }] }),
+    date({ date: '2027-03-15', label: 'Audience devant le tribunal judiciaire', nature: 'audience', evidence: [{ page: 3, quote: 'corps' }] }),
+  ] } }], names);
+  assert.equal(pieces.length, 1);
+  const KM = deadlineKey('Audience', '2027-03-15');
+  const out = mergeDeadlines([{ title: 'Audience', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'haute', evidence: [{ document_id: 'A', page: 3, quote: 'corps' }] }], pieces, new Set(['A|2027-03-15']));
+  assert.equal(out.length, 1, 'une seule audience');
+  assert.deepEqual(out[0].aliases, [KM]);
+  // Ligne de production faite (donc corrigée) sous la clé du modèle : aucune jumelle ouverte.
+  assert.deepEqual(planDeadlineRows(aiDeadlineRows(out), [{ ai_key: KM, user_edited: true, done: true }], []).write, []);
+});

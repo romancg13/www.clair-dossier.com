@@ -13,6 +13,7 @@
 import { deadlineKey, type Evidence } from './ai-pipeline.ts';
 import { FACT_LABEL, KIND_LABEL, frDate, sources, type AnalysisData, type CoverageInfo, type DeadlineRow } from './analysis-model.ts';
 import { isRealDay } from './delais.ts';
+import { withoutAliasedHypotheses } from './echeances.ts';
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -177,7 +178,7 @@ function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | unde
     return i < 0 ? null : left.splice(i, 1)[0];
   };
   const out: MergedDeadline[] = [];
-  for (const d of analysis.deadlines) {
+  for (const d of withoutAliasedHypotheses(analysis.deadlines)) {
     const row = take(d.title, d.date, d.aliases);
     if (row?.done) continue;
     // Date de calendrier (lue dans une pièce ou recalculée) sans ligne : supprimée par une personne, elle ne revient pas.
