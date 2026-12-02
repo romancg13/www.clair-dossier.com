@@ -132,8 +132,11 @@ test('fiabilité F1/F2 : échéances dédoublonnées par clé, échéances IA p�
   assert.match(purge, /\.not\('ai_key', 'is', null\)/);
   assert.match(purge, /\.eq\('done', false\)/);
   assert.match(purge, /del = del\.not\('ai_key', 'in', `\(\$\{keys\}\)`\)/);
-  // Jamais d'exception (elle relancerait une synthèse payante sans livrables) ni de message SQL (titre tiré d'une pièce).
-  assert.doesNotMatch(u, /throw /);
+  // Exception sans message SQL (titre tiré d'une pièce) : code seul. Rejeu sans synthèse payante : une révision
+  // enregistrée mais non publiée repasse par deliver() sans appel au modèle.
+  assert.doesNotMatch(u, /\.message/);
+  assert.match(u, /throw new Error\(`échéances : lecture en échec \(\$\{exError\?\.code \?\? ecError\?\.code\}\)`\)/);
+  assert.match(body('runConsolidate'), /else await deliver\(dossier, latest\.revision, data, covRow, live, mode\);/);
   assert.doesNotMatch(u, /error\.message/);
 });
 
@@ -176,10 +179,15 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
   assert.match(u, /const rows = unique\.filter\(\(r\) => !isFrozen\(r, frozen\) && !isDoneUnderAlias\(r, done\)\)/, 'clé ou ancienne clé (alias) gelée ; faite sous une ancienne clé : pas de jumelle');
   assert.match(u, /select\('ai_key,user_edited,done'\)/);
-  // Lecture en échec : ni écriture ni purge ; écriture en échec : pas de purge.
+  // Lecture ou écriture en échec : ni purge ni publication silencieuse ; erreur levée, travail rejoué sans appel payant.
   assert.ok(u.indexOf('if (exError || (ecError') < u.indexOf('const frozen = new Set('));
-  assert.match(u, /if \(error\) \{ console\.error\('ai-worker échéances', error\.code\); return; \}/);
-  assert.ok(u.indexOf("console.error('ai-worker échéances', error.code); return;") < u.indexOf(".delete()"));
+  assert.match(u, /if \(exError \|\| \(ecError && ecError\.code !== '42P01' && ecError\.code !== 'PGRST205'\)\) \{\n    throw new Error\(/);
+  assert.match(u, /if \(error\) throw new Error\(`échéances : écriture en échec/);
+  assert.ok(u.indexOf('écriture en échec') < u.indexOf('.delete()'));
+  assert.doesNotMatch(u, /return;\n/, 'aucun retour silencieux');
+  // Mode auto : lignes écrites avant la publication (une erreur empêche de publier sans elles).
+  const dv = body('deliver');
+  assert.ok(dv.indexOf('await upsertDeadlines(') < dv.indexOf("review_status: 'published'"));
   // Gel durable : gelée par alias seulement → sa clé actuelle est mémorisée (une synthèse suivante peut perdre l'alias).
   assert.match(u, /const inherited = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\) && isFrozen\(r, frozen\)\)/);
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);

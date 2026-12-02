@@ -290,13 +290,18 @@ test('écart entre pièces : contestation, différence documentaire et contradic
   assert.equal(divergenceNature('Deux versions, alors que la seconde contredit la première.'), 'contradiction');
 });
 
-test('échéances de même libellé : une supprimée ne vole jamais la ligne « faite » de l’autre, et ne revient pas', () => {
+test('échéances de même libellé : une supprimée ne vole jamais la ligne « faite » de l’autre ; masquée seulement si les lignes font foi', () => {
   const d = (date: string) => ({ title: 'Échéance de paiement', date, kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: ev('p1') });
   const analysis = empty({ deadlines: [d('2026-12-05'), d('2026-12-20')] });
-  const k20 = '2026-12-20:echeance-de-paiement';
-  // 05/12 supprimée (ligne effacée), 20/12 cochée faite.
-  const r = buildAttention({ analysis, coverage: cov, today: '2026-12-21', documentNames: names, deadlines: [{ title: 'Échéance de paiement', due_date: '2026-12-20', priority: 'normale', done: true, ai_key: k20 }] });
-  assert.doesNotMatch(text(r), /Échéance de paiement/);
-  // Sans lignes fournies (démo) : l'analyse seule, inchangé.
-  assert.match(text(buildAttention({ analysis, coverage: cov, today: '2026-12-21', documentNames: names })), /Échéance de paiement/);
+  const done20 = { title: 'Échéance de paiement', due_date: '2026-12-20', priority: 'normale' as const, done: true, ai_key: '2026-12-20:echeance-de-paiement' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  const run = (coverage: CoverageInfo, deadlines?: typeof done20[]) => text(buildAttention({ analysis, coverage, today: '2026-12-21', documentNames: names, deadlines }));
+  // Révision de la chaîne, lignes lues : 05/12 supprimée (sans ligne) et 20/12 faite → rien.
+  assert.doesNotMatch(run(chain, [done20]), /Échéance de paiement/);
+  // Jamais la ligne faite du 20/12 prise par l'échéance du 05/12 (le 20/12 n'est pas signalé « à vérifier »).
+  assert.doesNotMatch(run(cov, [done20]), /20\/12\/2026/);
+  // Lecture en échec (liste vide) ou révision ancienne : l'analyse reste affichée, rien n'est masqué à tort.
+  assert.match(run(chain, []), /05\/12\/2026/);
+  assert.match(run(cov, [done20]), /05\/12\/2026/);
+  assert.match(run(chain), /Échéance de paiement/);
 });

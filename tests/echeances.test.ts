@@ -374,17 +374,15 @@ test('copies dont les extraits de preuve sont écartés à la vérification : la
   assert.ok(isFrozen(row, new Set([KA])), 'jamais recréée sous la clé de la copie restante');
 });
 
-test('délai calculé reformulé par le modèle : la suppression ou la case « faite » suivent le même calcul', () => {
-  const c = { start_date: '2026-12-10', amount: 1, unit: 'mois' as const, regime: 'procedure_civile' as const, acte: 'appel', residence: 'metropole' };
-  const calc = (title: string) => ({ title, date: '2027-01-11', kind: 'computed' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: 'J', page: 1, quote: 'q' }], computation: c });
-  const rev1 = mergeDeadlines([calc('Délai d’appel du jugement')], []);
-  const K1 = deadlineKey('Délai d’appel du jugement', rev1[0].date!);
-  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([calc('Date limite pour interjeter appel')], []), { deadlines: rev1, model_deadlines: rev1 }, []));
-  assert.ok(isFrozen(row, new Set([K1])), 'supprimé : jamais recréé sous le nouveau libellé');
-  assert.ok(isDoneUnderAlias(row, new Set([K1])), 'coché : pas de jumelle ouverte');
-  // Deux délais de même calcul d'un côté : aucun rattachement (ambigu).
-  const two = carryAliases(mergeDeadlines([calc('Appel A'), calc('Appel B')], []), { deadlines: rev1, model_deadlines: rev1 }, []);
-  assert.ok(two.every((x) => !x.aliases?.includes(K1)));
+test('délais calculés de même calcul mais d’obligations différentes : jamais de clé transmise de l’un à l’autre', () => {
+  const c = (acte: string) => ({ start_date: '2026-12-10', amount: 1, unit: 'mois' as const, regime: 'procedure_civile' as const, acte, residence: 'metropole' });
+  const calc = (title: string, acte: string) => ({ title, date: '2027-01-11', kind: 'computed' as const, basis: 'b', priority: 'haute' as const, evidence: [{ document_id: 'J', page: 1, quote: 'q' }], computation: c(acte) });
+  const rev1 = mergeDeadlines([calc('Délai d’opposition', 'opposition')], []);
+  const K1 = deadlineKey('Délai d’opposition', rev1[0].date!);
+  // Opposition écartée (jugement contradictoire) ; la synthèse suivante donne le délai d'appel : il doit exister.
+  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([calc('Délai d’appel', 'appel')], []), { deadlines: rev1, model_deadlines: rev1 }, []));
+  assert.equal(isFrozen(row, new Set([K1])), false);
+  assert.equal(isDoneUnderAlias(row, new Set([K1])), false);
 });
 
 test('ancien libellé du modèle repris en hypothèse : l’alias de l’échéance réelle est gardé', () => {

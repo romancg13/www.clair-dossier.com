@@ -654,11 +654,11 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
     // Échéances supprimées par une personne (20261205140000) : jamais recréées. Table absente : aucune.
     db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossierId),
   ]);
-  // Lecture en échec : ni écriture ni purge (une correction ou une suppression non lue serait écrasée ou recréée).
+  // Lecture en échec : ni écriture ni purge (une correction ou une suppression non lue serait écrasée ou recréée), et
+  // erreur levée : le travail est rejoué (sans nouvel appel payant) au lieu de publier une révision sans ses lignes.
   // Table des suppressions absente (avant sa migration) : aucune suppression connue.
   if (exError || (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205')) {
-    console.error('ai-worker échéances lecture', exError?.code ?? ecError?.code);
-    return;
+    throw new Error(`échéances : lecture en échec (${exError?.code ?? ecError?.code})`);
   }
   const frozen = new Set([
     ...(existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string),
@@ -678,8 +678,8 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
   }
   if (rows.length) {
     const { error } = await db.from('dossier_deadlines').upsert(rows, { onConflict: 'dossier_id,ai_key' });
-    // Écriture en échec : pas de purge, sinon le dossier resterait sans échéances jusqu'à la révision suivante.
-    if (error) { console.error('ai-worker échéances', error.code); return; }
+    // Écriture en échec : pas de purge, et erreur levée (travail rejoué, révision non publiée sans ses lignes).
+    if (error) throw new Error(`échéances : écriture en échec (${error.code})`);
   }
   // Clés de la forme AAAA-MM-JJ:[a-z0-9-] : la liste entre guillemets est sûre pour PostgREST.
   const keys = unique.map((r) => `"${r.ai_key}"`).join(',');
