@@ -51,6 +51,8 @@ export interface DeliverableInput {
   overrides?: EventOverride[];
   /** Échéances en base (corrections humaines et ajouts manuels) ; à défaut, celles de l'analyse. */
   deadlineRows?: DeadlineRow[];
+  /** Clés écartées par une personne : une hypothèse datée sous l'une d'elles ne réapparaît pas dans les livrables. */
+  dismissedKeys?: string[];
   demo?: boolean;
 }
 
@@ -65,8 +67,11 @@ export const MIME = {
 /** `calendar` : date lue dans une pièce, recalculée par les règles ou saisie ; seules celles-ci vont dans l'ICS. */
 type MergedDeadline = { title: string; date: string | null; time: string | null; origin: string; basis: string; priority: string; sources: string; done: boolean; uid: string; calendar: boolean };
 
-function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>): MergedDeadline[] {
+function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>, dismissed: string[] = []): MergedDeadline[] {
+  // Clé déjà tenue par une ligne (faite, corrigée, ajoutée) ou écartée : l'hypothèse sous cette clé ou un alias s'efface.
+  const taken = new Set([...(rows ?? []).map((r) => r.ai_key).filter((k): k is string => !!k), ...dismissed]);
   const fromAnalysis = mergeSameDeadlines(a.deadlines).map((d) => ({
+    held: !!d.date && (taken.has(deadlineKey(d.title, d.date)) || (d.aliases ?? []).some((k) => taken.has(k))),
     title: d.title, date: d.date, time: null as string | null, origin: KIND_LABEL[d.kind], basis: d.basis, priority: d.priority,
     sources: sources(d.evidence, names), done: false, uid: d.date ? deadlineKey(d.title, d.date) : `nd-${deadlineKey(d.title, '0000')}`,
     calendar: isCalendarDeadline(d),
@@ -74,7 +79,7 @@ function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names:
   if (!rows) return fromAnalysis;
   const byKey = new Map(fromAnalysis.map((d) => [d.uid, d]));
   // Dates à déterminer et hypothèses du modèle (jamais des lignes) : uniquement dans l'analyse, « à confirmer ».
-  const out: MergedDeadline[] = fromAnalysis.filter((d) => !d.calendar);
+  const out: MergedDeadline[] = fromAnalysis.filter((d) => !d.calendar && !d.held);
   for (const r of rows) {
     const base = r.ai_key ? byKey.get(r.ai_key) : undefined;
     out.push({
@@ -348,7 +353,7 @@ function context(input: DeliverableInput): Ctx {
   const names = new Map(input.pieces.map((p) => [p.id, p.file_name]));
   const stamp = input.generatedAt.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
   const events = applyOverrides(a.events, input.overrides ?? []);
-  const deadlines = mergeDeadlines(a, input.deadlineRows, names);
+  const deadlines = mergeDeadlines(a, input.deadlineRows, names, input.dismissedKeys);
   const today = parisDay(input.generatedAt); // même jour que la vue web (rendus/view.ts)
   return {
     a, cov, names, stamp, events, deadlines, today,

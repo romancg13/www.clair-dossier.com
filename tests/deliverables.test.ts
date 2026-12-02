@@ -15,6 +15,7 @@ import {
 } from '../supabase/functions/_shared/deliverables.ts';
 import { trackingStep, splitDeliverables, TIMELINE_STEPS } from '../packages/core/src/dossiers.ts';
 import { bulkPieces, demoAnalysis, DEMO_PIECES } from '../src/demo/fixture.ts';
+import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
 import { LOGO_HEIGHT, LOGO_PNG_BASE64, LOGO_WIDTH } from '../supabase/functions/_shared/brand-logo.ts';
 
 const cov = { total: 11, extracted: 11, unsupported: 0, failed: 0, pending: 0, complete: true };
@@ -274,4 +275,19 @@ test('hypothèse du modèle datée : dans les livrables « à confirmer », jama
   assert.match(xlsx, /10\/02\/2027;;Délai d’appel \(hypothèse\)/);
   const ics = strFromU8(files.find((f) => f.name.endsWith('.ics'))!.bytes);
   assert.doesNotMatch(ics, /Délai d’appel \(hypothèse\)/);
+});
+
+test('hypothèse datée sous une clé faite, corrigée ou écartée : jamais de retour dans les livrables', async () => {
+  const a = demoAnalysis();
+  const hyp = (title: string, aliases?: string[]) => ({ title, date: '2027-02-10', kind: 'hypothesis' as const, basis: 'à confirmer', priority: 'haute' as const, evidence: [], ...(aliases ? { aliases } : {}) });
+  const K = deadlineKey('Délai d’appel', '2027-02-10');
+  const row = { ai_key: K, title: 'Délai d’appel', due_date: '2027-02-10', due_time: null, priority: 'haute' as const, done: true, user_edited: false, description: null };
+  const run = async (deadlines: ReturnType<typeof hyp>[], rows: typeof row[], dismissedKeys?: string[]) => {
+    const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, ...deadlines] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: rows, dismissedKeys });
+    return xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  };
+  assert.equal((await run([hyp('Délai d’appel')], [row])).match(/Délai d’appel/g)?.length, 1, 'cochée : la ligne seule');
+  assert.doesNotMatch(await run([hyp('Délai d’appel')], [], [K]), /Délai d’appel/, 'écartée');
+  assert.doesNotMatch(await run([hyp('Appel à former', [K])], [], [K]), /Appel à former/, 'écartée sous un ancien libellé');
+  assert.match(await run([hyp('Délai d’appel')], []), /Délai d’appel/, 'sans ligne ni écart : présente, à confirmer');
 });

@@ -346,3 +346,17 @@ test('date « mentionnée » par le modèle absente de la lecture de la pièce, 
   assert.deepEqual(out.map((d) => [d.title, d.kind]), [['Paiement de la facture', 'hypothesis'], ['Paiement du solde', 'hypothesis'], ['Relance', 'mentioned']]);
   assert.deepEqual(aiDeadlineRows(out).map((r) => r.title), ['Relance']);
 });
+
+test('pièce supprimée, nouvelle facture au libellé générique : elle n’hérite jamais de la clé de l’échéance disparue', () => {
+  const ev = (doc: string) => [{ document_id: doc, page: 1, quote: 'q' }];
+  const piece = (doc: string, title: string) => ({ title, date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: ev(doc) });
+  const modele = (doc: string) => ({ title: 'Date limite de paiement', date: '2027-01-15', kind: 'mentioned' as const, basis: 'm', priority: 'normale' as const, evidence: ev(doc) });
+  const KA = deadlineKey('Paiement facture A', '2027-01-15'), G = deadlineKey('Date limite de paiement', '2027-01-15');
+  const rev1 = mergeDeadlines([modele('A')], [piece('A', 'Paiement facture A')], new Set(['A|2027-01-15']));
+  assert.ok(rev1[0].aliases?.includes(G), 'libellé générique en alias de la facture A');
+  // Facture A supprimée (et son échéance écartée sous KA) ; facture B lue avec le libellé générique.
+  const p2 = [piece('B', 'Date limite de paiement')];
+  const [row] = aiDeadlineRows(carryAliases(mergeDeadlines([], p2), { deadlines: rev1, model_deadlines: [] }, p2));
+  assert.equal(row.ai_key, G);
+  assert.equal(isFrozen(row, new Set([KA])), false, 'la facture B garde sa ligne');
+});

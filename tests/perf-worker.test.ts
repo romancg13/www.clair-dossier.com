@@ -82,6 +82,9 @@ test('empreinte du corpus : calculée sur la requête envoyée avant l’appel, 
   assert.match(c, /const upgrade = prev\?\.echeances !== ECHEANCES_VERSION && \(mode === 'auto' \|\| latest\.review_status === 'pending'\);/);
   // Chemin payant : alias de la révision précédente repris.
   assert.match(c, /deadlines: carryAliases\(mergeDeadlines\(modelDeadlines, fromPieces, writtenDates\(usable, byDoc\)\), before as/);
+  // Révision précédente lue AVANT l'appel payant ; illisible : rejouée, jamais synthétisée sans ses alias.
+  assert.match(c, /if \(beforeError\) return requeue\(job, 60_000,/);
+  assert.ok(c.indexOf('if (beforeError)') < c.indexOf('anthropic.messages.parse'), 'lecture des alias avant la dépense');
   assert.match(c, /const proposed = old\.model_deadlines \?\? old\.deadlines \?\? \[\];/);
   assert.match(c, /latest\.review_status !== 'rejected'/);
   assert.match(c, /corpus_sha256: corpusSha/);
@@ -182,8 +185,10 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);
   // En relecture : livrables en attente rendus avec les échéances projetées (mêmes règles de gel).
   const r = body('render');
-  assert.match(r, /status === 'pending' \? db\.from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossier\.id\)/);
-  assert.match(r, /const deadlineRows = status === 'pending' \? projectDeadlineRows\(/);
+  // Écarts lus pour tout statut : une hypothèse datée sous une clé écartée ne revient pas dans les livrables publiés.
+  assert.match(r, /\n    db\.from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossier\.id\),/);
+  assert.match(r, /const deadlineRows = status === 'pending' \? projectDeadlineRows\(rows, dismissedKeys,/);
+  assert.match(r, /deadlineRows, dismissedKeys \}\);/);
 });
 
 test('quota : une pièce reprise d’une jumelle puis réellement relue redevient une lecture payée (reused_from remis à vide)', () => {

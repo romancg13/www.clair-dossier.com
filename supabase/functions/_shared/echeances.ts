@@ -171,15 +171,20 @@ export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: Analy
   const keyOf = (d: AnalysisDeadline) => deadlineKey(d.title, d.date!);
   const present = new Set(next.filter((d) => d.date).map(keyOf));
   const byOwn = new Map(src.map((d) => [keyOf(d), d.aliases ?? []]));
-  const successors = new Map<string, string[]>();
+  // Échéance disparue : ses clés passent à celle qui porte l'un de ses alias ET cite l'une de ses pièces (jamais à une
+  // échéance sans lien qui reprendrait un libellé générique).
+  const docs = (d: AnalysisDeadline) => new Set(d.evidence.map((e) => e.document_id));
+  const successors = new Map<string, { keys: string[]; docs: Set<string> }[]>();
   for (const d of src) {
     if (present.has(keyOf(d))) continue;
-    for (const a of d.aliases ?? []) successors.set(a, [...(successors.get(a) ?? []), keyOf(d), ...(d.aliases ?? [])]);
+    for (const a of d.aliases ?? []) successors.set(a, [...(successors.get(a) ?? []), { keys: [keyOf(d), ...(d.aliases ?? [])], docs: docs(d) }]);
   }
   return cleanAliases(next.map((d) => {
     if (!d.date) return d;
     const own = keyOf(d);
-    const aliases = [...new Set([...(d.aliases ?? []), ...(byOwn.get(own) ?? []), ...(successors.get(own) ?? [])])].filter((a) => a !== own);
+    const mine = docs(d);
+    const inherited = (successors.get(own) ?? []).filter((s) => [...s.docs].some((id) => mine.has(id))).flatMap((s) => s.keys);
+    const aliases = [...new Set([...(d.aliases ?? []), ...(byOwn.get(own) ?? []), ...inherited])].filter((a) => a !== own);
     return aliases.length ? { ...d, aliases } : d;
   }));
 }

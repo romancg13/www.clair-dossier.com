@@ -494,6 +494,12 @@ async function runConsolidate(job: Job): Promise<void> {
       return done();
     }
   }
+  // Alias de la révision précédente repris : un écart ou une correction sous une ancienne clé reste respecté.
+  // Lus avant l'appel payant ; en échec, rien n'est dépensé et la synthèse est rejouée (sinon les alias seraient perdus).
+  const { data: before, error: beforeError } = latest
+    ? await db.from('ai_analyses').select('deadlines:data->deadlines,model_deadlines:data->model_deadlines').eq('dossier_id', dossier.id).eq('revision', latest.revision).maybeSingle()
+    : { data: null, error: null };
+  if (beforeError) return requeue(job, 60_000, `révision précédente illisible : ${beforeError.code}`);
   const res = await anthropic.messages.parse({
     model: MODEL_CONSOLIDATE,
     max_tokens: 16000,
@@ -517,10 +523,6 @@ async function runConsolidate(job: Job): Promise<void> {
     });
   const modelDeadlines = clean(out.deadlines);
   const fromPieces = pieceDeadlines(usable, byDoc, names);
-  // Alias de la révision précédente repris : un écart ou une correction sous une ancienne clé reste respecté.
-  const { data: before } = latest
-    ? await db.from('ai_analyses').select('deadlines:data->deadlines,model_deadlines:data->model_deadlines').eq('dossier_id', dossier.id).eq('revision', latest.revision).maybeSingle()
-    : { data: null };
   const analysis: AnalysisData = {
     ...out,
     parties: clean(out.parties), facts: clean(out.facts), contradictions: clean(out.contradictions),
@@ -691,13 +693,14 @@ async function render(dossier: { id: string; user_id: string; title: string | nu
   const [{ data: ov }, { data: dl }, { data: ec }] = await Promise.all([
     db.from('ai_event_overrides').select('event_key,retained_date,label,hidden,reason,author_role,created_at').eq('dossier_id', dossier.id).order('created_at'),
     db.from('dossier_deadlines').select('ai_key,title,due_date,due_time,priority,done,user_edited,description').eq('dossier_id', dossier.id),
-    status === 'pending' ? db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossier.id) : Promise.resolve({ data: null }),
+    db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossier.id),
   ]);
   const overrides: EventOverride[] = (ov ?? []).map((o) => ({ ...o, author: o.author_role === 'equipe' ? 'Équipe ClairDossier' : 'Titulaire du dossier' })) as EventOverride[];
   // En relecture, la table n'est synchronisée qu'à la publication : les livrables en attente montrent les lignes telles qu'elles seront.
   const rows = (dl ?? []) as DeadlineRow[];
-  const deadlineRows = status === 'pending' ? projectDeadlineRows(rows, ((ec ?? []) as { ai_key: string }[]).map((r) => r.ai_key), analysis.deadlines ?? []) : rows;
-  const files = await buildDeliverables({ title: dossier.title ?? 'Dossier', revision, generatedAt: new Date(), analysis, coverage: cov, pieces, overrides, deadlineRows });
+  const dismissedKeys = ((ec ?? []) as { ai_key: string }[]).map((r) => r.ai_key);
+  const deadlineRows = status === 'pending' ? projectDeadlineRows(rows, dismissedKeys, analysis.deadlines ?? []) : rows;
+  const files = await buildDeliverables({ title: dossier.title ?? 'Dossier', revision, generatedAt: new Date(), analysis, coverage: cov, pieces, overrides, deadlineRows, dismissedKeys });
   await publish(dossier.id, dossier.user_id, files, revision, status);
 }
 
