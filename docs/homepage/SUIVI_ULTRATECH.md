@@ -125,3 +125,25 @@ Le LCP mobile simulé reste supérieur à 2,5 s. Il est borné par le FCP (envir
 - Le pied du panneau `IntelligencePanel.tsx:238` affiche « Réponses générées par intelligence artificielle » même en mode règles.
 - `.github/workflows/surveillance.yml:42` cherche le marqueur `offre-clairnova-titre`, qui n'existe plus.
 - `FaqBlock` et `PricingCinematic` utilisent `Reveal` : ils sont pré-rendus avec `opacity:0`, donc invisibles sans JavaScript. Ce sont des composants partagés ou gelés.
+
+## Démonstration (02/12/2026)
+
+- Build de démonstration du commit `01e8154` : base de **recette** `vqtqlctjgfjngkqzvtzx`, `noindex`, liens de paiement
+  neutralisés (0 lien Stripe actif dans le HTML et le JS), fichier `CNAME` retiré, `version.json` = commit testé.
+- Vérifié dans un navigateur (1440 px et 375 px) : 1 seul H1, 8 H2 rendus, 0 débordement horizontal, 0 erreur console,
+  CTA « Créer un dossier » → `/inscription?next=%2Fdossier%2Fnouveau`, « Découvrir la démonstration » → `#demonstration`.
+- Publication publique : Vercel refusé (`softBlock: UNPAID_INVOICE`) ; création d'un dépôt GitHub Pages public refusée
+  par le garde-fou (publication soumise à l'accord explicite de Roman). Version locale complète servie en attendant.
+- Publier dès accord : soit après règlement de la facture Vercel (projet dédié, voir `docs/perf/DEMO_DEPLOIEMENT.md`
+  sur `perf/analyse-v1-prod`), soit sur GitHub Pages (dépôt `romancg13.github.io`, racine — le routeur n'a pas de
+  `basename`, un sous-dossier casserait les liens internes).
+
+## Déploiement ultérieur (sur accord explicite de Roman uniquement)
+
+1. Relire la démonstration ; arbitrer le H1 « …prend forme automatiquement » (analyse encore en pilote, CGV art. 6) et la
+   pastille « ClairDossier Ultra-Tech ».
+2. Ouvrir une PR `feat/homepage-ultratech-refresh` → `main` ; laisser passer `pr-checks` (typecheck, tests, build).
+3. Fusionner : `deploy.yml` reconstruit et publie GitHub Pages (www.clair-dossier.com). Aucune migration, aucune
+   variable, aucun secret, aucun changement Stripe.
+4. Vérifier `https://www.clair-dossier.com/version.json` (commit fusionné), puis l'accueil en 1440 et 390 px.
+5. Retour arrière : revert du commit de fusion sur `main` (redéploiement automatique).
