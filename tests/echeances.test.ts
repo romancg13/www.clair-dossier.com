@@ -309,3 +309,40 @@ test('même libellé, même date dans deux pièces différentes : une échéance
   assert.equal(rest.length, 0);
   assert.match(d.basis, /« Facture A\.pdf ».*aussi dans « Facture B\.pdf », p\. 2/);
 });
+
+test('deux factures du même jour, libellé générique du modèle : supprimer ou cocher l’une ne gèle jamais l’autre', () => {
+  const ev = (doc: string) => [{ document_id: doc, page: 1, quote: 'q' }];
+  const piece = (doc: string, title: string) => ({ title, date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: ev(doc) });
+  const modele = (doc: string) => ({ title: 'Date limite de paiement', date: '2027-01-15', kind: 'mentioned' as const, basis: 'm', priority: 'normale' as const, evidence: ev(doc) });
+  const K12 = deadlineKey('Paiement facture n°12', '2027-01-15'), K13 = deadlineKey('Paiement facture n°13', '2027-01-15');
+  const written = new Set(['d12|2027-01-15', 'd13|2027-01-15']);
+  // Révision N : facture 12 seule, absorbe le libellé générique du modèle.
+  const p1 = [piece('d12', 'Paiement facture n°12')];
+  const rev1 = mergeDeadlines([modele('d12')], p1, written);
+  // Révision N+1 : facture 13 ajoutée, même jour, même libellé générique du modèle.
+  const p2 = [...p1, piece('d13', 'Paiement facture n°13')];
+  const rev2 = carryAliases(mergeDeadlines([modele('d12'), modele('d13')], p2, written), { deadlines: rev1, model_deadlines: [] }, p2);
+  const rows = aiDeadlineRows(rev2);
+  assert.deepEqual(rows.map((r) => r.ai_key).sort(), [K12, K13].sort());
+  const r13 = rows.find((r) => r.ai_key === K13)!;
+  assert.equal(isFrozen(r13, new Set([K12])), false, 'facture 12 supprimée : la 13 reste');
+  assert.equal(isDoneUnderAlias(r13, new Set([K12])), false, 'facture 12 cochée : la 13 reste');
+  // Variante : la lecture de la facture 13 porte elle-même le libellé générique (sa clé = l'ancien alias de la 12).
+  const p3 = [...p1, piece('d13', 'Date limite de paiement')];
+  const rev3 = carryAliases(mergeDeadlines([modele('d12')], p3, written), { deadlines: rev1, model_deadlines: [] }, p3);
+  const g = aiDeadlineRows(rev3).find((r) => r.ai_key === deadlineKey('Date limite de paiement', '2027-01-15'))!;
+  assert.ok(g, 'la facture 13 a sa ligne');
+  assert.equal(isFrozen(g, new Set([K12])), false);
+  assert.ok(aiDeadlineRows(rev3).every((r) => !r.aliases.includes(r.ai_key)) && !aiDeadlineRows(rev3).find((r) => r.ai_key === K12)!.aliases.includes(g.ai_key), 'jamais la clé propre d’une autre échéance en alias');
+});
+
+test('date « mentionnée » par le modèle absente de la lecture de la pièce, ou sans source : hypothèse, jamais une ligne', () => {
+  const written = new Set(['A|2027-03-05']);
+  const out = mergeDeadlines([
+    { title: 'Paiement de la facture', date: '2027-03-15', kind: 'mentioned', basis: 'm', priority: 'normale', evidence: [{ document_id: 'A', page: 1, quote: 'q' }] },
+    { title: 'Paiement du solde', date: '2027-01-10', kind: 'mentioned', basis: 'm', priority: 'normale', evidence: [] },
+    { title: 'Relance', date: '2027-03-05', kind: 'mentioned', basis: 'm', priority: 'normale', evidence: [{ document_id: 'A', page: 9, quote: 'q' }] },
+  ], [], written);
+  assert.deepEqual(out.map((d) => [d.title, d.kind]), [['Paiement de la facture', 'hypothesis'], ['Paiement du solde', 'hypothesis'], ['Relance', 'mentioned']]);
+  assert.deepEqual(aiDeadlineRows(out).map((r) => r.title), ['Relance']);
+});

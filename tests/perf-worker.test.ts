@@ -81,7 +81,7 @@ test('empreinte du corpus : calculée sur la requête envoyée avant l’appel, 
   // Mode manuel : une révision approuvée ou publiée n'est jamais réécrite sans relecture.
   assert.match(c, /const upgrade = prev\?\.echeances !== ECHEANCES_VERSION && \(mode === 'auto' \|\| latest\.review_status === 'pending'\);/);
   // Chemin payant : alias de la révision précédente repris.
-  assert.match(c, /deadlines: carryAliases\(mergeDeadlines\(modelDeadlines, fromPieces\), before as/);
+  assert.match(c, /deadlines: carryAliases\(mergeDeadlines\(modelDeadlines, fromPieces, writtenDates\(usable, byDoc\)\), before as/);
   assert.match(c, /const proposed = old\.model_deadlines \?\? old\.deadlines \?\? \[\];/);
   assert.match(c, /latest\.review_status !== 'rejected'/);
   assert.match(c, /corpus_sha256: corpusSha/);

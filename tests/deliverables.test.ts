@@ -265,3 +265,13 @@ test('dossier de 190 pièces : pagination continue, logo unique, gabarit robuste
   assert.ok(resume.includes('X'.repeat(60)), 'mot insécable découpé, pas tronqué');
   assert.ok(resume.includes(squash('Bon de livraison BL-0179.pdf')), 'toutes les pièces listées');
 });
+
+test('hypothèse du modèle datée : dans les livrables « à confirmer », jamais dans l’agenda ICS', async () => {
+  const a = demoAnalysis();
+  const hyp = { title: 'Délai d’appel (hypothèse)', date: '2027-02-10', kind: 'hypothesis' as const, basis: 'calcul non vérifié : à confirmer', priority: 'haute' as const, evidence: [] };
+  const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, hyp] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: [] });
+  const xlsx = xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  assert.match(xlsx, /10\/02\/2027;;Délai d’appel \(hypothèse\)/);
+  const ics = strFromU8(files.find((f) => f.name.endsWith('.ics'))!.bytes);
+  assert.doesNotMatch(ics, /Délai d’appel \(hypothèse\)/);
+});

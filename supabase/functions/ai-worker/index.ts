@@ -417,6 +417,11 @@ function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, n
   });
 }
 
+/** « pièce|date » de toutes les dates relevées : une date que le modèle dit écrite doit s'y trouver. */
+function writtenDates(usable: PieceRef[], byDoc: Map<string, ExtractionRow>): Set<string> {
+  return new Set(usable.flatMap((p) => (byDoc.get(p.id)?.data?.dates ?? []).map((d) => `${p.id}|${d.date}`)));
+}
+
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
   const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
   return (data ?? []) as PieceRef[];
@@ -479,7 +484,7 @@ async function runConsolidate(job: Job): Promise<void> {
       // Révision antérieure à la chaîne d'échéances : mise à niveau à partir des lectures déjà payées, sans appel au modèle.
       const old = kept.data as AnalysisData;
       const proposed = old.model_deadlines ?? old.deadlines ?? [];
-      const data: AnalysisData = upgrade ? { ...old, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names)) } : old;
+      const data: AnalysisData = upgrade ? { ...old, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) } : old;
       if (upgrade && latest.review_status === 'published') await upsertDeadlines(dossier.id, dossier.user_id, data);
       // Déjà livrée : rendus seuls refaits sur la liste à jour (comme runRender), sans appel ni nouvelle publication.
       if (delivered) await render(dossier, latest.revision, data, covRow, live, latest.review_status === 'published' ? 'approved' : 'pending');
@@ -520,7 +525,7 @@ async function runConsolidate(job: Job): Promise<void> {
     ...out,
     parties: clean(out.parties), facts: clean(out.facts), contradictions: clean(out.contradictions),
     // Échéances : toutes celles écrites dans les pièces (sans modèle), plus les calculées / hypothèses de la synthèse.
-    model_deadlines: modelDeadlines, deadlines: carryAliases(mergeDeadlines(modelDeadlines, fromPieces), before as { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null, fromPieces),
+    model_deadlines: modelDeadlines, deadlines: carryAliases(mergeDeadlines(modelDeadlines, fromPieces, writtenDates(usable, byDoc)), before as { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null, fromPieces),
     events: buildChronology(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)!.data }))),
   };
   const coverageRow: CoverageInfo & { usable: number; generated_at: string; corpus_sha256: string; lectures_en_cours: number; pieces_sha256: string; echeances: string } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString(), corpus_sha256: corpusSha, lectures_en_cours: open, pieces_sha256: piecesSha, echeances: ECHEANCES_VERSION };

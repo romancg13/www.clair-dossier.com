@@ -111,8 +111,10 @@ export function verifyComputed(d: AnalysisDeadline): AnalysisDeadline {
  * Déduplication avec la synthèse : une échéance « mentionnée » du modèle qui reprend une date relevée dans la même pièce
  * est absorbée par celle-ci (libellé de la lecture, stable d'une révision à l'autre) ; son ancienne clé est gardée en alias
  * pour qu'une suppression ou une correction faite sous cette clé reste respectée.
+ * `written` (« pièce|date » de toutes les dates relevées) : une date « mentionnée » par le modèle que la lecture de la
+ * pièce citée ne contient pas, ou sans source vérifiée, devient une hypothèse à confirmer (jamais une ligne datée).
  */
-export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: AnalysisDeadline[]): AnalysisDeadline[] {
+export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: AnalysisDeadline[], written?: ReadonlySet<string>): AnalysisDeadline[] {
   const merged = fromPieces.map((d) => ({ ...d, aliases: [...(d.aliases ?? [])], evidence: [...d.evidence] }));
   const extra: AnalysisDeadline[] = [];
   for (const m of fromModel.map(verifyComputed)) {
@@ -123,41 +125,69 @@ export function mergeDeadlines(fromModel: AnalysisDeadline[], fromPieces: Analys
     const sameDoc = m.kind === 'mentioned' && m.date ? merged.filter((p) => p.date === m.date && p.evidence.some((e) => docs.has(e.document_id))) : [];
     const samePage = sameDoc.filter((p) => p.evidence.some((e) => at.has(`${e.document_id}|${e.page}`)));
     const twin = sameDoc.find((p) => deadlineKey(p.title, p.date!) === deadlineKey(m.title, m.date!)) ?? (samePage.length === 1 ? samePage[0] : undefined);
-    if (!twin) { extra.push(m); continue; }
+    if (!twin) { extra.push(unwritten(m, written) ? { ...m, kind: 'hypothesis', basis: `${m.basis} — date non retrouvée dans la lecture de la pièce citée : à confirmer.` } : m); continue; }
     const own = deadlineKey(twin.title, twin.date!);
     for (const alias of [deadlineKey(m.title, m.date!), ...(m.aliases ?? [])]) if (alias !== own && !twin.aliases.includes(alias)) twin.aliases.push(alias);
     twin.evidence = uniqueEvidence([...twin.evidence, ...m.evidence]);
     if (m.priority === 'haute') twin.priority = 'haute';
   }
-  return mergeSameDeadlines([...merged.map(({ aliases, ...d }) => (aliases.length ? { ...d, aliases } : d)), ...extra]);
+  return cleanAliases(mergeSameDeadlines([...merged.map(({ aliases, ...d }) => (aliases.length ? { ...d, aliases } : d)), ...extra]));
 }
 
+/** Date « mentionnée » du modèle sans source vérifiée, ou absente de la lecture des pièces qu'elle cite. */
+const unwritten = (m: AnalysisDeadline, written?: ReadonlySet<string>) =>
+  m.kind === 'mentioned' && m.date != null && (m.evidence.length === 0 || (written != null && !m.evidence.some((e) => written.has(`${e.document_id}|${m.date}`))));
+
 /**
- * Alias repris de la révision précédente : une suppression ou correction faite sous une ancienne clé reste
- * respectée même si la nouvelle synthèse omet ou reformule l'échéance. Toutes les clés d'une échéance précédente
- * (la sienne et ses alias) mènent les unes aux autres : une échéance dont la clé change (première copie d'une pièce
- * supprimée, libellé d'une autre lecture) garde l'ancienne en alias. Révision antérieure à cette chaîne (sans
- * model_deadlines) : ses échéances du modèle sont d'abord rapprochées des échéances des pièces.
+ * Une ancienne clé (alias) ne désigne qu'UNE échéance actuelle : jamais la clé propre d'une autre, jamais revendiquée par
+ * deux (ex. libellé générique du modèle pour deux factures du même jour). Sinon supprimer ou cocher l'une gèlerait
+ * l'autre ; dans le doute, l'alias est retiré (un doublon visible vaut mieux qu'une échéance effacée).
  */
-export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null | undefined, pieces: AnalysisDeadline[]): AnalysisDeadline[] {
-  if (!prev?.deadlines?.length) return next;
-  const src = prev.model_deadlines ? prev.deadlines : mergeDeadlines(prev.deadlines, pieces);
-  const family = new Map<string, Set<string>>();
-  for (const d of src) {
-    if (!d.date) continue;
-    const keys = [deadlineKey(d.title, d.date), ...(d.aliases ?? [])];
-    for (const k of keys) family.set(k, new Set([...(family.get(k) ?? []), ...keys]));
-  }
-  return next.map((d) => {
-    if (!d.date) return d;
-    const own = deadlineKey(d.title, d.date);
-    const linked = [own, ...(d.aliases ?? [])].flatMap((k) => [...(family.get(k) ?? [])]);
-    const aliases = [...new Set([...(d.aliases ?? []), ...linked])].filter((a) => a !== own);
-    return aliases.length ? { ...d, aliases } : d;
+export function cleanAliases(deadlines: AnalysisDeadline[]): AnalysisDeadline[] {
+  const own = new Set(deadlines.filter((d) => d.date).map((d) => deadlineKey(d.title, d.date!)));
+  const claims = new Map<string, number>();
+  for (const d of deadlines) for (const k of new Set(d.aliases ?? [])) claims.set(k, (claims.get(k) ?? 0) + 1);
+  return deadlines.map((d) => {
+    if (!d.aliases?.length) return d;
+    const aliases = [...new Set(d.aliases)].filter((k) => !own.has(k) && claims.get(k) === 1);
+    if (aliases.length === d.aliases.length) return d;
+    const { aliases: _drop, ...rest } = d;
+    return aliases.length ? { ...rest, aliases } : rest;
   });
 }
 
+/**
+ * Alias repris de la révision précédente : une suppression ou correction faite sous une ancienne clé reste respectée
+ * même si la nouvelle synthèse omet ou reformule l'échéance.
+ * - même clé qu'une échéance précédente : ses alias sont repris ;
+ * - clé égale à un alias d'une échéance précédente DISPARUE (ex. première copie d'une pièce supprimée) : l'échéance
+ *   lui succède et reprend sa clé et ses alias. Jamais de chaîne transitive : une échéance précédente encore présente
+ *   garde ses clés.
+ * Révision antérieure à cette chaîne (sans model_deadlines) : ses échéances du modèle sont d'abord rapprochées des pièces.
+ */
+export function carryAliases(next: AnalysisDeadline[], prev: { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null | undefined, pieces: AnalysisDeadline[]): AnalysisDeadline[] {
+  if (!prev?.deadlines?.length) return next;
+  const src = (prev.model_deadlines ? prev.deadlines : mergeDeadlines(prev.deadlines, pieces)).filter((d) => d.date);
+  const keyOf = (d: AnalysisDeadline) => deadlineKey(d.title, d.date!);
+  const present = new Set(next.filter((d) => d.date).map(keyOf));
+  const byOwn = new Map(src.map((d) => [keyOf(d), d.aliases ?? []]));
+  const successors = new Map<string, string[]>();
+  for (const d of src) {
+    if (present.has(keyOf(d))) continue;
+    for (const a of d.aliases ?? []) successors.set(a, [...(successors.get(a) ?? []), keyOf(d), ...(d.aliases ?? [])]);
+  }
+  return cleanAliases(next.map((d) => {
+    if (!d.date) return d;
+    const own = keyOf(d);
+    const aliases = [...new Set([...(d.aliases ?? []), ...(byOwn.get(own) ?? []), ...(successors.get(own) ?? [])])].filter((a) => a !== own);
+    return aliases.length ? { ...d, aliases } : d;
+  }));
+}
+
 /* ── Enregistrement (dossier_deadlines) et affichage ────────────────────── */
+
+/** Date de calendrier : lue dans une pièce ou recalculée par les règles ; une hypothèse du modèle (sans nature) n'en est pas une. */
+export const isCalendarDeadline = (d: AnalysisDeadline) => d.date != null && isRealDay(d.date) && !(d.kind === 'hypothesis' && !d.nature);
 
 export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: string; due_date: string; priority: AnalysisDeadline['priority']; description: string }
 
@@ -171,12 +201,12 @@ export interface AiDeadlineRow { ai_key: string; aliases: string[]; title: strin
 export function aiDeadlineRows(deadlines: AnalysisDeadline[]): AiDeadlineRow[] {
   const byKey = new Map<string, AiDeadlineRow>();
   for (const d of deadlines) {
-    if (!d.date || !isRealDay(d.date) || (d.kind === 'hypothesis' && !d.nature)) continue;
-    const key = deadlineKey(d.title, d.date);
+    if (!isCalendarDeadline(d)) continue;
+    const key = deadlineKey(d.title, d.date!);
     const aliases = (d.aliases ?? []).filter((a) => a !== key);
     const prev = byKey.get(key);
     if (!prev) {
-      byKey.set(key, { ai_key: key, aliases, title: d.title.slice(0, 200), due_date: d.date, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) });
+      byKey.set(key, { ai_key: key, aliases, title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${KIND_LABEL[d.kind]} — ${d.basis}`.slice(0, 1000) });
       continue;
     }
     const also = d.title.slice(0, 200) !== prev.title ? ` Également : ${d.title}.` : '';
