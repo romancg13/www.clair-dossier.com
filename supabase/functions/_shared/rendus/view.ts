@@ -1,7 +1,7 @@
 // Jeu de données UNIQUE des six rendus : la page web du dossier et les exports
 // (PDF, DOCX, XLSX, CSV, ICS) lisent exactement les mêmes valeurs. Pur, sans
 // dépendance : importable par le site, le worker et l'adaptateur de recette.
-import { applyOverrides, type ChronoEvent, type DeadlineRow, type DeliverableKey, type EventOverride, type PieceRef } from '../analysis-model.ts';
+import { applyOverrides, mergeSameDeadlines, type ChronoEvent, type DeadlineRow, type DeliverableKey, type EventOverride, type PieceRef } from '../analysis-model.ts';
 import { deadlineKey } from '../ai-pipeline.ts';
 import { frLongDate } from '../engine/text-rules.ts';
 
@@ -157,7 +157,7 @@ export function buildView(i: ViewInput): RenduView {
   };
 
   // Échéances : analyse + lignes en base (corrections et ajouts manuels prioritaires).
-  const fromAnalysis = a.deadlines.filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).map((d) => {
+  const fromAnalysis = mergeSameDeadlines(a.deadlines).filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).map((d) => {
     const key = deadlineKey(d.title, d.date!);
     return { d, key, event: eventOf(d, key) };
   });
