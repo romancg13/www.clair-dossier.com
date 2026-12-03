@@ -361,6 +361,22 @@ export function dossierDisplayTitle(dossier: { title?: string | null; typology: 
   return typologyLabel(dossier.typology);
 }
 
+/**
+ * Réponses d'un dossier lues en base (`dossiers.answers`, jsonb) : toujours du texte. Le formulaire n'écrit
+ * que du texte, mais une ligne écrite autrement (import, script) peut contenir un booléen, un nombre ou un
+ * objet : booléen → « oui »/« non », nombre fini → chiffres, le reste est ignoré (jamais d'écran en erreur).
+ */
+export function textAnswers(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string') out[k] = v;
+    else if (typeof v === 'boolean') out[k] = v ? 'oui' : 'non';
+    else if (typeof v === 'number' && Number.isFinite(v)) out[k] = String(v);
+  }
+  return out;
+}
+
 export type Dossier = {
   id: string;
   user_id: string;

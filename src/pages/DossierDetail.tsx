@@ -8,7 +8,7 @@ import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { ArrowRightIcon } from "../components/icons";
 import { hasDossierTrash, logAudit } from "../lib/admin";
-import { hasQuotaEngine } from "../lib/dossier-workspace";
+import { hasQuotaEngine, textAnswers } from "../lib/dossier-workspace";
 import { SectionBoundary } from "../components/SectionBoundary";
 import { expandArchives } from "../lib/archives";
 import { fileSignatureError, runQueue } from "../lib/depot";
@@ -600,7 +600,7 @@ export function DossierDetail() {
     if (dossier && eventsOn) await reloadEvents(dossier.id, setEvents);
   }
 
-  const answers = dossier?.answers ?? {};
+  const answers = textAnswers(dossier?.answers);
   const answerEntries = Object.entries(answers).filter(([, v]) => v?.trim());
   const dateEntries = answerEntries.filter(([k]) => isDateKey(k));
   const situation = answers.situation?.trim();

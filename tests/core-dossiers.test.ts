@@ -18,6 +18,7 @@ import {
   countDeadlines,
   currentStep,
   deadlineStatus,
+  textAnswers,
   dossierDisplayTitle,
   eventLabel,
   fieldsFor,
@@ -265,4 +266,18 @@ test('notifications : charge utile contrôlée, pas de redirection arbitraire', 
   assert.equal(routeForNotificationData({ route: 'https://exemple.test' }), null);
   assert.equal(routeForNotificationData({ route: '//exemple.test' }), null);
   assert.equal(routeForNotificationData(null), null);
+});
+
+test('textAnswers : réponses lues en base toujours du texte (aucune valeur non textuelle ne fait planter la fiche)', () => {
+  // Une valeur booléenne enregistrée hors formulaire faisait planter DossierDetail (« s?.trim is not a function »).
+  assert.deepEqual(textAnswers({ situation: '  Impayé  ', demo: true, montant: 1200, vide: null, liste: ['a'], objet: { a: 1 } }), {
+    situation: '  Impayé  ',
+    demo: 'oui',
+    montant: '1200',
+  });
+  assert.deepEqual(textAnswers(null), {});
+  assert.deepEqual(textAnswers(undefined), {});
+  assert.deepEqual(textAnswers('texte'), {});
+  assert.deepEqual(textAnswers([1, 2]), {});
+  assert.deepEqual(textAnswers({ faux: false, nan: Number.NaN }), { faux: 'non' });
 });
