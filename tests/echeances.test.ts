@@ -604,6 +604,13 @@ test('facture « payable à réception » : la date de la facture du même jour 
   const m = { title: 'Paiement de la facture', date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, evidence: [{ document_id: 'A', page: 1, quote: 'q' }] };
   const rows = aiDeadlineRows(mergeDeadlines([m], deadlinesFromExtractions(x, names), readingDates(x)));
   assert.deepEqual(rows.map((r) => [r.ai_key, r.aliases]), [[deadlineKey('Paiement à réception', '2027-01-15'), [deadlineKey('Paiement de la facture', '2027-01-15')]]]);
+  // Autre obligation que le paiement le jour de la pièce : la date de la pièce reste un doute, la mention reste à part.
+  const y = [{ document_id: 'A', data: { dates: [
+    date({ date: '2027-01-15', label: 'Date de la convocation', kind: 'document_date', nature: 'date_document', evidence: [{ page: 1, quote: 'q1' }] }),
+    date({ date: '2027-01-15', label: 'Communication des pièces', nature: 'delai_procedural', evidence: [{ page: 1, quote: 'q2' }] }),
+  ] } }];
+  const r = { ...m, title: 'Réponse écrite à la convocation' };
+  assert.equal(aiDeadlineRows(mergeDeadlines([r], deadlinesFromExtractions(y, names), readingDates(y))).length, 2);
 });
 
 test('purge : seules les lignes IA ni retouchées, ni faites, ni gardées ; calculée depuis les lignes lues (aucune liste dans l’URL)', () => {
@@ -617,4 +624,14 @@ test('purge : seules les lignes IA ni retouchées, ni faites, ni gardées ; calc
     { ai_key: null, user_edited: false, done: false },
   ], []);
   assert.deepEqual(plan.purge, ['2027-01-01:perimee']);
+});
+
+test('échéance de paiement lue comme « événement » par le modèle : sa nature en fait une échéance (rappel), jamais une date d’émission', () => {
+  const x = [{ document_id: 'C', data: { dates: [
+    date({ date: '2026-07-02', label: 'Émission de la facture n° F-2026-029', kind: 'document_date', nature: 'date_document' }),
+    date({ date: '2026-08-02', label: 'Échéance de paiement de la facture n° F-2026-029', kind: 'event_date', nature: 'echeance_paiement' }),
+    date({ date: '2026-07-20', label: 'Livraison du lot 29', kind: 'event_date', nature: 'evenement_passe' }),
+    date({ date: '2027-03-10', label: 'Audience', kind: 'event_date', nature: 'audience' }),
+  ] } }];
+  assert.deepEqual(deadlinesFromExtractions(x, names).map((d) => [d.date, d.title]), [['2026-08-02', 'Échéance de paiement de la facture n° F-2026-029']]);
 });

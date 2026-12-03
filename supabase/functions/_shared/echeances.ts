@@ -16,9 +16,17 @@ type Extraction = { document_id: string; sha?: string | null; data: { dates?: Ex
 const NOT_A_DEADLINE: ReadonlySet<DateNature> = new Set(['date_document', 'evenement_passe']);
 const HIGH: ReadonlySet<DateNature> = new Set(['audience', 'delai_procedural', 'delai_administratif']);
 
-/** Classification : une date relevée « échéance », sauf si sa nature la contredit (date du document, fait passé). */
+/** Natures d'obligation : une date lue « événement » mais de cette nature reste une échéance (lecture incohérente du modèle). */
+const OBLIGATION: ReadonlySet<DateNature> = new Set(['echeance_paiement', 'delai_procedural', 'delai_administratif']);
+
+/**
+ * Classification : une date relevée « échéance », sauf si sa nature la contredit (date du document, fait passé) ; ou une
+ * date lue « événement » dont la nature est une obligation (échéance de paiement, délai). Une audience lue comme événement
+ * reste rapprochée par la synthèse (non ajoutée ici).
+ */
 export function isDeadlineDate(d: ExtractedDate): boolean {
-  return d.kind === 'deadline' && !(d.nature && NOT_A_DEADLINE.has(d.nature));
+  const obligation = d.kind === 'deadline' || (d.kind === 'event_date' && d.nature != null && OBLIGATION.has(d.nature));
+  return obligation && !(d.nature && NOT_A_DEADLINE.has(d.nature));
 }
 
 /**
@@ -71,12 +79,14 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
 
 /**
  * Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. La même date
- * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci. La date
- * de la pièce elle-même (facture « payable à réception ») n'est jamais l'obligation nommée par le modèle : ignorée.
+ * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci. Pour une
+ * échéance de paiement, la date de la pièce elle-même (facture « payable à réception ») n'est pas une autre obligation :
+ * ignorée ; pour toute autre échéance, elle reste un doute (deux lignes plutôt qu'une obligation absorbée).
  */
 function sameDayPages(dates: ExtractedDate[], d: ExtractedDate, documentId: string): { sameDay?: string[] } {
   const key = deadlineKey(d.label ?? '', d.date);
-  const pages = dates.filter((o) => o.date === d.date && o.kind !== 'document_date' && o.nature !== 'date_document' && deadlineKey(o.label ?? '', o.date) !== key).map((o) => `${documentId}|${o.evidence.find((e) => e.page != null)?.page ?? null}`);
+  const issue = (o: ExtractedDate) => d.nature === 'echeance_paiement' && (o.kind === 'document_date' || o.nature === 'date_document');
+  const pages = dates.filter((o) => o.date === d.date && !issue(o) && deadlineKey(o.label ?? '', o.date) !== key).map((o) => `${documentId}|${o.evidence.find((e) => e.page != null)?.page ?? null}`);
   return pages.length ? { sameDay: pages } : {};
 }
 
