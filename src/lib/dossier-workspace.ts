@@ -33,6 +33,7 @@ export {
   duplicateWarning,
   isGenericTitle,
   EVENT_LABELS,
+  textAnswers,
 } from '../../packages/core/src/index';
 
 export type { PieceCategory, DeadlineStatus, ExistingDoc, EventType } from '../../packages/core/src/index';
