@@ -71,11 +71,12 @@ export function deadlinesFromExtractions(extractions: Extraction[], names: Map<s
 
 /**
  * Autres dates du même jour dans la lecture (audience et paiement d'une même convocation) : leurs pages. La même date
- * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci.
+ * répétée sous le même libellé (en-tête et corps d'un acte) n'est pas une autre date : elle est réunie à celle-ci. La date
+ * de la pièce elle-même (facture « payable à réception ») n'est jamais l'obligation nommée par le modèle : ignorée.
  */
 function sameDayPages(dates: ExtractedDate[], d: ExtractedDate, documentId: string): { sameDay?: string[] } {
   const key = deadlineKey(d.label ?? '', d.date);
-  const pages = dates.filter((o) => o.date === d.date && deadlineKey(o.label ?? '', o.date) !== key).map((o) => `${documentId}|${o.evidence.find((e) => e.page != null)?.page ?? null}`);
+  const pages = dates.filter((o) => o.date === d.date && o.kind !== 'document_date' && o.nature !== 'date_document' && deadlineKey(o.label ?? '', o.date) !== key).map((o) => `${documentId}|${o.evidence.find((e) => e.page != null)?.page ?? null}`);
   return pages.length ? { sameDay: pages } : {};
 }
 
@@ -122,7 +123,13 @@ export function verifyComputed(d: AnalysisDeadline): AnalysisDeadline {
       residence: c.residence && RESIDENCES.has(c.residence) ? (c.residence as Residence) : null,
     });
     // Toujours « à confirmer » : le calcul est refait par les règles, mais la durée et le point de départ viennent de l'analyse.
-    if (r.date) return { ...d, date: r.date, basis: `${d.basis} — ${r.steps.join(' ')} Durée et point de départ proposés par l'analyse : à confirmer par un professionnel.`, unverified: true };
+    // Date déplacée par les règles (report CPC 642) : la clé de la date du modèle reste un alias, sinon une ligne faite,
+    // corrigée ou supprimée sous cette clé (lignes antérieures à la chaîne) reviendrait ouverte sous la nouvelle date.
+    if (r.date) {
+      const old = d.date && d.date !== r.date && isRealDay(d.date) ? [deadlineKey(d.title, d.date)] : [];
+      const aliases = [...new Set([...(d.aliases ?? []), ...old])].filter((k) => k !== deadlineKey(d.title, r.date!));
+      return { ...d, date: r.date, ...(aliases.length ? { aliases } : {}), basis: `${d.basis} — ${r.steps.join(' ')} Durée et point de départ proposés par l'analyse : à confirmer par un professionnel.`, unverified: true };
+    }
   }
   return { ...d, kind: 'hypothesis', basis: `${d.basis} — calcul non vérifié par les règles de computation : à confirmer.` };
 }
@@ -317,7 +324,8 @@ export type ExistingDeadline = Pick<DeadlineRow, 'ai_key' | 'user_edited' | 'don
  * Décision d'écriture, partagée par l'enregistrement (ai-worker) et la projection en relecture :
  * - `write` : lignes à écrire ;
  * - `inherited` : clés actuelles à mémoriser comme écartées (supprimée sous une ancienne clé seulement) ;
- * - `keep` : clés à ne jamais purger.
+ * - `keep` : clés à ne jamais purger ;
+ * - `purge` : clés des lignes IA lues à retirer (ni retouchées, ni faites, ni gardées).
  * Règle : une échéance n'est gelée par une ancienne clé (alias) que si plus aucune de ses clés n'a de ligne vivante.
  * Deux doublons visibles dont une personne a supprimé l'un : celui gardé reste (jamais purgé), rien n'est perdu.
  */
@@ -338,7 +346,8 @@ export function planDeadlineRows(unique: AiDeadlineRow[], existing: ExistingDead
     if (isFrozen(r, frozen) && !alive) { inherited.push(r.ai_key); continue; }
     write.push(r);
   }
-  return { write, inherited, keep };
+  const purge = existing.filter((r) => r.ai_key && !r.user_edited && !r.done && !keep.has(r.ai_key)).map((r) => r.ai_key!);
+  return { write, inherited, keep, purge };
 }
 
 /**

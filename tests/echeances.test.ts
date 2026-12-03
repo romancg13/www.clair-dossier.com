@@ -583,3 +583,38 @@ test('date lue sous deux libellés dans deux pièces : clé du modèle, stable q
   assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [], [KN]).write, [], 'supprimée : jamais recréée');
   assert.deepEqual(planDeadlineRows(aiDeadlineRows(next), [{ ai_key: KN, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
 });
+
+test('délai calculé dont les règles déplacent la date : l’ancienne clé du modèle reste un alias (faite ou supprimée avant la mise à jour)', () => {
+  const legacy = { title: 'Délai d’appel', date: '2027-03-06', kind: 'computed' as const, basis: 'b', priority: 'haute' as const, evidence: ev('A') };
+  const K = deadlineKey(legacy.title, '2027-03-06');
+  const v = verifyComputed({ ...legacy, computation: { start_date: '2027-02-06', amount: 1, unit: 'mois', regime: 'procedure_civile', acte: 'appel' } });
+  assert.equal(v.date, '2027-03-08', 'samedi reporté au lundi (CPC 642)');
+  assert.deepEqual(v.aliases, [K]);
+  const rows = aiDeadlineRows([v]);
+  assert.deepEqual(planDeadlineRows(rows, [{ ai_key: K, user_edited: true, done: true }], []).write, [], 'faite : aucune jumelle ouverte');
+  assert.deepEqual(planDeadlineRows(rows, [], [K]).write, [], 'supprimée : jamais recréée');
+  assert.equal(verifyComputed({ ...legacy, date: '2027-03-08', computation: { start_date: '2027-02-06', amount: 1, unit: 'mois', regime: 'procedure_civile', acte: 'appel' } }).aliases, undefined, 'même date : aucun alias');
+});
+
+test('facture « payable à réception » : la date de la facture du même jour n’empêche pas le rapprochement (une seule ligne)', () => {
+  const x = [{ document_id: 'A', data: { dates: [
+    date({ date: '2027-01-15', label: 'Date de la facture', kind: 'document_date', nature: 'date_document', evidence: [{ page: 1, quote: 'q1' }] }),
+    date({ date: '2027-01-15', label: 'Paiement à réception', nature: 'echeance_paiement', evidence: [{ page: 1, quote: 'q2' }] }),
+  ] } }];
+  const m = { title: 'Paiement de la facture', date: '2027-01-15', kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, evidence: [{ document_id: 'A', page: 1, quote: 'q' }] };
+  const rows = aiDeadlineRows(mergeDeadlines([m], deadlinesFromExtractions(x, names), readingDates(x)));
+  assert.deepEqual(rows.map((r) => [r.ai_key, r.aliases]), [[deadlineKey('Paiement à réception', '2027-01-15'), [deadlineKey('Paiement de la facture', '2027-01-15')]]]);
+});
+
+test('purge : seules les lignes IA ni retouchées, ni faites, ni gardées ; calculée depuis les lignes lues (aucune liste dans l’URL)', () => {
+  const rows = aiDeadlineRows([d({ title: 'Paiement', date: '2027-01-15' })]);
+  const K = rows[0].ai_key;
+  const plan = planDeadlineRows(rows, [
+    { ai_key: K, user_edited: false, done: false },
+    { ai_key: '2027-01-01:perimee', user_edited: false, done: false },
+    { ai_key: '2027-01-02:faite', user_edited: false, done: true },
+    { ai_key: '2027-01-03:retouchee', user_edited: true, done: false },
+    { ai_key: null, user_edited: false, done: false },
+  ], []);
+  assert.deepEqual(plan.purge, ['2027-01-01:perimee']);
+});

@@ -680,8 +680,8 @@ async function runRender(job: Job): Promise<void> {
 /**
  * Échéances de la révision : une ligne par clé (deux lignes de même clé feraient échouer tout l'upsert), puis retrait
  * des échéances IA absentes de la révision. Jamais une ligne retouchée par l'utilisateur (user_edited, posé par le
- * déclencheur dès qu'il la modifie ou la coche faite) ni une ligne saisie à la main (ai_key nulle). Aucune exception :
- * elle relancerait une synthèse payante sans livrables ; le code SQL seul est journalisé (la clé vient d'une pièce).
+ * déclencheur dès qu'il la modifie ou la coche faite) ni une ligne saisie à la main (ai_key nulle). Lecture, écriture ou
+ * purge en échec : erreur au code SQL seul (la clé vient d'une pièce), travail rejoué sans nouvel appel payant.
  */
 async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisData): Promise<void> {
   const [{ data: existing, error: exError }, { data: ecartees, error: ecError }] = await Promise.all([
@@ -714,13 +714,17 @@ async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisDat
     // Écriture en échec : pas de purge, et erreur levée (travail rejoué, révision non publiée sans ses lignes).
     if (error) throw new Error(`échéances : écriture en échec (${error.code})`);
   }
-  // Clés de la forme AAAA-MM-JJ:[a-z0-9-] : la liste entre guillemets est sûre pour PostgREST.
-  const keys = [...plan.keep].map((k) => `"${k}"`).join(',');
-  let del = db.from('dossier_deadlines').delete().eq('dossier_id', dossierId).eq('user_edited', false).eq('done', false).not('ai_key', 'is', null);
-  if (keys) del = del.not('ai_key', 'in', `(${keys})`);
-  const { error: delError } = await del;
-  if (delError) console.error('ai-worker échéances périmées', delError.code);
+  // Lignes périmées : clés lues ci-dessus (jamais toute la liste gardée dans l'URL, trop longue sur un gros dossier),
+  // par lots ; une ligne retouchée ou cochée entre-temps n'est pas touchée (filtres). Échec : erreur, travail rejoué.
+  for (let i = 0; i < plan.purge.length; i += PURGE_BATCH) {
+    const { error } = await db.from('dossier_deadlines').delete().eq('dossier_id', dossierId).eq('user_edited', false).eq('done', false)
+      .in('ai_key', plan.purge.slice(i, i + PURGE_BATCH));
+    if (error) throw new Error(`échéances : purge en échec (${error.code})`);
+  }
 }
+
+/** Clés par requête de purge (URL bornée : ~60 caractères par clé). */
+const PURGE_BATCH = 100;
 
 async function render(dossier: { id: string; user_id: string; title: string | null }, revision: number, analysis: AnalysisData, cov: CoverageInfo, pieces: PieceRef[], status: 'approved' | 'pending'): Promise<void> {
   const [{ data: ov, error: ovError }, { data: dl, error: dlError }, { data: ec, error: ecError }] = await Promise.all([

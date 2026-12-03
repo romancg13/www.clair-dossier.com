@@ -129,9 +129,9 @@ test('fiabilité F1/F2 : échéances dédoublonnées par clé, échéances IA p�
   assert.ok(u.indexOf('aiDeadlineRows(') < u.indexOf(".upsert(rows, { onConflict: 'dossier_id,ai_key' })"));
   const purge = u.slice(u.indexOf('.delete()'));
   assert.match(purge, /\.eq\('user_edited', false\)/);
-  assert.match(purge, /\.not\('ai_key', 'is', null\)/);
+  assert.match(purge, /\.in\('ai_key', plan\.purge\.slice\(/, 'clés IA lues seulement : jamais une ligne saisie à la main (ai_key nulle)');
   assert.match(purge, /\.eq\('done', false\)/);
-  assert.match(purge, /del = del\.not\('ai_key', 'in', `\(\$\{keys\}\)`\)/);
+  assert.match(u, /i \+= PURGE_BATCH/, 'purge par lots (URL bornée)');
   // Exception sans message SQL (titre tiré d'une pièce) : code seul. Rejeu sans synthèse payante : une révision
   // enregistrée mais non publiée repasse par deliver() sans appel au modèle.
   assert.doesNotMatch(u, /\.message/);
@@ -178,7 +178,7 @@ test('échéances supprimées par une personne (20261205140000) : jamais recré�
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossierId\)/);
   assert.match(u, /const plan = planDeadlineRows\(unique, \(existing \?\? \[\]\) as ExistingDeadline\[\], \(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)\);/, 'clés écartées gelées (décision partagée, testée dans echeances.test.ts)');
   assert.match(u, /const rows = plan\.write\.map\(/);
-  assert.match(u, /const keys = \[\.\.\.plan\.keep\]\.map/, 'ligne gardée par une personne jamais purgée');
+  assert.match(u, /plan\.purge/, 'ligne gardée par une personne jamais purgée (purge = lues hors keep, testée dans echeances.test.ts)');
   // Publication manuelle : lignes écrites avant d'exposer les livrables au client.
   const pb = body('runPublish');
   assert.ok(pb.indexOf('await upsertDeadlines(') < pb.indexOf("db.storage.from(BUCKET).move("));
@@ -241,4 +241,12 @@ test('synthèse : une lecture en échec (pièces, états, lectures, révision pr
   assert.match(body('loadPieces'), /if \(error\) throw new Error\(`pièces illisibles \(\$\{error\.code\}\)`\);/);
   // Relance après une synthèse close : comportement inchangé (liste vide = pièces changées = nouvelle consolidation).
   assert.match(body('followUp'), /loadPieces\(dossierId\)\.catch\(\(\) => \[\] as PieceRef\[\]\)/);
+});
+
+test('échéances périmées : purge par lots de clés lues, erreur levée (jamais une liste « not in » dans l’URL)', () => {
+  const body = src.slice(src.indexOf('async function upsertDeadlines'), src.indexOf('async function render('));
+  assert.doesNotMatch(body, /not\('ai_key', 'in'/);
+  assert.match(body, /plan\.purge/);
+  assert.match(body, /\.in\('ai_key', /);
+  assert.match(body, /throw new Error\(`échéances : purge en échec/);
 });
