@@ -1,16 +1,18 @@
 ---
-title: "ClairDossier — Dossiers juridiques organisés, temps retrouvé"
-description: "ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive."
+title: "ClairDossier — Gestion administrative et juridique par IA"
+description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."
 url: https://www.clair-dossier.com/
 ---
 
-# ClairDossier organise et analyse vos documents pour vous faire gagner du temps.
+# Vos documents. Nos analyses. Votre temps retrouvé.
+
+Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances.
 
 Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
 > Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
-## Du dépôt au résultat, en cinq étapes
+## Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.
 
 1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
 2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
@@ -71,7 +73,7 @@ Création guidée en 5 étapes : profil, nature, informations, pièces, récapit
 - **Entrepreneur** (Entrepreneur / prof. libérale) — 39 €/mois. Pour les entrepreneurs et professions libérales avec un flux régulier de dossiers.
 - **Business PME 20** (TPE / PME) — 49 €/mois. Pour les TPE/PME avec plusieurs dossiers récurrents.
 - **Business PME 50** (PME) — 89 €/mois. Pour les PME qui gèrent de nombreux dossiers en parallèle.
-- **Business / PME Pro** (PME / multi-sites) — 169 €/mois. Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.
+- **Business / PME Pro** (PME / multi-sites) — 169 €/mois. Pour les structures qui gèrent un grand nombre de dossiers, sans limite de dossiers.
 - **Business / PME Premium** (Entreprise) — 299 €/mois. Pour les entreprises à très forte volumétrie : dossiers illimités et support entreprise.
 - **Business / PME personnalisée** (Grand compte) — Sur devis. Volumétrie, intégrations ou conformité spécifiques ? On construit une offre sur-mesure.
 

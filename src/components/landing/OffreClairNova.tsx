@@ -5,7 +5,7 @@ import { trackEvent } from '../../lib/analytics';
 
 /**
  * Bandeau partenaire « Offre professionnels du droit » (src/data/campagnes.ts) : une ligne compacte dans
- * le flux de la page, sous la navigation et avant la Hero de l'accueil (HomeCinematic).
+ * le flux de la page, en bas de l’accueil, avant l’appel final (HomeCinematic).
  *
  * Visible seulement pendant la période : le HTML prérendu suit l'horloge du build (__BUILD_TIME__,
  * vite.config.ts), puis le navigateur corrige avec sa propre horloge après l'hydratation —
@@ -48,7 +48,7 @@ export function OffreClairNova() {
   const active = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   if (!active) return null;
   return (
-    <aside aria-label="Offre partenaire ClairNova" data-campagne={DROIT10.id} className="border-b hairline bg-cream-100/80">
+    <aside aria-label="Offre partenaire ClairNova" data-campagne={DROIT10.id} className="border-y hairline bg-cream-100/80">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-0.5 px-5 py-0.5 text-center text-[0.875rem] leading-snug text-navy-900 sm:px-8 lg:px-12">
         <p>
           Professionnels du droit : <span className="font-semibold text-gold-700">-10 %</span> sur votre site ou landing
