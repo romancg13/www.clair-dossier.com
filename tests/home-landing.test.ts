@@ -248,10 +248,12 @@ test('Ultra-Tech : un seul H1, deux CTA, ancre de démonstration, tarifs gelés 
   const h1 = [...HOME_FILES, `${LANDING}/PricingCinematic.tsx`, 'src/components/sections/FaqBlock.tsx'].reduce((n, f) => n + (src(f).match(/<h1\b/g)?.length ?? 0), 0);
   assert.equal(h1, 1);
   const hero = src(`${LANDING}/HeroCinematic.tsx`);
-  assert.match(hero, /ClairDossier organise et analyse vos documents\{' '\}/);
-  assert.match(hero, /pour vous faire gagner du temps\./);
+  assert.match(hero, /Vos documents\. Nos analyses\.\{' '\}/);
+  assert.match(hero, /Votre temps retrouvé\./);
+  assert.match(hero, /Déposez vos documents\. ClairDossier les organise, les analyse et vous aide à suivre vos échéances\./);
+  assert.match(hero, /Vous n’avez pas besoin de mieux gérer vos dossiers\. Vous avez besoin de moins avoir à les gérer\./);
   assert.match(hero, /Créer un dossier/);
-  assert.match(hero, /Découvrir la démonstration/);
+  assert.match(hero, /Voir la démonstration/);
   assert.match(hero, /export const DEMO_ANCHOR = 'demonstration'/);
   assert.match(hero, /href=\{`#\$\{DEMO_ANCHOR\}`\}/);
   assert.equal(hero.match(/<(?:Link|a)\b/g)?.length, 3, 'deux CTA + le renvoi aux CGV');

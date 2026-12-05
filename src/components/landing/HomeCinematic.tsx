@@ -4,11 +4,12 @@ import { FaqBlock } from '../sections/FaqBlock';
 import { HeroCinematic } from './HeroCinematic';
 import { StoryScene } from './StoryScene';
 import { DemoParcours } from './DemoParcours';
-import { AssistantChapter, AutomationChapter, SuiviChapter } from './ProductChapters';
+import { AssistantChapter, AutomationChapter } from './ProductChapters';
 import { TrustChapter } from './TrustChapter';
 import { PricingCinematic } from './PricingCinematic';
 import { FinalCinematic } from './FinalCinematic';
 import { OffreClairNova } from './OffreClairNova';
+import { ACCES_IA } from '../../data/acces-ia';
 
 /**
  * Accueil « ClairDossier Ultra-Tech » — vendre le temps gagné :
@@ -19,9 +20,8 @@ import { OffreClairNova } from './OffreClairNova';
  *   3. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
  *   4. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
  *   5. ClairDossier IA : capacités réelles, limites, pilote
- *   6. Suivi des dossiers
- *   7. Sécurité
- *   8. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, appel final (signature)
+ *   6. Sécurité (le suivi est montré par la démonstration : plus de chapitre séparé)
+ *   7. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, bandeau ClairNova, appel final (signature)
  *
  * Une seule séquence épinglée (StoryScene, ordinateur uniquement) ; la 3D n'est
  * jamais sur le chemin critique (CinematicGate). Le nom du fichier est conservé
@@ -59,24 +59,20 @@ const faqSchema = {
   })),
 };
 
-const HOME_TITLE = 'ClairDossier — Dossiers juridiques organisés, temps retrouvé';
+const HOME_TITLE = 'ClairDossier — Gestion administrative et juridique par IA';
 const HOME_DESCRIPTION =
-  'ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive.';
+  'Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive.';
 
 export function HomeCinematic() {
   return (
     <>
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" jsonLd={[orgSchema, websiteSchema, softwareSchema, faqSchema]} />
 
-      {/* Bandeau partenaire ClairNova (DROIT10_2026) : dans le flux, sous la navigation, avant la Hero. */}
-      <OffreClairNova />
-
       <HeroCinematic />
       <StoryScene />
       <DemoParcours />
       <AutomationChapter />
       <AssistantChapter />
-      <SuiviChapter />
 
       {/* Rendu différé hors écran (.cd-cv) : sections statiques, sans calcul lié au scroll. */}
       <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
@@ -85,9 +81,17 @@ export function HomeCinematic() {
       <div className="cd-cv" style={{ containIntrinsicSize: 'auto 1000px' }}>
         <PricingCinematic />
       </div>
+      {/* Accès à l'analyse et volume (PricingCinematic est gelé) : dit une fois, sous les formules. */}
+      <div className="bg-cream-50">
+        <p className="relative z-10 mx-auto -mt-8 max-w-3xl px-5 pb-16 text-center text-[0.85rem] leading-relaxed text-slate-500 sm:-mt-10 sm:px-8 lg:-mt-16 lg:pb-24">
+          {ACCES_IA}
+        </p>
+      </div>
       <div className="cd-cv" style={{ containIntrinsicSize: 'auto 700px' }}>
         <FaqBlock entries={faqEntries} />
       </div>
+      {/* Bandeau partenaire ClairNova (DROIT10_2026) : en bas de page, avant l'appel final — l'accueil s'ouvre sur ClairDossier. */}
+      <OffreClairNova />
       <FinalCinematic />
     </>
   );

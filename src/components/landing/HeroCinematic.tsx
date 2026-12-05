@@ -62,11 +62,14 @@ export function HeroCinematic() {
           </p>
 
           <h1 className="mt-6 font-display text-[clamp(2.4rem,4.6vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.02em] text-navy-900">
-            ClairDossier organise et analyse vos documents{' '}
-            <span className="text-gold-700">pour vous faire gagner du temps.</span>
+            Vos documents. Nos analyses.{' '}
+            <span className="text-gold-700">Votre temps retrouvé.</span>
           </h1>
 
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
+            Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances.
+          </p>
+          <p className="mt-3 max-w-xl text-[0.98rem] font-medium leading-relaxed text-navy-900/80">
             Vous n’avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
           </p>
           {/* Sous lg, la carte passe sous les CTA : les six documents restent identifiables dès le premier écran. */}
@@ -90,7 +93,7 @@ export function HeroCinematic() {
               href={`#${DEMO_ANCHOR}`}
               className="group inline-flex items-center gap-2 rounded-full border hairline-strong bg-white/70 px-6 py-3.5 text-sm font-medium text-navy-900 transition-colors hover:border-navy-900 hover:bg-white"
             >
-              Découvrir la démonstration
+              Voir la démonstration
               <span aria-hidden="true" className="text-slate-400 transition-transform group-hover:translate-y-0.5">
                 ↓
               </span>
@@ -101,7 +104,7 @@ export function HeroCinematic() {
             Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive
           </p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
-            Activée compte par compte, après votre acceptation expresse (
+            Activée compte par compte, après votre acceptation expresse, dans la limite du volume de votre formule (
             <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
               CGV, art. 6
             </Link>
@@ -157,18 +160,9 @@ function ResultCard() {
       <p className="mt-5 font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">Vos résultats · 6 documents</p>
       <ul className="mt-2 divide-y divide-navy-900/8 border-y border-navy-900/8">
         {DELIVERABLES.map((d) => (
-          <li key={d.key} className="flex items-center justify-between gap-3 py-2">
-            <span className="min-w-0">
-              <span className="block text-[0.85rem] font-medium text-navy-900">{d.label}</span>
-              <span className="block text-[0.72rem] leading-snug text-slate-500">{d.use}</span>
-            </span>
-            <span className="flex flex-wrap justify-end gap-1">
-              {d.formats.map((f) => (
-                <span key={f} className="rounded bg-cream-100 px-1.5 py-0.5 font-mono text-[0.68rem] font-semibold uppercase text-slate-600">
-                  {f}
-                </span>
-              ))}
-            </span>
+          <li key={d.key} className="py-2">
+            <span className="block text-[0.85rem] font-medium text-navy-900">{d.label}</span>
+            <span className="block text-[0.72rem] leading-snug text-slate-500">{d.use}</span>
           </li>
         ))}
       </ul>

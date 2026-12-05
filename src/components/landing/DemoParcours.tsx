@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { STEP_MESSAGES, STEP_NEXT_ACTIONS } from '../../../packages/core/src/dossiers';
 import { CheckIcon } from '../icons';
 import { DeliverablesGrid, type DeliverableFile } from '../dossier/DeliverablesGrid';
@@ -47,13 +48,19 @@ export function DemoParcours() {
     <section id={DEMO_ANCHOR} aria-labelledby="demo-titre" className="scroll-mt-24 border-y hairline bg-white">
       <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-28">
         <div className="max-w-2xl">
-          <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">Démonstration</p>
-          <h2 id="demo-titre" className="mt-3 font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.05] tracking-[-0.015em] text-navy-900">
-            Du dépôt au résultat, en cinq étapes.
+          <h2 id="demo-titre" className="font-display text-[clamp(2rem,4vw,3.4rem)] font-semibold leading-[1.05] tracking-[-0.015em] text-navy-900">
+            Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-slate-600">
             Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre,
             découvrez ClairDossier. Choisissez une étape.
+          </p>
+          <p className="mt-3 text-[0.9rem] leading-relaxed text-slate-500">
+            Pour les entreprises et indépendants,{' '}
+            <Link to="/artisans-btp" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">artisans</Link> et
+            commerçants, professions libérales,{' '}
+            <Link to="/cabinets-avocats" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">cabinets d’avocats</Link> et{' '}
+            <Link to="/experts-comptables" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">experts-comptables</Link>.
           </p>
         </div>
 

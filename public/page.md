@@ -1,16 +1,18 @@
 ---
-title: "ClairDossier — Dossiers juridiques organisés, temps retrouvé"
-description: "ClairDossier organise et analyse vos documents administratifs et juridiques pour vous faire gagner du temps. Analyse automatique en ouverture progressive."
+title: "ClairDossier — Gestion administrative et juridique par IA"
+description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."
 url: https://www.clair-dossier.com/
 ---
 
-# ClairDossier organise et analyse vos documents pour vous faire gagner du temps.
+# Vos documents. Nos analyses. Votre temps retrouvé.
+
+Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances.
 
 Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
 > Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
 
-## Du dépôt au résultat, en cinq étapes
+## Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.
 
 1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
 2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
