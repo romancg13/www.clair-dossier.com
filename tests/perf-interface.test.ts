@@ -8,7 +8,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ATTENTION_FIELDS, buildAttention, type AttentionItem } from '../supabase/functions/_shared/attention.ts';
 import type { AnalysisData, CoverageInfo } from '../supabase/functions/_shared/analysis-model.ts';
-import { PAUSE_LIMITE, decomptePieces, piecesEnPause, prochaineEcheance } from '../src/lib/suivi-analyse.ts';
+import { PAUSE_LIMITE, decomptePieces, empreinteSynthese, garder, piecesEnPause, prochaineEcheance, relireSynthese } from '../src/lib/suivi-analyse.ts';
 import { AttentionBox } from '../src/components/dossier/AttentionBox.tsx';
 import { demoAnalysis, DEMO_PIECES } from '../src/demo/fixture.ts';
 
@@ -138,4 +138,36 @@ test('PERF-DB-03, F5, UI-01 : page dossier — sondes et lectures regroupées, a
   assert.match(page, /pieceIds=\{pieces\.map\(\(d\) => d\.id\)\}/);
   assert.match(page, /paused=\{aiProgress\.paused\}/);
   assert.match(page, /prochaineEcheance\(deadlines, /);
+});
+
+test('PERF-UI-01 : interrogation sans nouveauté → état conservé à l’identique (aucun redessin), synthèse non relue', () => {
+  const jobs = [{ id: 'c', kind: 'consolidate', status: 'queued', updated_at: 't1' }, { id: 'x', kind: 'extract', status: 'running', updated_at: 't1' }];
+  assert.equal(garder(structuredClone(jobs))(jobs), jobs, 'réponse identique : même référence, React ne redessine pas');
+  const change = [{ ...jobs[0], status: 'running' }, jobs[1]];
+  assert.equal(garder(change)(jobs), change, 'réponse différente : nouvel état');
+  assert.equal(garder(null)(null), null);
+
+  const entete = { revision: 2, created_at: '2026-12-01T10:00:00Z', cost_cents: 61, coverage: { total: 190, extracted: 40, pending: 150 } };
+  const e0 = empreinteSynthese(entete, jobs);
+  // Lectures de pièces et remise en file de la synthèse (horodatage seul) : la synthèse n'a pas changé.
+  assert.equal(empreinteSynthese(entete, [{ ...jobs[0], updated_at: 't2' }, { ...jobs[1], status: 'done', updated_at: 't2' }]), e0);
+  assert.equal(empreinteSynthese(entete, [{ ...jobs[0], status: 'running', updated_at: 't2' }, jobs[1]]), e0, 'synthèse en cours : rien d’écrit encore');
+  assert.equal(empreinteSynthese(entete, [...jobs, { id: 'r', kind: 'render', status: 'queued', updated_at: 't2' }]), e0, 'travail seulement mis en file');
+  assert.equal(relireSynthese(true, e0, e0), false, 'traitement en cours, rien de nouveau : contenu non relu');
+  // Tout ce qui accompagne une écriture de la synthèse change l'empreinte.
+  assert.notEqual(empreinteSynthese({ ...entete, revision: 3 }, jobs), e0);
+  assert.notEqual(empreinteSynthese({ ...entete, coverage: { ...entete.coverage, extracted: 41 } }, jobs), e0);
+  assert.notEqual(empreinteSynthese(entete, [{ ...jobs[0], status: 'done', updated_at: 't2' }, jobs[1]]), e0);
+  assert.notEqual(empreinteSynthese(entete, [{ ...jobs[0], status: 'done', updated_at: 't3' }, jobs[1]]), empreinteSynthese(entete, [{ ...jobs[0], status: 'done', updated_at: 't2' }, jobs[1]]));
+  assert.notEqual(empreinteSynthese(entete, [...jobs, { id: 'r', kind: 'render', status: 'failed', updated_at: 't2' }]), e0);
+  assert.notEqual(empreinteSynthese(null, jobs), e0);
+  assert.equal(relireSynthese(true, 'b', e0), true, 'empreinte différente : contenu relu');
+  assert.equal(relireSynthese(false, e0, e0), true, 'fin du traitement : contenu toujours relu');
+  assert.equal(relireSynthese(true, e0, undefined), true);
+
+  const panneau = lire('../src/components/dossier/AiPanel.tsx');
+  assert.match(panneau, /select\(leger \? "revision,created_at,cost_cents,coverage" : "revision,created_at,cost_cents,coverage,data"\)/);
+  assert.match(panneau, /select\("data"\)\.eq\("dossier_id", dossierId\)\.eq\("revision", entete\.revision\)/);
+  assert.match(panneau, /const leger = suivi\.current\?\.dossier === dossierId && suivi\.current\.enCours;/, 'premier chargement et dossier au repos : lecture complète en un seul aller-retour');
+  for (const etat of ['Settings', 'Extractions', 'Jobs', 'Analysis', 'Overrides', 'Account', 'Quota']) assert.match(panneau, new RegExp(`set${etat}\\(garder[(<]`), etat);
 });
