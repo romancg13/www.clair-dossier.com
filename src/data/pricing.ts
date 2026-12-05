@@ -153,7 +153,7 @@ export const plans: Plan[] = [
     audience: "PME / multi-sites",
     name: "Business / PME Pro",
     description:
-      "Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.",
+      "Pour les structures qui gèrent un grand nombre de dossiers, sans limite de dossiers.",
     priceMonthly: 169,
     badge: { label: "Recommandé", tone: "recommended" },
     variant: "dark",

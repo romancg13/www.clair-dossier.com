@@ -66,9 +66,10 @@ test('surveillance.yml relance deploy.yml après la fin, même si un contrôle p
   assert.match(workflow, /gh workflow run deploy\.yml --ref main/);
 });
 
-test('le bandeau est rendu une seule fois, sous la navigation et avant la Hero (pas de doublon en bas)', () => {
+test('le bandeau est rendu une seule fois, en bas de l’accueil, avant l’appel final', () => {
   const home = read('../src/components/landing/HomeCinematic.tsx');
-  assert.ok(home.indexOf('<OffreClairNova />') < home.indexOf('<HeroCinematic />'), 'bandeau avant la Hero');
+  assert.ok(home.indexOf('<OffreClairNova />') > home.indexOf('<FaqBlock'), 'bandeau après la FAQ');
+  assert.ok(home.indexOf('<OffreClairNova />') < home.indexOf('<FinalCinematic />'), 'bandeau avant l’appel final');
   assert.equal(home.match(/<OffreClairNova \/>/g)?.length, 1);
   assert.doesNotMatch(read('../src/components/landing/FinalCinematic.tsx'), /OffreClairNova/);
   const bandeau = read('../src/components/landing/OffreClairNova.tsx');

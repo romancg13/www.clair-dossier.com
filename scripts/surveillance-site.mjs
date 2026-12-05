@@ -55,8 +55,14 @@ if (process.env.GITHUB_TOKEN && process.env.GITHUB_REPOSITORY) {
 const version = await get(`${SITE}/version.json?t=${Date.now()}`).then((r) => r?.json()).catch(() => null);
 if (version?.commit) {
   const attendu = process.env.GITHUB_SHA;
-  if (attendu && version.commit !== attendu) info(`version servie ${version.commit.slice(0, 7)} ≠ main ${attendu.slice(0, 7)} (déploiement en cours ou en échec)`);
-  else ok(`version servie ${version.commit.slice(0, 7)} (construite le ${version.builtAt})`);
+  // Vercel est déployé à la main (deploy/vercel-production/deployer.sh) : main en avance depuis plus de 24 h = oubli.
+  const mainDate = attendu && process.env.GITHUB_TOKEN && process.env.GITHUB_REPOSITORY
+    ? await get(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/commits/${attendu}`, { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } }).then((r) => r?.json()).then((c) => c?.commit?.committer?.date).catch(() => null)
+    : null;
+  const retard = mainDate ? (Date.now() - Date.parse(mainDate)) / 3_600_000 : 0;
+  if (attendu && version.commit !== attendu && retard > 24) ko(`version servie ${version.commit.slice(0, 7)} ≠ main ${attendu.slice(0, 7)} depuis ${Math.round(retard)} h : redéployer avec deploy/vercel-production/deployer.sh --production`);
+  else if (attendu && version.commit !== attendu) info(`version servie ${version.commit.slice(0, 7)} ≠ main ${attendu.slice(0, 7)} (déploiement en attente)`);
+  else ok(`version servie ${version.commit.slice(0, 7)} (construite le ${version.builtAt}, hébergeur ${version.hebergeur ?? 'non indiqué'})`);
 }
 
 // 2. Paiements gelés : aucun lien de paiement inattendu sur le site public
@@ -75,6 +81,23 @@ else ok(`liens de paiement servis conformes à la référence gelée (${vus.size
 const robots = await get(`${SITE}/robots.txt`).then((r) => r?.text()).catch(() => '');
 if (/^Disallow:\s*\/\s*$/m.test(robots ?? '')) ko('robots.txt bloque tout le site');
 else ok('robots.txt sans blocage global');
+if (!/^Sitemap:\s*https:\/\/www\.clair-dossier\.com\/sitemap\.xml/m.test(robots ?? '')) ko('robots.txt sans ligne Sitemap vers www');
+const plan = (await get(`${SITE}/sitemap.xml`).then((r) => r?.text()).catch(() => '')) ?? '';
+const prives = plan.match(/<loc>[^<]*\/(compte|dossier|admin|connexion|inscription|investisseurs)[/<][^<]*<\/loc>/g) ?? [];
+if (prives.length) ko(`sitemap : ${prives.length} URL privée(s) exposée(s), ex. ${prives[0]}`);
+else ok(`sitemap sans URL privée (${(plan.match(/<loc>/g) ?? []).length} URL)`);
+const canonique = async (url) => (await get(url).then((r) => r?.text()).catch(() => ''))?.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+const c1 = await canonique(`${SITE}/`);
+if (c1 !== `${SITE}/`) ko(`canonical de l’accueil : ${c1 ?? 'absente'} (attendu ${SITE}/)`);
+else ok('canonical de l’accueil vers www');
+// Domaine technique Vercel : servi, mais canonique vers www (aucun doublon indexable).
+const c2 = await canonique('https://projet-clair-dossier.vercel.app/tarifs/');
+if (c2 && c2 !== `${SITE}/tarifs/`) ko(`domaine technique Vercel : canonical ${c2} (attendu ${SITE}/tarifs/)`);
+else ok(`domaine technique Vercel ${c2 ? 'canonique vers www' : 'non servi'}`);
+const apex = await fetch('https://clair-dossier.com/', { redirect: 'manual' }).catch(() => null);
+const cible = apex?.headers.get('location') ?? '';
+if (!apex || ![301, 308].includes(apex.status) || !cible.startsWith(`${SITE}/`)) ko(`domaine racine : ${apex ? `${apex.status} → ${cible || '—'}` : 'injoignable'} (redirection permanente vers www attendue)`);
+else ok(`domaine racine → www (${apex.status})`);
 
 // 4. Moteur IA (rapport seulement)
 const table = await get(`${SUPABASE}/rest/v1/ai_jobs?select=id&limit=0`, { headers: { apikey: ANON, Authorization: `Bearer ${ANON}` } });

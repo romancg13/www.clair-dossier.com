@@ -91,11 +91,12 @@ export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; output: 
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-fable-5-2': { input: 8, output: 40 },
 };
+const MAX_PRICE = Object.values(MODEL_PRICES_USD_PER_MTOK).reduce((m, p) => (p.output > m.output ? p : m));
 
 /** Coût en centimes d'euro (approximation 1 USD ≈ 0,92 EUR, arrondi au 1/100 de centime). */
 export function estimateCostCents(model: string, inputTokens: number, outputTokens: number, usdToEur = 0.92): number {
-  const p = MODEL_PRICES_USD_PER_MTOK[model];
-  if (!p) return 0;
+  // Modèle absent du tableau : compté au tarif le plus élevé, jamais à 0 (les plafonds de dépense resteraient aveugles).
+  const p = MODEL_PRICES_USD_PER_MTOK[model] ?? MAX_PRICE;
   const usd = (inputTokens / 1_000_000) * p.input + (outputTokens / 1_000_000) * p.output;
   return Math.round(usd * usdToEur * 100 * 100) / 100;
 }

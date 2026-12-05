@@ -24,8 +24,11 @@ test('pipeline F1 : après une synthèse, une consolidation est remise en file s
   assert.match(f, /openReadings\(dossierId\)/);
   // Lectures ouvertes AU DÉPART (closes pendant l'appel) : relance aussi, sinon la synthèse anticipée reste partielle.
   assert.match(f, /function followUp\(dossierId: string, before: PieceRef\[\], openAtStart: number\)/);
-  assert.match(f, /if \(openAtStart > 0 \|\| open > 0 \|\| after\.map\(\(p\) => p\.id\)\.join\(\) !== before\.map\(\(p\) => p\.id\)\.join\(\)\)/);
-  assert.match(f, /db\.rpc\('ai_enqueue', \{ p_dossier: dossierId, p_kind: 'consolidate', p_document: null, p_delay: '90 seconds' \}\)/);
+  assert.match(f, /const changed = after\.map\(\(p\) => p\.id\)\.join\(\) !== before\.map\(\(p\) => p\.id\)\.join\(\);/);
+  assert.match(f, /if \(openAtStart > 0 \|\| open > 0 \|\| changed\)/);
+  // Délai seulement si des lectures restent ouvertes (la dernière avance la synthèse) ; sinon aucun temps mort.
+  // Pièces changées : regroupement de 90 s conservé (une seule synthèse payée pour plusieurs retraits).
+  assert.match(f, /db\.rpc\('ai_enqueue', \{ p_dossier: dossierId, p_kind: 'consolidate', p_document: null, p_delay: open > 0 \|\| changed \? '90 seconds' : '0 seconds' \}\)/);
   const c = body('runConsolidate');
   // Travail clos AVANT la remise en file : sinon l'index des travaux ouverts ignore l'ajout.
   assert.match(c, /const done = async \(\) => \{ await finish\(job, true\); await followUp\(dossier\.id, live, open\); \};/);
@@ -40,7 +43,8 @@ test('premier résultat plus tôt : sans analyse, synthèse partielle dès 20 pi
   const c = body('runConsolidate');
   assert.match(c, /if \(open > 0 && latest\) return requeue\(job, 60_000\);/);
   // Dossier d'essai : jamais d'anticipation (la première analyse livrée clôt l'essai).
-  assert.match(c, /if \(open > 0 && \(ready\.length < EARLY_SYNTHESIS_MIN_PIECES \|\| await trialDossier\(dossier\.id\)\)\) return requeue\(job, 60_000\);/);
+  assert.match(c, /if \(open > 0 && \(ready\.length < EARLY_SYNTHESIS_MIN_PIECES \|\| await trialDossier\(dossier\.id\)\)\) return requeue\(job, EARLY_SYNTHESIS_POLL_MS\);/);
+  assert.match(src, /const EARLY_SYNTHESIS_POLL_MS = 15_000;/);
   const t = body('trialDossier');
   assert.match(t, /\.from\('trial_slots'\)\.select\('id', \{ count: 'exact', head: true \}\)\.eq\('dossier_id', dossierId\)/);
   assert.match(t, /if \(error\) return error\.code !== 'PGRST205' && error\.code !== '42P01';/, 'erreur de lecture : prudence (attente)');
@@ -51,7 +55,7 @@ test('pipeline F5 / PERF-DB-05 : lectures ouvertes comptées d’abord, contenu 
   const c = body('runConsolidate');
   assert.doesNotMatch(src, /select\('document_id,status,pages,data'\)/);
   assert.doesNotMatch(src, /async function nextRevision\(/, 'révision déduite de la lecture déjà faite');
-  assert.ok(c.indexOf('openReadings(dossier.id)') < c.indexOf(".select('document_id,status,pages')"));
+  assert.ok(c.indexOf('openReadings(dossier.id)') < c.indexOf(".select('document_id,status,pages,content_sha256')"));
   const contenu = c.indexOf(".select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok')");
   const garde = c.indexOf('if (open > 0 && (ready.length < EARLY_SYNTHESIS_MIN_PIECES');
   assert.ok(garde > 0 && garde < contenu, 'contenu chargé seulement pour synthétiser');
@@ -72,7 +76,16 @@ test('empreinte du corpus : calculée sur la requête envoyée avant l’appel, 
   assert.match(c, /system: request\.system,/);
   // Déjà publiée, approuvée ou en relecture : fin sans appel ; enregistrée mais non rendue : rendue telle quelle.
   assert.match(c, /const delivered = latest\.review_status !== 'pending' \|\| \(mode === 'manual' && await inReview\(dossier\.id, latest\.revision\)\);/);
-  assert.match(c, /if \(delivered && prev\?\.pieces_sha256 === piecesSha\) return done\(\);/);
+  assert.match(c, /if \(delivered && prev\?\.pieces_sha256 === piecesSha && !upgrade\) return done\(\);/);
+  // Révision antérieure à la chaîne d'échéances : mise à niveau depuis les lectures, jamais un nouvel appel.
+  // Mode manuel : une révision approuvée ou publiée n'est jamais réécrite sans relecture.
+  assert.match(c, /const upgrade = prev\?\.echeances !== ECHEANCES_VERSION && \(mode === 'auto' \|\| latest\.review_status === 'pending'\);/);
+  // Chemin payant : alias de la révision précédente repris.
+  assert.match(c, /deadlines: carryAliases\(mergeDeadlines\(modelDeadlines, fromPieces, writtenDates\(usable, byDoc\)\), before as/);
+  // Révision précédente lue AVANT l'appel payant ; illisible : rejouée, jamais synthétisée sans ses alias.
+  assert.match(c, /if \(beforeError\) return requeue\(job, 60_000,/);
+  assert.ok(c.indexOf('if (beforeError)') < c.indexOf('anthropic.messages.parse'), 'lecture des alias avant la dépense');
+  assert.match(c, /const proposed = old\.model_deadlines \?\? old\.deadlines \?\? \[\];/);
   assert.match(c, /latest\.review_status !== 'rejected'/);
   assert.match(c, /corpus_sha256: corpusSha/);
 });
@@ -112,27 +125,32 @@ test('quotas F6 : une pièce déjà lue (même contenu, même schéma) n’est n
 test('fiabilité F1/F2 : échéances dédoublonnées par clé, échéances IA périmées purgées sans toucher aux lignes de l’utilisateur', () => {
   const u = body('upsertDeadlines');
   assert.doesNotMatch(u, /if \(!dated\.length\) return;/, 'purge même sans échéance datée');
-  assert.match(u, /new Map\(dated\.map\(/, 'dédoublonnage par ai_key');
-  assert.ok(u.indexOf('new Map(') < u.indexOf(".upsert(rows, { onConflict: 'dossier_id,ai_key' })"));
+  assert.match(u, /const unique = aiDeadlineRows\(a\.deadlines\);/, 'dédoublonnage par ai_key (echeances.ts, testé à part)');
+  assert.ok(u.indexOf('aiDeadlineRows(') < u.indexOf(".upsert(rows, { onConflict: 'dossier_id,ai_key' })"));
   const purge = u.slice(u.indexOf('.delete()'));
   assert.match(purge, /\.eq\('user_edited', false\)/);
-  assert.match(purge, /\.not\('ai_key', 'is', null\)/);
+  assert.match(purge, /\.in\('ai_key', plan\.purge\.slice\(/, 'clés IA lues seulement : jamais une ligne saisie à la main (ai_key nulle)');
   assert.match(purge, /\.eq\('done', false\)/);
-  assert.match(purge, /del = del\.not\('ai_key', 'in', `\(\$\{keys\}\)`\)/);
-  // Jamais d'exception (elle relancerait une synthèse payante sans livrables) ni de message SQL (titre tiré d'une pièce).
-  assert.doesNotMatch(u, /throw /);
+  assert.match(u, /i \+= PURGE_BATCH/, 'purge par lots (URL bornée)');
+  // Exception sans message SQL (titre tiré d'une pièce) : code seul. Rejeu sans synthèse payante : une révision
+  // enregistrée mais non publiée repasse par deliver() sans appel au modèle.
+  assert.doesNotMatch(u, /\.message/);
+  assert.match(u, /throw new Error\(`échéances : lecture en échec \(\$\{exError\?\.code \?\? ecError\?\.code\}\)`\)/);
+  assert.match(body('runConsolidate'), /else await deliver\(dossier, latest\.revision, data, covRow, live, mode\);/);
   assert.doesNotMatch(u, /error\.message/);
 });
 
 test('relecture : une pièce retirée ou déposée en pause refait les rendus d’une révision livrée, sans appel ni nouvelle publication', () => {
   const c = body('runConsolidate');
   assert.match(c, /const piecesSha = await sha256Hex\(new TextEncoder\(\)\.encode\(live\.map\(\(p\) => p\.id\)\.join\(\)\)\);/);
-  assert.match(c, /pieces_sha256: piecesSha \};/, 'empreinte des pièces enregistrée avec la révision');
+  assert.match(c, /pieces_sha256: piecesSha, echeances: ECHEANCES_VERSION \};/, 'empreinte des pièces enregistrée avec la révision');
   const branche = c.slice(c.indexOf('const delivered ='), c.indexOf('await anthropic.messages.parse('));
   // Révision déjà livrée : rendu seul (publiée → visible, sinon en attente), jamais deliver().
-  assert.match(branche, /if \(delivered\) await render\(dossier, latest\.revision, kept\.data as AnalysisData, covRow, live, latest\.review_status === 'published' \? 'approved' : 'pending'\);\n\s*\/\/[^\n]*\n\s*else await deliver\(/);
+  assert.match(branche, /if \(delivered\) await render\(dossier, latest\.revision, data, covRow, live, latest\.review_status === 'published' \? 'approved' : 'pending'\);\n\s*\/\/[^\n]*\n\s*else await deliver\(/);
   assert.match(branche, /const covRow = \{ \.\.\.\(kept\.coverage as CoverageInfo\), \.\.\.cov,/, 'couverture recalculée');
-  assert.ok(branche.indexOf('await render(') < branche.indexOf('.update({ coverage: covRow })'), 'empreinte mise à jour APRÈS le rendu');
+  assert.ok(branche.indexOf('await render(') < branche.indexOf('.update(upgrade ? { coverage: covRow, data } : { coverage: covRow })'), 'empreinte mise à jour APRÈS le rendu');
+  // Publiée : la table des échéances est mise à niveau avant le rendu (qui la relit).
+  assert.ok(branche.indexOf("if (upgrade && latest.review_status === 'published') await upsertDeadlines(") < branche.indexOf('await render('));
   assert.doesNotMatch(branche, /messages\.parse/);
 });
 
@@ -158,10 +176,77 @@ test('analyse anticipée : e-mail « encore en cours de lecture », jamais « no
 test('échéances supprimées par une personne (20261205140000) : jamais recréées par une nouvelle analyse', () => {
   const u = body('upsertDeadlines');
   assert.match(u, /from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossierId\)/);
-  assert.match(u, /\.\.\.\(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)/, 'clés écartées gelées');
-  assert.match(u, /const rows = unique\.filter\(\(r\) => !frozen\.has\(r\.ai_key\)\);/);
+  assert.match(u, /const plan = planDeadlineRows\(unique, \(existing \?\? \[\]\) as ExistingDeadline\[\], \(ecartees \?\? \[\]\)\.map\(\(r\) => r\.ai_key as string\)\);/, 'clés écartées gelées (décision partagée, testée dans echeances.test.ts)');
+  assert.match(u, /const rows = plan\.write\.map\(/);
+  assert.match(u, /plan\.purge/, 'ligne gardée par une personne jamais purgée (purge = lues hors keep, testée dans echeances.test.ts)');
+  // Publication manuelle : lignes écrites avant d'exposer les livrables au client.
+  const pb = body('runPublish');
+  assert.ok(pb.indexOf('await upsertDeadlines(') < pb.indexOf("db.storage.from(BUCKET).move("));
+  assert.match(u, /select\('ai_key,user_edited,done'\)/);
+  // Lecture ou écriture en échec : ni purge ni publication silencieuse ; erreur levée, travail rejoué sans appel payant.
+  assert.ok(u.indexOf('if (exError || (ecError') < u.indexOf('const plan = planDeadlineRows('));
+  assert.match(u, /if \(exError \|\| \(ecError && ecError\.code !== '42P01' && ecError\.code !== 'PGRST205'\)\) \{\n    throw new Error\(/);
+  assert.match(u, /if \(error\) throw new Error\(`échéances : écriture en échec/);
+  assert.ok(u.indexOf('écriture en échec') < u.indexOf('.delete()'));
+  assert.doesNotMatch(u, /return;\n/, 'aucun retour silencieux');
+  // Mode auto : lignes écrites avant la publication (une erreur empêche de publier sans elles).
+  const dv = body('deliver');
+  assert.ok(dv.indexOf('await upsertDeadlines(') < dv.indexOf("review_status: 'published'"));
+  // Gel durable : gelée par alias seulement → sa clé actuelle est mémorisée (une synthèse suivante peut perdre l'alias).
+  assert.match(u, /const inherited = plan\.inherited\.map\(\(ai_key\) => \(\{ dossier_id: dossierId, ai_key \}\)\);/);
+  assert.match(u, /from\('dossier_deadline_dismissals'\)\.upsert\(inherited, \{ onConflict: 'dossier_id,ai_key', ignoreDuplicates: true \}\)/);
+  // Gel hérité non mémorisé : erreur levée (travail rejoué), jamais un simple journal.
+  assert.match(u, /if \(error\) throw new Error\(`échéances : écart hérité en échec \(\$\{error\.code\}\)`\);/);
+  assert.doesNotMatch(u, /console\.error\('ai-worker échéances écartées'/);
+  // En relecture : livrables en attente rendus avec les échéances projetées (mêmes règles de gel).
+  const r = body('render');
+  // Écarts lus pour tout statut : une hypothèse datée sous une clé écartée ne revient pas dans les livrables publiés.
+  assert.match(r, /\n    db\.from\('dossier_deadline_dismissals'\)\.select\('ai_key'\)\.eq\('dossier_id', dossier\.id\),/);
+  assert.match(r, /const deadlineRows = status === 'pending' \? projectDeadlineRows\(rows, dismissedKeys,/);
+  assert.match(r, /deadlineRows, dismissedKeys \}\);/);
+  // Lecture en échec : aucun rendu (une table lue vide ferait revenir des échéances supprimées, corrigées ou faites).
+  assert.match(r, /const readError = ovError \?\? dlError \?\? \(ecError && ecError\.code !== '42P01' && ecError\.code !== 'PGRST205' \? ecError : null\);\n  if \(readError\) throw new Error\(/);
+  assert.ok(r.indexOf('if (readError)') < r.indexOf('projectDeadlineRows('), 'contrôle avant la projection');
 });
 
 test('quota : une pièce reprise d’une jumelle puis réellement relue redevient une lecture payée (reused_from remis à vide)', () => {
   assert.match(src, /const fingerprint = twin\.error \? \{\} : \{ content_sha256: sha, reused_from: null \};/);
+});
+
+test('révision antérieure à la chaîne (cd47944) publiée ou rendue en relecture : échéances refaites depuis les lectures', () => {
+  const h = body('chainDeadlines');
+  assert.match(h, /if \(cov\?\.echeances === ECHEANCES_VERSION \|\| !data\?\.deadlines\) return data;/);
+  assert.match(h, /mergeDeadlines\(proposed, pieceDeadlines\(usable, byDoc, names\), writtenDates\(usable, byDoc\)\)/);
+  // Lecture des pièces ou des lectures en échec : erreur (jamais une liste vide qui purgerait les lignes).
+  assert.match(h, /if \(pError \|\| xError\) throw new Error\(/);
+  assert.doesNotMatch(h, /\.message/);
+  const pb = body('runPublish');
+  assert.match(pb, /const analysis = await chainDeadlines\(d\.id, a\.coverage as \{ echeances\?: string \} \| null, a\.data as AnalysisData\);/);
+  assert.ok(pb.indexOf('await chainDeadlines(') < pb.indexOf('await upsertDeadlines('));
+  // Analyse refaite enregistrée avec la publication : boîte d'attention, assistant et rendus suivants lisent les mêmes clés que les lignes.
+  assert.match(pb, /const chained = analysis !== a\.data;/);
+  assert.match(pb, /review_status: 'published', published_at: new Date\(\)\.toISOString\(\), \.\.\.\(chained \? \{ data: analysis, coverage: \{ \.\.\.\(a\.coverage as object \| null\), echeances: ECHEANCES_VERSION \} \} : \{\}\)/);
+  const rr = body('runRender');
+  assert.match(rr, /status === 'pending' \? await chainDeadlines\(dossier\.id, last\.coverage as \{ echeances\?: string \} \| null, last\.data as AnalysisData\) : last\.data as AnalysisData/);
+});
+
+test('synthèse : une lecture en échec (pièces, états, lectures, révision précédente) est rejouée, jamais une révision vide', () => {
+  const c = body('runConsolidate');
+  // Code SQL seul dans le message (jamais de contenu de dossier).
+  assert.match(c, /if \(latestError\) throw new Error\(`[^`]*\(\$\{latestError\.code\}\)`\);/);
+  assert.match(c, /if \(statesError\) throw new Error\(`[^`]*\(\$\{statesError\.code\}\)`\);/);
+  assert.match(c, /if \(textsError\) throw new Error\(`[^`]*\(\$\{textsError\.code\}\)`\);/);
+  assert.ok(c.indexOf('if (textsError)') < c.indexOf("note: 'aucune pièce exploitable'"));
+  assert.ok(c.indexOf('if (textsError)') < c.indexOf('await anthropic.messages.parse('));
+  assert.match(body('loadPieces'), /if \(error\) throw new Error\(`pièces illisibles \(\$\{error\.code\}\)`\);/);
+  // Relance après une synthèse close : comportement inchangé (liste vide = pièces changées = nouvelle consolidation).
+  assert.match(body('followUp'), /loadPieces\(dossierId\)\.catch\(\(\) => \[\] as PieceRef\[\]\)/);
+});
+
+test('échéances périmées : purge par lots de clés lues, erreur levée (jamais une liste « not in » dans l’URL)', () => {
+  const body = src.slice(src.indexOf('async function upsertDeadlines'), src.indexOf('async function render('));
+  assert.doesNotMatch(body, /not\('ai_key', 'in'/);
+  assert.match(body, /plan\.purge/);
+  assert.match(body, /\.in\('ai_key', /);
+  assert.match(body, /throw new Error\(`échéances : purge en échec/);
 });

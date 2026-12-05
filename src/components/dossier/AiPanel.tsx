@@ -4,7 +4,7 @@ import { applyOverrides, type AnalysisData, type CoverageInfo, type EventOverrid
 import { AnalysisView } from "./AnalysisView";
 import { ChronologyEditor } from "./ChronologyEditor";
 import { firstResults, unreadPieces, type ExtractionRow } from "../../lib/ai-first-results";
-import { PAUSE_LIMITE, decomptePieces, piecesEnPause } from "../../lib/suivi-analyse";
+import { PAUSE_LIMITE, decomptePieces, empreinteSynthese, garder, piecesEnPause, relireSynthese } from "../../lib/suivi-analyse";
 
 /**
  * Traitement automatique d'un dossier (moteur documentaire IA, migration
@@ -75,6 +75,9 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
   // Interrupteur serveur (20261128120000) et acceptation par compte ; null si la migration est absente.
   const [account, setAccount] = useState<{ gateAllows: boolean; enabled: boolean } | null>(null);
 
+  // Suivi allégé : pendant le traitement, le contenu de la synthèse (volumineux) n'est relu que s'il a pu changer.
+  const suivi = useRef<{ dossier: string; enCours: boolean; empreinte: string } | null>(null);
+
   const load = useCallback(async () => {
     const s = await supabase.from("dossier_ai_settings").select("enabled_at,terms_version").eq("dossier_id", dossierId).maybeSingle();
     if (s.error) {
@@ -82,11 +85,12 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
       return;
     }
     setAvailable(true);
-    setSettings((s.data as Settings | null) ?? { enabled_at: null, terms_version: null });
+    setSettings(garder<Settings | null>((s.data as Settings | null) ?? { enabled_at: null, terms_version: null }));
+    const leger = suivi.current?.dossier === dossierId && suivi.current.enCours;
     const [j, x, a, o, xr, rm, acc, qr] = await Promise.all([
       supabase.from("ai_jobs").select("id,kind,status,last_error,updated_at,document_id").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(400),
       supabase.from("ai_extractions").select("id", { count: "exact", head: true }).eq("dossier_id", dossierId).in("status", ["ok", "unsupported"]),
-      supabase.from("ai_analyses").select("revision,created_at,cost_cents,coverage,data").eq("dossier_id", dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("ai_analyses").select(leger ? "revision,created_at,cost_cents,coverage" : "revision,created_at,cost_cents,coverage,data").eq("dossier_id", dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("ai_event_overrides").select("event_key,retained_date,label,hidden,reason,author_role,created_at").eq("dossier_id", dossierId).order("created_at"),
       supabase.from("ai_extractions").select("document_id,status,error,created_at,doc_type:data->>document_type,summary:data->>summary,dates:data->dates").eq("dossier_id", dossierId).order("created_at", { ascending: false }).limit(60),
       supabase.from("dossier_ai_settings").select("review_mode").eq("dossier_id", dossierId).maybeSingle(),
@@ -95,17 +99,31 @@ export function AiPanel({ dossierId, ownerId, canManage, isAdmin, closed, pieceC
       // le quota du compte connecté). Migration 20261118 absente → rien d'affiché.
       isAdmin ? Promise.resolve(null) : supabase.rpc("get_my_ai_quota"),
     ]);
-    setExtractions(xr.error ? [] : ((xr.data as unknown as ExtractionRow[] | null) ?? []));
+    const travaux = (j.data as JobRow[] | null) ?? [];
+    const enCours = travaux.some((t) => t.status === "queued" || t.status === "running");
+    const entete = (a.data as unknown as AnalysisRow | null) ?? null;
+    const empreinte = empreinteSynthese(entete, travaux);
+    // undefined = synthèse affichée conservée (rien de nouveau, ou relecture impossible : nouvel essai au prochain passage).
+    let synthese: AnalysisRow | null | undefined;
+    if (!leger) synthese = entete;
+    else if (a.error) synthese = undefined;
+    else if (!entete) synthese = null;
+    else if (relireSynthese(enCours, empreinte, suivi.current?.empreinte)) {
+      const d = await supabase.from("ai_analyses").select("data").eq("dossier_id", dossierId).eq("revision", entete.revision).maybeSingle();
+      synthese = d.error || !d.data ? undefined : { ...entete, data: (d.data as { data: AnalysisData }).data };
+    }
+    suivi.current = { dossier: dossierId, enCours, empreinte: synthese === undefined ? (suivi.current?.empreinte ?? "") : empreinte };
+    setExtractions(garder(xr.error ? [] : ((xr.data as unknown as ExtractionRow[] | null) ?? [])));
     setAutoReview(!rm.error && (rm.data as { review_mode?: string } | null)?.review_mode === "auto");
-    setJobs((j.data as JobRow[] | null) ?? []);
+    setJobs(garder(travaux));
     setExtracted(x.count ?? 0);
-    setAnalysis((a.data as AnalysisRow | null) ?? null);
-    setOverrides((o.data as OverrideRow[] | null) ?? []);
+    if (synthese !== undefined) setAnalysis(garder(synthese));
+    setOverrides(garder((o.data as OverrideRow[] | null) ?? []));
     const accRow = Array.isArray(acc.data) ? acc.data[0] : acc.data;
-    setAccount(acc.error || !accRow ? null : { gateAllows: accRow.gate_allows === true, enabled: accRow.enabled === true });
+    setAccount(garder(acc.error || !accRow ? null : { gateAllows: accRow.gate_allows === true, enabled: accRow.enabled === true }));
     if (qr) {
       const row = Array.isArray(qr.data) ? (qr.data[0] as QuotaRow | undefined) : (qr.data as QuotaRow | null);
-      setQuota(qr.error ? null : row ?? null);
+      setQuota(garder(qr.error ? null : row ?? null));
     }
   }, [dossierId, isAdmin]);
 

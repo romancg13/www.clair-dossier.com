@@ -12,6 +12,8 @@
 // non-paiement est un « paiement à vérifier », jamais un « impayé ».
 import { deadlineKey, type Evidence } from './ai-pipeline.ts';
 import { FACT_LABEL, KIND_LABEL, frDate, sources, type AnalysisData, type CoverageInfo, type DeadlineRow } from './analysis-model.ts';
+import { isRealDay } from './delais.ts';
+import { withoutAliasedHypotheses } from './echeances.ts';
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
@@ -163,18 +165,28 @@ type MergedDeadline = {
  * la ligne enregistrée prime (date corrigée, échéance marquée « faite » → retirée),
  * les ajouts manuels sont conservés, rien n'est compté deux fois.
  */
-function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | undefined): MergedDeadline[] {
+function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | undefined, chain: boolean): MergedDeadline[] {
   const left = [...(rows ?? [])];
-  const take = (title: string, date: string | null) => {
-    const key = date ? deadlineKey(title, date) : null;
-    let i = key ? left.findIndex((r) => r.ai_key === key || deadlineKey(r.title, r.due_date) === key) : -1;
-    if (i < 0) i = left.findIndex((r) => norm(r.title) === norm(title));
+  const synced = chain && left.some((r) => r.ai_key);
+  // Anciennes clés (alias) comprises : une ligne cochée ou corrigée sous la clé d'une révision précédente reste rattachée.
+  // Par clé ou ancienne clé ; à défaut, par libellé, mais jamais une ligne détectée (ai_key) : deux échéances de même
+  // libellé ne se volent pas leur ligne. Une ligne sans clé (ajout manuel, ancienne base) reste rattachable par libellé.
+  const take = (title: string, date: string | null, aliases: string[] = []) => {
+    const keys = date ? [deadlineKey(title, date), ...aliases] : [];
+    let i = keys.length ? left.findIndex((r) => keys.includes(r.ai_key ?? '') || keys.includes(deadlineKey(r.title, r.due_date))) : -1;
+    if (i < 0) i = left.findIndex((r) => !r.ai_key && norm(r.title) === norm(title));
     return i < 0 ? null : left.splice(i, 1)[0];
   };
   const out: MergedDeadline[] = [];
-  for (const d of analysis.deadlines) {
-    const row = take(d.title, d.date);
+  // Lignes faites : leurs anciennes clés ne font pas revenir l'obligation en hypothèse « à confirmer ».
+  const closed = new Set((rows ?? []).filter((r) => r.done && r.ai_key).map((r) => r.ai_key!));
+  for (const d of withoutAliasedHypotheses(analysis.deadlines, closed)) {
+    const row = take(d.title, d.date, d.aliases);
     if (row?.done) continue;
+    // Date de calendrier (lue dans une pièce ou recalculée) sans ligne : supprimée par une personne, elle ne revient pas.
+    // Seulement si les lignes font foi : révision de la chaîne d'échéances (lignes écrites avant publication) et lecture
+    // réussie (au moins une ligne détectée). Sinon (lecture en échec, révision ancienne), l'analyse reste affichée.
+    if (synced && !row && d.date != null && isRealDay(d.date) && !(d.kind === 'hypothesis' && !d.nature)) continue;
     const date = row?.due_date ?? d.date;
     out.push({ key: deadlineKey(d.title, d.date ?? 'sans-date'), title: row?.title ?? d.title, date, priority: row?.priority ?? d.priority, kind: d.kind, basis: d.basis, evidence: d.unverified ? [] : d.evidence });
   }
@@ -185,10 +197,10 @@ function mergeDeadlines(analysis: AnalysisData, rows: AttentionDeadline[] | unde
   return out;
 }
 
-function deadlineItems(analysis: AnalysisData, rows: AttentionDeadline[] | undefined, today: string, names: Map<string, string>): AttentionItem[] {
+function deadlineItems(analysis: AnalysisData, rows: AttentionDeadline[] | undefined, today: string, names: Map<string, string>, chain: boolean): AttentionItem[] {
   const proof = nonPaymentProof(analysis);
   const items: AttentionItem[] = [];
-  for (const d of mergeDeadlines(analysis, rows)) {
+  for (const d of mergeDeadlines(analysis, rows, chain)) {
     const hypothetical = d.kind === 'hypothesis' || (d.kind !== 'manual' && d.evidence.length === 0);
     const nature: AttentionNature = d.kind === 'manual' ? 'asserted_by_party' : hypothetical ? 'hypothesis' : 'documented';
     const source = d.kind === 'manual' ? 'Échéance saisie dans le dossier — aucune pièce associée' : `${KIND_LABEL[d.kind]} — ${sources(d.evidence, names)}`;
@@ -251,7 +263,9 @@ export function buildAttention(input: AttentionInput): AttentionResult {
   const { analysis: a, coverage: c, today } = input;
   const names = new Map(Object.entries(input.documentNames ?? {}));
   const max = Math.max(1, input.max ?? ATTENTION_MAX);
-  const items: AttentionItem[] = deadlineItems(a, input.deadlines, today, names);
+  // Révision produite par la chaîne d'échéances (couverture marquée) : ses lignes ont été écrites avant publication.
+  const chain = Boolean((input.coverage as CoverageInfo & { echeances?: string }).echeances);
+  const items: AttentionItem[] = deadlineItems(a, input.deadlines, today, names, chain);
 
   a.contradictions.forEach((x, i) => {
     items.push({ id: `contradiction:${i}`, level: 'important', category: 'contradiction', nature: divergenceNature(x.text), title: x.text, source: sources(x.evidence, names), evidence: x.evidence, consequence: DIVERGENCE_CONSEQUENCE[divergenceNature(x.text)], action: 'Relire les pièces citées et déposer celle qui tranche, ou préciser le point par écrit.' });

@@ -33,3 +33,31 @@ export function prochaineEcheance<T extends { due_date: string; done: boolean }>
   if (aVenir) return { echeance: aVenir, depassee: false };
   return ouvertes[0] ? { echeance: ouvertes[0], depassee: true } : null;
 }
+
+/**
+ * Interrogation périodique : rend l'état précédent quand la réponse du serveur lui est identique. React ne
+ * redessine alors rien (ni le panneau, ni la page du dossier) tant qu'il n'y a rien de nouveau à montrer.
+ */
+export function garder<T>(suivant: T): (precedent: T) => T {
+  const cle = JSON.stringify(suivant);
+  return (precedent) => (JSON.stringify(precedent) === cle ? precedent : suivant);
+}
+
+type EnteteSynthese = { revision: number; created_at: string; cost_cents: number | string; coverage: unknown };
+type TravailSuivi = { id: string; kind: string; status: string; updated_at: string | null };
+
+/**
+ * Empreinte de tout ce qui accompagne un changement de la synthèse : sa révision, sa couverture, son coût et les
+ * travaux TERMINÉS qui l'écrivent (synthèse, livrables — jamais les lectures de pièces). Empreinte identique =
+ * contenu inchangé. Un travail en attente ou en cours n'y figure pas : il est remis en file à chaque pièce lue
+ * sans rien écrire, et son achèvement, lui, change l'empreinte.
+ */
+export function empreinteSynthese(entete: EnteteSynthese | null, travaux: readonly TravailSuivi[]): string {
+  const e = entete && [entete.revision, entete.created_at, String(entete.cost_cents), entete.coverage];
+  return JSON.stringify([e, travaux.filter((j) => j.kind !== "extract" && j.status !== "queued" && j.status !== "running").map((j) => [j.id, j.status, j.updated_at])]);
+}
+
+/** Le contenu de la synthèse est relu à la fin du traitement et dès que son empreinte change ; jamais sinon. */
+export function relireSynthese(enCours: boolean, empreinte: string, connue: string | undefined): boolean {
+  return !enCours || empreinte !== connue;
+}

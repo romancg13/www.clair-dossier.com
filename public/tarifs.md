@@ -92,7 +92,7 @@ Fonctionnalités incluses :
 
 ### Business / PME Pro (mis en avant) — 169 €/mois
 
-*PME / multi-sites.* Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.
+*PME / multi-sites.* Pour les structures qui gèrent un grand nombre de dossiers, sans limite de dossiers.
 
 Facturation annuelle : 1825,20 €/an, soit 152,10 €/mois (−10 %).
 

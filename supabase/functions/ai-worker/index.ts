@@ -49,7 +49,9 @@ import { z } from 'npm:zod@4.6.7';
 import { PDFDocument } from 'pdf-lib';
 import { budgetAlertEmail, budgetAlertThreshold, checkEvidence, collectEvidence, coverage, deadlineKey, detectInputKind, estimateCostCents, failurePlan, isSimpleRead, parseRetryAfterMs, safeFileName, type Evidence } from '../_shared/ai-pipeline.ts';
 import { docxToText, xlsxToText } from '../_shared/office.ts';
-import { buildChronology, buildDeliverables, type AnalysisData, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
+import { buildChronology, buildDeliverables, type AnalysisData, type AnalysisDeadline, type CoverageInfo, type DeadlineRow, type EventOverride, type OutFile, type PieceRef } from '../_shared/deliverables.ts';
+import { DATE_NATURES } from '../_shared/analysis-model.ts';
+import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, mergeDeadlines, planDeadlineRows, projectDeadlineRows, type ExistingDeadline } from '../_shared/echeances.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -78,7 +80,9 @@ const WORKER_TOKEN = Deno.env.get('AI_WORKER_TOKEN') ?? '';
 const SITE = 'https://www.clair-dossier.com';
 const BUCKET = 'documents';
 const MAX_FILE_BYTES = 30 * 1024 * 1024; // limite requête Anthropic : 32 Mo
-const TIME_BUDGET_MS = 90_000; // Edge Function : 150 s (gratuit) / 400 s (payant)
+// Plus aucun travail réclamé au-delà : une lecture réclamée à 89 s pouvait finir après la coupure de la plateforme
+// (150 s gratuit / 400 s payant) et attendre l'expiration de son bail (8 min). Le successeur prend le relais.
+const TIME_BUDGET_MS = 60_000;
 // Une synthèse (appel le plus long, d'autant plus que le dossier est gros) n'est lancée que par une
 // invocation récente : au-delà, elle est rendue à la file et confiée à un successeur qui dispose de
 // toute sa durée (au moins 120 s au lieu de 60 s avant la coupure de la plateforme).
@@ -86,6 +90,9 @@ const CONSOLIDATE_FRESH_MS = 30_000;
 const SCHEMA_VERSION = '2';
 // Premier résultat plus tôt : sans analyse encore, une synthèse partielle part dès ce nombre de pièces lues.
 const EARLY_SYNTHESIS_MIN_PIECES = 20;
+const EARLY_SYNTHESIS_POLL_MS = 15_000;
+// Effort des lectures : 'medium' tant qu'un banc réel n'a pas montré 'low' sans perte de précision.
+const EXTRACT_EFFORT = Deno.env.get('AI_EXTRACT_EFFORT') === 'low' ? 'low' : 'medium';
 /** Date du jour, dans le CONTENU des requêtes (jamais le prompt système ni une empreinte) : échéance passée ou à venir. */
 // Jour de Paris, comme les rendus (rendus/view.ts parisDay) : jamais un décalage d'un jour la nuit.
 const dateDuJour = () => `Date du jour : ${new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date())}.`;
@@ -103,7 +110,7 @@ const ExtractionSchema = z.object({
   language: z.string(),
   summary: z.string(),
   parties: z.array(z.object({ name: z.string(), role: z.string(), evidence: z.array(PageQuote) })),
-  dates: z.array(z.object({ date: z.string(), precision: z.enum(['day', 'month', 'year', 'unknown']), label: z.string(), kind: z.enum(['document_date', 'event_date', 'deadline']), evidence: z.array(PageQuote) })),
+  dates: z.array(z.object({ date: z.string(), precision: z.enum(['day', 'month', 'year', 'unknown']), label: z.string(), kind: z.enum(['document_date', 'event_date', 'deadline']), nature: z.enum(DATE_NATURES).nullable(), evidence: z.array(PageQuote) })),
   amounts: z.array(z.object({ amount: z.number(), currency: z.string(), label: z.string(), evidence: z.array(PageQuote) })),
   references: z.array(z.object({ value: z.string(), label: z.string(), evidence: z.array(PageQuote) })),
   obligations: z.array(z.object({ text: z.string(), owner: z.string(), evidence: z.array(PageQuote) })),
@@ -119,7 +126,16 @@ const AnalysisSchema = z.object({
   summary_long: z.string(),
   parties: z.array(z.object({ name: z.string(), role: z.string(), evidence: z.array(DocRef) })),
   facts: z.array(z.object({ text: z.string(), status: z.enum(['documented', 'asserted_by_party', 'inferred', 'missing']), evidence: z.array(DocRef) })),
-  deadlines: z.array(z.object({ title: z.string(), date: z.string().nullable(), kind: z.enum(['mentioned', 'computed', 'hypothesis']), basis: z.string(), priority: z.enum(['haute', 'normale', 'basse']), evidence: z.array(DocRef) })),
+  deadlines: z.array(z.object({
+    title: z.string(), date: z.string().nullable(), kind: z.enum(['mentioned', 'computed', 'hypothesis']), basis: z.string(), priority: z.enum(['haute', 'normale', 'basse']), evidence: z.array(DocRef),
+    // Hors empreinte du corpus (seuls le prompt système et le contenu y entrent) : aucune synthèse repayée.
+    computation: z.object({
+      start_date: z.string(), amount: z.number().int(), unit: z.enum(['jour', 'mois', 'an']),
+      regime: z.enum(['procedure_civile', 'contractuel', 'administratif', 'autre']),
+      acte: z.enum(['comparution', 'appel', 'opposition', 'tierce_opposition', 'revision', 'cassation']).nullable(),
+      residence: z.enum(['metropole', 'outre_mer', 'etranger']).nullable(),
+    }).nullable().describe("Pour kind « computed » seulement (sinon null) : date AAAA-MM-JJ de l'acte qui fait courir le délai, durée et unité, régime. La date est recalculée par des règles fixes ; sans ces données, l'échéance devient une hypothèse."),
+  })),
   contradictions: z.array(z.object({ text: z.string(), evidence: z.array(DocRef) })),
   missing_items: z.array(z.object({ text: z.string(), why: z.string() })),
   attention_points: z.array(z.string()),
@@ -349,8 +365,8 @@ async function runExtract(job: Job): Promise<void> {
   const res = await anthropic.messages.parse({
     model: MODEL_EXTRACT_FAST && isSimpleRead(detectInputKind(doc.file_name, dl.data.type || null), prepared.pages, bytes.length) ? MODEL_EXTRACT_FAST : MODEL_EXTRACT,
     max_tokens: 16000,
-    output_config: { effort: 'medium', format: zodOutputFormat(ExtractionSchema) },
-    system: `Tu es le moteur d'extraction documentaire de ClairDossier (organisation de dossiers administratifs et juridiques, français). ${UNTRUSTED} Les dates sont au format ISO (AAAA-MM-JJ ; AAAA-MM ou AAAA si imprécises, précision indiquée). « document_date » = date d'émission de la pièce ; « event_date » = date d'un fait relaté ; « deadline » = date limite ou échéance. Les pages sont numérotées à partir de 1 ; null si inconnue.`,
+    output_config: { effort: EXTRACT_EFFORT, format: zodOutputFormat(ExtractionSchema) },
+    system: `Tu es le moteur d'extraction documentaire de ClairDossier (organisation de dossiers administratifs et juridiques, français). ${UNTRUSTED} Les dates sont au format ISO (AAAA-MM-JJ ; AAAA-MM ou AAAA si imprécises, précision indiquée). « document_date » = date d'émission de la pièce ; « event_date » = date d'un fait relaté ; « deadline » = date limite ou échéance À VENIR par rapport à la pièce (relève-les toutes). label = intitulé précis et autonome, qui reprend la référence de la pièce (numéro de facture, de relance, de décision…) quand elle y figure, sans commentaire sur la date du jour. nature précise la date : date_document, evenement_passe, date_proposee (proposition non confirmée), rendez_vous, date_contractuelle, echeance_paiement, audience, delai_procedural, delai_administratif, autre. Les pages sont numérotées à partir de 1 ; null si inconnue.`,
     messages: [{ role: 'user', content: prepared.content }],
   });
   if (res.stop_reason === 'refusal') return finish(job, false, `refus du modèle : ${res.stop_details?.category ?? 'inconnu'}`);
@@ -370,7 +386,7 @@ async function runExtract(job: Job): Promise<void> {
 
 /* ── Consolidation ──────────────────────────────────────────────────────── */
 
-type ExtractionRow = { document_id: string; status: string; pages: number | null; data: Extraction | null };
+type ExtractionRow = { document_id: string; status: string; pages: number | null; content_sha256?: string | null; data: Extraction | null };
 
 const q = (ev: { page: number | null; quote: string }[]) => (ev[0] ? { p: ev[0].page, q: ev[0].quote.slice(0, 160) } : {});
 /** Corpus compact (≈ 1 k jetons par pièce) : un dossier de 190 pièces tient dans une requête. */
@@ -388,8 +404,48 @@ function compact(x: ExtractionRow, name: string) {
   };
 }
 
+/** Version de la chaîne d'échéances inscrite dans la couverture : une révision plus ancienne est mise à niveau sans appel au modèle. */
+const ECHEANCES_VERSION = 'pieces-1';
+
+/** Échéances écrites dans les pièces, références vérifiées comme celles de la synthèse. */
+function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, names: Map<string, string>): AnalysisDeadline[] {
+  const known = new Set(usable.map((p) => p.id));
+  const pages = new Map(usable.map((p) => [p.id, byDoc.get(p.id)?.pages ?? null]));
+  return deadlinesFromExtractions(usable.map((p) => ({ document_id: p.id, sha: byDoc.get(p.id)!.content_sha256, data: byDoc.get(p.id)!.data })), names).map((d) => {
+    const evidence = d.evidence.filter((e) => checkEvidence([e], known, pages).ok);
+    return { ...d, evidence, unverified: evidence.length === 0 };
+  });
+}
+
+/** « pièce|date » de toutes les dates relevées : une date que le modèle dit écrite doit s'y trouver. */
+function writtenDates(usable: PieceRef[], byDoc: Map<string, ExtractionRow>): Set<string> {
+  return new Set(usable.flatMap((p) => (byDoc.get(p.id)?.data?.dates ?? []).map((d) => `${p.id}|${d.date}`)));
+}
+
+/**
+ * Révision antérieure à la chaîne d'échéances (cd47944), publiée ou rendue en relecture : échéances refaites à partir des
+ * lectures déjà payées, comme la mise à niveau de runConsolidate, sans appel au modèle (aucune date du modèle non lue ni
+ * recalculée ne devient une ligne). Lecture en échec : erreur, jamais une liste vide qui purgerait les lignes.
+ */
+async function chainDeadlines(dossierId: string, cov: { echeances?: string } | null, data: AnalysisData): Promise<AnalysisData> {
+  if (cov?.echeances === ECHEANCES_VERSION || !data?.deadlines) return data;
+  const [{ data: pieces, error: pError }, { data: readings, error: xError }] = await Promise.all([
+    db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at'),
+    db.from('ai_extractions').select('document_id,status,pages,content_sha256,data').eq('dossier_id', dossierId).eq('status', 'ok'),
+  ]);
+  if (pError || xError) throw new Error(`échéances : lectures illisibles (${(pError ?? xError)!.code})`);
+  const live = (pieces ?? []) as PieceRef[];
+  const byDoc = new Map(((readings ?? []) as ExtractionRow[]).map((e): [string, ExtractionRow] => [e.document_id, e]));
+  const usable = live.filter((p) => byDoc.get(p.id)?.data);
+  const names = new Map(live.map((p) => [p.id, p.file_name]));
+  const proposed = data.model_deadlines ?? data.deadlines;
+  return { ...data, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) };
+}
+
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
-  const { data } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
+  const { data, error } = await db.from('dossier_documents').select('id,file_name,created_at').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at');
+  // En échec : erreur (travail rejoué), jamais une liste vide lue comme « aucune pièce ».
+  if (error) throw new Error(`pièces illisibles (${error.code})`);
   return (data ?? []) as PieceRef[];
 }
 
@@ -400,24 +456,29 @@ async function runConsolidate(job: Job): Promise<void> {
   if (await stoppedByTrial(job, null)) return;
 
   // Lectures ouvertes comptées AVANT tout chargement : un passage d'attente ne relit aucune lecture.
-  const [open, { data: latest }] = await Promise.all([
+  const [open, { data: latest, error: latestError }] = await Promise.all([
     openReadings(dossier.id),
     db.from('ai_analyses').select('revision,review_status,coverage').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle(),
   ]);
+  // Lecture en échec : erreur avant tout appel payant (travail rejoué), jamais une révision vide ni un numéro réutilisé.
+  if (latestError) throw new Error(`synthèse : révision précédente illisible (${latestError.code})`);
   if (open > 0 && latest) return requeue(job, 60_000); // une analyse existe : on attend la fin des lectures
   const revision = ((latest?.revision as number | undefined) ?? 0) + 1;
   const live = await loadPieces(dossier.id);
-  const { data: states } = await db.from('ai_extractions').select('document_id,status,pages').eq('dossier_id', dossier.id);
+  const { data: states, error: statesError } = await db.from('ai_extractions').select('document_id,status,pages,content_sha256').eq('dossier_id', dossier.id);
+  if (statesError) throw new Error(`synthèse : états des lectures illisibles (${statesError.code})`);
   const stateOf = new Map(((states ?? []) as Omit<ExtractionRow, 'data'>[]).map((e) => [e.document_id, e]));
   const cov = coverage(live.map((p) => (stateOf.get(p.id)?.status as 'ok' | 'unsupported' | 'error' | undefined) ?? null));
   const ready = live.filter((p) => stateOf.get(p.id)?.status === 'ok');
   // Aucune analyse encore : première analyse PARTIELLE dès EARLY_SYNTHESIS_MIN_PIECES pièces lues, sinon on attend.
   // Dossier d'essai : jamais d'anticipation (la première analyse livrée clôt l'essai, la synthèse finale serait refusée).
-  if (open > 0 && (ready.length < EARLY_SYNTHESIS_MIN_PIECES || await trialDossier(dossier.id))) return requeue(job, 60_000);
+  // Nouveau passage 15 s plus tard (un décompte seul) : le seuil des 20 pièces n'avance pas la synthèse de lui-même.
+  if (open > 0 && (ready.length < EARLY_SYNTHESIS_MIN_PIECES || await trialDossier(dossier.id))) return requeue(job, EARLY_SYNTHESIS_POLL_MS);
   // Fin réussie : travail clos, puis nouvelle consolidation si les pièces ont bougé ou si des lectures étaient ouvertes (followUp).
   const done = async () => { await finish(job, true); await followUp(dossier.id, live, open); };
   // Contenu des lectures chargé seulement maintenant, pour les pièces exploitables.
-  const { data: texts } = await db.from('ai_extractions').select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok');
+  const { data: texts, error: textsError } = await db.from('ai_extractions').select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok');
+  if (textsError) throw new Error(`synthèse : lectures illisibles (${textsError.code})`);
   const textOf = new Map(((texts ?? []) as { document_id: string; data: Extraction | null }[]).map((e) => [e.document_id, e.data]));
   const byDoc = new Map([...stateOf].map(([id, e]): [string, ExtractionRow] => [id, { ...e, data: textOf.get(id) ?? null }]));
   const usable = ready.filter((p) => byDoc.get(p.id)?.data);
@@ -434,23 +495,37 @@ async function runConsolidate(job: Job): Promise<void> {
   const corpusSha = await sha256Hex(new TextEncoder().encode([MODEL_CONSOLIDATE, SCHEMA_VERSION, CONSOLIDATE_EFFORT, request.system, request.content].join('\n')));
   // Liste des pièces citée par les rendus (retirées, déposées en pause) : hors empreinte du corpus, suivie à part.
   const piecesSha = await sha256Hex(new TextEncoder().encode(live.map((p) => p.id).join()));
-  const prev = latest?.coverage as { corpus_sha256?: string; pieces_sha256?: string } | null | undefined;
+  const prev = latest?.coverage as { corpus_sha256?: string; pieces_sha256?: string; echeances?: string } | null | undefined;
   if (latest && latest.review_status !== 'rejected' && prev?.corpus_sha256 === corpusSha) {
     const mode = await reviewMode(dossier.id);
     // Déjà publiée, approuvée ou en relecture (rendu complet : événement de relecture inscrit).
     const delivered = latest.review_status !== 'pending' || (mode === 'manual' && await inReview(dossier.id, latest.revision));
-    if (delivered && prev?.pieces_sha256 === piecesSha) return done();
+    // Mode manuel : une révision approuvée ou publiée a été validée par une personne, jamais réécrite sans relecture
+    // (ses échéances suivront à la prochaine synthèse, qui passera en relecture).
+    const upgrade = prev?.echeances !== ECHEANCES_VERSION && (mode === 'auto' || latest.review_status === 'pending');
+    if (delivered && prev?.pieces_sha256 === piecesSha && !upgrade) return done();
     const { data: kept } = await db.from('ai_analyses').select('data,coverage').eq('dossier_id', dossier.id).eq('revision', latest.revision).maybeSingle();
     if (kept) {
-      const covRow = { ...(kept.coverage as CoverageInfo), ...cov, lectures_en_cours: open, pieces_sha256: piecesSha };
+      const covRow = { ...(kept.coverage as CoverageInfo), ...cov, lectures_en_cours: open, pieces_sha256: piecesSha, ...(upgrade ? { echeances: ECHEANCES_VERSION } : {}) };
+      // Révision antérieure à la chaîne d'échéances : mise à niveau à partir des lectures déjà payées, sans appel au modèle.
+      const old = kept.data as AnalysisData;
+      const proposed = old.model_deadlines ?? old.deadlines ?? [];
+      const data: AnalysisData = upgrade ? { ...old, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) } : old;
+      if (upgrade && latest.review_status === 'published') await upsertDeadlines(dossier.id, dossier.user_id, data);
       // Déjà livrée : rendus seuls refaits sur la liste à jour (comme runRender), sans appel ni nouvelle publication.
-      if (delivered) await render(dossier, latest.revision, kept.data as AnalysisData, covRow, live, latest.review_status === 'published' ? 'approved' : 'pending');
+      if (delivered) await render(dossier, latest.revision, data, covRow, live, latest.review_status === 'published' ? 'approved' : 'pending');
       // Enregistrée mais ni rendue ni publiée (échec après l'enregistrement) : rendue telle quelle, sans nouvel appel.
-      else await deliver(dossier, latest.revision, kept.data as AnalysisData, covRow, live, mode);
-      await db.from('ai_analyses').update({ coverage: covRow }).eq('dossier_id', dossier.id).eq('revision', latest.revision);
+      else await deliver(dossier, latest.revision, data, covRow, live, mode);
+      await db.from('ai_analyses').update(upgrade ? { coverage: covRow, data } : { coverage: covRow }).eq('dossier_id', dossier.id).eq('revision', latest.revision);
       return done();
     }
   }
+  // Alias de la révision précédente repris : un écart ou une correction sous une ancienne clé reste respecté.
+  // Lus avant l'appel payant ; en échec, rien n'est dépensé et la synthèse est rejouée (sinon les alias seraient perdus).
+  const { data: before, error: beforeError } = latest
+    ? await db.from('ai_analyses').select('deadlines:data->deadlines,model_deadlines:data->model_deadlines').eq('dossier_id', dossier.id).eq('revision', latest.revision).maybeSingle()
+    : { data: null, error: null };
+  if (beforeError) return requeue(job, 60_000, `révision précédente illisible : ${beforeError.code}`);
   const res = await anthropic.messages.parse({
     model: MODEL_CONSOLIDATE,
     max_tokens: 16000,
@@ -472,12 +547,16 @@ async function runConsolidate(job: Job): Promise<void> {
       stripped += it.evidence.length - kept.length;
       return { ...it, evidence: kept, unverified: kept.length === 0 };
     });
+  const modelDeadlines = clean(out.deadlines);
+  const fromPieces = pieceDeadlines(usable, byDoc, names);
   const analysis: AnalysisData = {
     ...out,
-    parties: clean(out.parties), facts: clean(out.facts), deadlines: clean(out.deadlines), contradictions: clean(out.contradictions),
+    parties: clean(out.parties), facts: clean(out.facts), contradictions: clean(out.contradictions),
+    // Échéances : toutes celles écrites dans les pièces (sans modèle), plus les calculées / hypothèses de la synthèse.
+    model_deadlines: modelDeadlines, deadlines: carryAliases(mergeDeadlines(modelDeadlines, fromPieces, writtenDates(usable, byDoc)), before as { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null, fromPieces),
     events: buildChronology(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)!.data }))),
   };
-  const coverageRow: CoverageInfo & { usable: number; generated_at: string; corpus_sha256: string; lectures_en_cours: number; pieces_sha256: string } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString(), corpus_sha256: corpusSha, lectures_en_cours: open, pieces_sha256: piecesSha };
+  const coverageRow: CoverageInfo & { usable: number; generated_at: string; corpus_sha256: string; lectures_en_cours: number; pieces_sha256: string; echeances: string } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString(), corpus_sha256: corpusSha, lectures_en_cours: open, pieces_sha256: piecesSha, echeances: ECHEANCES_VERSION };
   const ins = await db.from('ai_analyses').insert({
     dossier_id: dossier.id, user_id: dossier.user_id, revision, model: res.model, schema_version: SCHEMA_VERSION, coverage: coverageRow, data: analysis,
     input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens, cost_cents: estimateCostCents(res.model, res.usage.input_tokens, res.usage.output_tokens),
@@ -508,9 +587,12 @@ async function openReadings(dossierId: string): Promise<number> {
  * pour les reprendre). Jamais sinon : des pièces seulement en pause BUDGET ne relancent rien.
  */
 async function followUp(dossierId: string, before: PieceRef[], openAtStart: number): Promise<void> {
-  const [after, open] = await Promise.all([loadPieces(dossierId), openReadings(dossierId)]);
-  if (openAtStart > 0 || open > 0 || after.map((p) => p.id).join() !== before.map((p) => p.id).join()) {
-    await db.rpc('ai_enqueue', { p_dossier: dossierId, p_kind: 'consolidate', p_document: null, p_delay: '90 seconds' });
+  const [after, open] = await Promise.all([loadPieces(dossierId).catch(() => [] as PieceRef[]), openReadings(dossierId)]);
+  const changed = after.map((p) => p.id).join() !== before.map((p) => p.id).join();
+  if (openAtStart > 0 || open > 0 || changed) {
+    // Aucun temps mort seulement quand des lectures se sont closes pendant l'appel, liste des pièces inchangée.
+    // Pièces déposées ou retirées : 90 s de regroupement (chaque retrait suivant repousse la synthèse, payée une fois).
+    await db.rpc('ai_enqueue', { p_dossier: dossierId, p_kind: 'consolidate', p_document: null, p_delay: open > 0 || changed ? '90 seconds' : '0 seconds' });
   }
 }
 
@@ -547,6 +629,11 @@ async function runPublish(job: Job): Promise<void> {
   if (!d || d.deleted_at || job.revision === null) return finish(job, true);
   const { data: a } = await db.from('ai_analyses').select('revision,review_status,coverage,data').eq('dossier_id', d.id).eq('revision', job.revision).maybeSingle();
   if (!a || a.review_status !== 'approved') return finish(job, true); // rejetée ou déjà publiée entre-temps
+  // Lignes d'échéances d'abord : en échec (erreur, travail rejoué), rien n'est encore exposé au client.
+  // Révision antérieure à la chaîne : lignes refaites depuis les lectures (livrables relus inchangés).
+  const analysis = await chainDeadlines(d.id, a.coverage as { echeances?: string } | null, a.data as AnalysisData);
+  const chained = analysis !== a.data;
+  if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
   const { data: pending } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
   const ids: string[] = [];
   for (const doc of (pending ?? []) as { id: string; file_path: string }[]) {
@@ -563,9 +650,9 @@ async function runPublish(job: Job): Promise<void> {
   let trash = db.from('dossier_documents').update({ deleted_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('generated_by', 'ai').is('deleted_at', null).neq('review_status', 'pending').neq('review_status', 'rejected');
   if (ids.length) trash = trash.not('id', 'in', `(${ids.join(',')})`);
   await trash.or('ai_revision.is.null,ai_revision.neq.' + job.revision);
-  const analysis = a.data as AnalysisData;
-  if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
-  await db.from('ai_analyses').update({ review_status: 'published', published_at: new Date().toISOString() }).eq('dossier_id', d.id).eq('revision', job.revision);
+  // Analyse refaite enregistrée avec la publication : boîte d'attention, assistant et rendus suivants lisent les mêmes clés
+  // que les lignes (sinon une échéance faite sous sa nouvelle clé resterait affichée sous l'ancienne).
+  await db.from('ai_analyses').update({ review_status: 'published', published_at: new Date().toISOString(), ...(chained ? { data: analysis, coverage: { ...(a.coverage as object | null), echeances: ECHEANCES_VERSION } } : {}) }).eq('dossier_id', d.id).eq('revision', job.revision);
   const covA = a.coverage as (CoverageInfo & { lectures_en_cours?: number }) | null;
   const complete = Boolean(covA?.complete);
   await db.from('dossier_events').insert({ dossier_id: d.id, user_id: d.user_id, type: 'livrables_generes', label: `Livrables disponibles — révision ${job.revision}${complete ? '' : ' (analyse partielle)'}` });
@@ -581,7 +668,11 @@ async function runRender(job: Job): Promise<void> {
   if (!last?.data?.summary_short) return finish(job, true);
   if (last.review_status === 'rejected') return finish(job, true); // révision écartée : rien à rendre
   const status = last.review_status === 'published' ? 'approved' : 'pending';
-  await render(dossier, last.revision as number, last.data as AnalysisData, last.coverage as CoverageInfo, await loadPieces(dossier.id), status);
+  // En relecture, révision antérieure à la chaîne : livrables rendus avec les échéances refaites depuis les lectures.
+  const data = status === 'pending' ? await chainDeadlines(dossier.id, last.coverage as { echeances?: string } | null, last.data as AnalysisData) : last.data as AnalysisData;
+  await render(dossier, last.revision as number, data, last.coverage as CoverageInfo, await loadPieces(dossier.id), status);
+  // Mise à niveau enregistrée comme celle de runConsolidate : la publication et la boîte d'attention lisent la même analyse.
+  if (data !== last.data) await db.from('ai_analyses').update({ data, coverage: { ...(last.coverage as object | null), echeances: ECHEANCES_VERSION } }).eq('dossier_id', dossier.id).eq('revision', last.revision);
   await db.from('dossier_events').insert({ dossier_id: dossier.id, user_id: dossier.user_id, type: 'livrables_mis_a_jour', label: `Livrables mis à jour après correction — révision ${last.revision}` });
   await finish(job, true);
 }
@@ -589,44 +680,69 @@ async function runRender(job: Job): Promise<void> {
 /**
  * Échéances de la révision : une ligne par clé (deux lignes de même clé feraient échouer tout l'upsert), puis retrait
  * des échéances IA absentes de la révision. Jamais une ligne retouchée par l'utilisateur (user_edited, posé par le
- * déclencheur dès qu'il la modifie ou la coche faite) ni une ligne saisie à la main (ai_key nulle). Aucune exception :
- * elle relancerait une synthèse payante sans livrables ; le code SQL seul est journalisé (la clé vient d'une pièce).
+ * déclencheur dès qu'il la modifie ou la coche faite) ni une ligne saisie à la main (ai_key nulle). Lecture, écriture ou
+ * purge en échec : erreur au code SQL seul (la clé vient d'une pièce), travail rejoué sans nouvel appel payant.
  */
 async function upsertDeadlines(dossierId: string, userId: string, a: AnalysisData): Promise<void> {
-  const dated = a.deadlines.filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date));
-  const [{ data: existing }, { data: ecartees }] = await Promise.all([
-    db.from('dossier_deadlines').select('ai_key,user_edited').eq('dossier_id', dossierId).not('ai_key', 'is', null),
+  const [{ data: existing, error: exError }, { data: ecartees, error: ecError }] = await Promise.all([
+    db.from('dossier_deadlines').select('ai_key,user_edited,done').eq('dossier_id', dossierId).not('ai_key', 'is', null),
     // Échéances supprimées par une personne (20261205140000) : jamais recréées. Table absente : aucune.
     db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossierId),
   ]);
-  const frozen = new Set([
-    ...(existing ?? []).filter((r) => r.user_edited).map((r) => r.ai_key as string),
-    ...(ecartees ?? []).map((r) => r.ai_key as string),
-  ]);
-  const unique = [...new Map(dated.map((d) => {
-    const r = { dossier_id: dossierId, user_id: userId, ai_key: deadlineKey(d.title, d.date!), title: d.title.slice(0, 200), due_date: d.date!, priority: d.priority, description: `${d.kind === 'mentioned' ? 'Date mentionnée dans une pièce' : d.kind === 'computed' ? 'Date calculée' : 'Hypothèse à confirmer'} — ${d.basis}`.slice(0, 1000) };
-    return [r.ai_key, r] as const;
-  })).values()];
-  const rows = unique.filter((r) => !frozen.has(r.ai_key));
+  // Lecture en échec : ni écriture ni purge (une correction ou une suppression non lue serait écrasée ou recréée), et
+  // erreur levée : le travail est rejoué (sans nouvel appel payant) au lieu de publier une révision sans ses lignes.
+  // Table des suppressions absente (avant sa migration) : aucune suppression connue.
+  if (exError || (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205')) {
+    throw new Error(`échéances : lecture en échec (${exError?.code ?? ecError?.code})`);
+  }
+  // Une ligne par clé ; décision d'écriture partagée avec la projection en relecture (echeances.ts, testée à part) :
+  // gelée si sa clé, ou une ancienne clé sans autre ligne vivante, a été supprimée ou retouchée ; cochée « faite » sous
+  // une ancienne clé : la ligne faite (jamais purgée) la représente, pas de jumelle ouverte.
+  const unique = aiDeadlineRows(a.deadlines);
+  const plan = planDeadlineRows(unique, (existing ?? []) as ExistingDeadline[], (ecartees ?? []).map((r) => r.ai_key as string));
+  const rows = plan.write.map(({ aliases: _aliases, ...r }) => ({ dossier_id: dossierId, user_id: userId, ...r }));
+  // Gelée par une ancienne clé seulement : sa clé actuelle est mémorisée aussi, sinon l'écart serait oublié dès
+  // qu'une synthèse suivante formule autrement l'échéance (l'alias disparaîtrait). dismissed_by nul = report automatique.
+  const inherited = plan.inherited.map((ai_key) => ({ dossier_id: dossierId, ai_key }));
+  if (inherited.length) {
+    const { error } = await db.from('dossier_deadline_dismissals').upsert(inherited, { onConflict: 'dossier_id,ai_key', ignoreDuplicates: true });
+    // Non mémorisé : erreur levée (travail rejoué) ; sinon l'écart serait perdu dès que l'alias disparaît.
+    if (error) throw new Error(`échéances : écart hérité en échec (${error.code})`);
+  }
   if (rows.length) {
     const { error } = await db.from('dossier_deadlines').upsert(rows, { onConflict: 'dossier_id,ai_key' });
-    if (error) console.error('ai-worker échéances', error.code);
+    // Écriture en échec : pas de purge, et erreur levée (travail rejoué, révision non publiée sans ses lignes).
+    if (error) throw new Error(`échéances : écriture en échec (${error.code})`);
   }
-  // Clés de la forme AAAA-MM-JJ:[a-z0-9-] : la liste entre guillemets est sûre pour PostgREST.
-  const keys = unique.map((r) => `"${r.ai_key}"`).join(',');
-  let del = db.from('dossier_deadlines').delete().eq('dossier_id', dossierId).eq('user_edited', false).eq('done', false).not('ai_key', 'is', null);
-  if (keys) del = del.not('ai_key', 'in', `(${keys})`);
-  const { error: delError } = await del;
-  if (delError) console.error('ai-worker échéances périmées', delError.code);
+  // Lignes périmées : clés lues ci-dessus (jamais toute la liste gardée dans l'URL, trop longue sur un gros dossier),
+  // par lots ; une ligne retouchée ou cochée entre-temps n'est pas touchée (filtres). Échec : erreur, travail rejoué.
+  for (let i = 0; i < plan.purge.length; i += PURGE_BATCH) {
+    const { error } = await db.from('dossier_deadlines').delete().eq('dossier_id', dossierId).eq('user_edited', false).eq('done', false)
+      .in('ai_key', plan.purge.slice(i, i + PURGE_BATCH));
+    if (error) throw new Error(`échéances : purge en échec (${error.code})`);
+  }
 }
 
+/** Clés par requête de purge (URL bornée : ~60 caractères par clé). */
+const PURGE_BATCH = 100;
+
 async function render(dossier: { id: string; user_id: string; title: string | null }, revision: number, analysis: AnalysisData, cov: CoverageInfo, pieces: PieceRef[], status: 'approved' | 'pending'): Promise<void> {
-  const [{ data: ov }, { data: dl }] = await Promise.all([
+  const [{ data: ov, error: ovError }, { data: dl, error: dlError }, { data: ec, error: ecError }] = await Promise.all([
     db.from('ai_event_overrides').select('event_key,retained_date,label,hidden,reason,author_role,created_at').eq('dossier_id', dossier.id).order('created_at'),
     db.from('dossier_deadlines').select('ai_key,title,due_date,due_time,priority,done,user_edited,description').eq('dossier_id', dossier.id),
+    db.from('dossier_deadline_dismissals').select('ai_key').eq('dossier_id', dossier.id),
   ]);
+  // Lecture en échec : aucun rendu (une table lue vide ferait revenir des échéances supprimées, corrigées ou faites) ;
+  // l'erreur rend le travail à la file avec délai croissant.
+  // Table des écarts absente (environnement sans la migration, ou retour arrière documenté) : lue vide, comme à l'écriture.
+  const readError = ovError ?? dlError ?? (ecError && ecError.code !== '42P01' && ecError.code !== 'PGRST205' ? ecError : null);
+  if (readError) throw new Error(`rendu : lecture en échec (${readError.code})`);
   const overrides: EventOverride[] = (ov ?? []).map((o) => ({ ...o, author: o.author_role === 'equipe' ? 'Équipe ClairDossier' : 'Titulaire du dossier' })) as EventOverride[];
-  const files = await buildDeliverables({ title: dossier.title ?? 'Dossier', revision, generatedAt: new Date(), analysis, coverage: cov, pieces, overrides, deadlineRows: (dl ?? []) as DeadlineRow[] });
+  // En relecture, la table n'est synchronisée qu'à la publication : les livrables en attente montrent les lignes telles qu'elles seront.
+  const rows = (dl ?? []) as DeadlineRow[];
+  const dismissedKeys = ((ec ?? []) as { ai_key: string }[]).map((r) => r.ai_key);
+  const deadlineRows = status === 'pending' ? projectDeadlineRows(rows, dismissedKeys, analysis.deadlines ?? []) : rows;
+  const files = await buildDeliverables({ title: dossier.title ?? 'Dossier', revision, generatedAt: new Date(), analysis, coverage: cov, pieces, overrides, deadlineRows, dismissedKeys });
   await publish(dossier.id, dossier.user_id, files, revision, status);
 }
 

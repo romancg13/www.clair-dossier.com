@@ -15,6 +15,7 @@ import {
 } from '../supabase/functions/_shared/deliverables.ts';
 import { trackingStep, splitDeliverables, TIMELINE_STEPS } from '../packages/core/src/dossiers.ts';
 import { bulkPieces, demoAnalysis, DEMO_PIECES } from '../src/demo/fixture.ts';
+import { deadlineKey } from '../supabase/functions/_shared/ai-pipeline.ts';
 import { LOGO_HEIGHT, LOGO_PNG_BASE64, LOGO_WIDTH } from '../supabase/functions/_shared/brand-logo.ts';
 
 const cov = { total: 11, extracted: 11, unsupported: 0, failed: 0, pending: 0, complete: true };
@@ -264,4 +265,60 @@ test('dossier de 190 pièces : pagination continue, logo unique, gabarit robuste
   const resume = (await pdfInspect(files.find((f) => f.name === 'Resume-IA-r1.pdf')!.bytes)).pages.map(squash).join('');
   assert.ok(resume.includes('X'.repeat(60)), 'mot insécable découpé, pas tronqué');
   assert.ok(resume.includes(squash('Bon de livraison BL-0179.pdf')), 'toutes les pièces listées');
+});
+
+test('hypothèse du modèle datée : dans les livrables « à confirmer », jamais dans l’agenda ICS', async () => {
+  const a = demoAnalysis();
+  const hyp = { title: 'Délai d’appel (hypothèse)', date: '2027-02-10', kind: 'hypothesis' as const, basis: 'calcul non vérifié : à confirmer', priority: 'haute' as const, evidence: [] };
+  const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, hyp] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: [] });
+  const xlsx = xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  assert.match(xlsx, /10\/02\/2027;;Délai d’appel \(hypothèse\)/);
+  const ics = strFromU8(files.find((f) => f.name.endsWith('.ics'))!.bytes);
+  assert.doesNotMatch(ics, /Délai d’appel \(hypothèse\)/);
+});
+
+test('hypothèse datée sous une clé faite, corrigée ou écartée : jamais de retour dans les livrables', async () => {
+  const a = demoAnalysis();
+  const hyp = (title: string, aliases?: string[]) => ({ title, date: '2027-02-10', kind: 'hypothesis' as const, basis: 'à confirmer', priority: 'haute' as const, evidence: [], ...(aliases ? { aliases } : {}) });
+  const K = deadlineKey('Délai d’appel', '2027-02-10');
+  const row = { ai_key: K, title: 'Délai d’appel', due_date: '2027-02-10', due_time: null, priority: 'haute' as const, done: true, user_edited: false, description: null };
+  const run = async (deadlines: ReturnType<typeof hyp>[], rows: typeof row[], dismissedKeys?: string[]) => {
+    const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, ...deadlines] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: rows, dismissedKeys });
+    return xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  };
+  assert.equal((await run([hyp('Délai d’appel')], [row])).match(/Délai d’appel/g)?.length, 1, 'cochée : la ligne seule');
+  assert.doesNotMatch(await run([hyp('Délai d’appel')], [], [K]), /Délai d’appel/, 'écartée');
+  assert.doesNotMatch(await run([hyp('Appel à former', [K])], [], [K]), /Appel à former/, 'écartée sous un ancien libellé');
+  assert.match(await run([hyp('Délai d’appel')], []), /Délai d’appel/, 'sans ligne ni écart : présente, à confirmer');
+});
+
+test('hypothèse sous l’ancienne clé (alias) d’une échéance faite ou écartée : jamais de jumelle ouverte', async () => {
+  const a = demoAnalysis();
+  const B = deadlineKey('Échéance facture 12', '2027-03-15');
+  const A = deadlineKey('Délai de paiement', '2027-03-15');
+  const cal = { title: 'Échéance facture 12', date: '2027-03-15', kind: 'mentioned' as const, nature: 'echeance_paiement' as const, basis: 'lue', priority: 'normale' as const, evidence: [{ document_id: DEMO_PIECES[0].id, page: 1, quote: 'x' }], aliases: [A] };
+  const hyp = { title: 'Délai de paiement', date: '2027-03-15', kind: 'hypothesis' as const, basis: 'à confirmer', priority: 'normale' as const, evidence: [] };
+  const row = { ai_key: B, title: 'Échéance facture 12', due_date: '2027-03-15', due_time: null, priority: 'normale' as const, done: true, user_edited: true, description: null };
+  const run = async (rows: typeof row[], dismissedKeys?: string[]) => {
+    const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, cal, hyp] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: rows, dismissedKeys });
+    return xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  };
+  assert.doesNotMatch(await run([row]), /Délai de paiement/, 'faite');
+  assert.doesNotMatch(await run([], [B]), /Délai de paiement/, 'écartée');
+});
+
+test('hypothèse d’une autre pièce sous un libellé générique déjà alias d’une échéance ouverte : toujours affichée', async () => {
+  const a = demoAnalysis();
+  const [P1, P2] = [DEMO_PIECES[0].id, DEMO_PIECES[1].id];
+  const B = deadlineKey('Échéance facture n° 12', '2027-03-15');
+  const A = deadlineKey('Paiement', '2027-03-15');
+  const cal = { title: 'Échéance facture n° 12', date: '2027-03-15', kind: 'mentioned' as const, nature: 'echeance_paiement' as const, basis: 'lue', priority: 'normale' as const, evidence: [{ document_id: P1, page: 1, quote: 'x' }], aliases: [A] };
+  const hyp = { title: 'Paiement', date: '2027-03-15', kind: 'hypothesis' as const, basis: 'facture 13 à 30 jours : à confirmer', priority: 'normale' as const, evidence: [{ document_id: P2, page: 2, quote: 'y' }] };
+  const row = { ai_key: B, title: 'Échéance facture n° 12', due_date: '2027-03-15', due_time: null, priority: 'normale' as const, done: false, user_edited: false, description: null };
+  const run = async (rows: typeof row[]) => {
+    const files = await buildDeliverables({ title: 'T', revision: 1, generatedAt: at, analysis: { ...a, deadlines: [...a.deadlines, cal, hyp] }, coverage: cov, pieces: DEMO_PIECES, deadlineRows: rows });
+    return xlsxToText(files.find((f) => f.name === 'Echeances-r1.xlsx')!.bytes);
+  };
+  assert.match(await run([row]), /;Paiement;/, 'échéance ouverte : l’hypothèse de l’autre pièce reste');
+  assert.match(await run([{ ...row, done: true, user_edited: true }]), /;Paiement;/, 'faite, mais autre pièce : reste');
 });

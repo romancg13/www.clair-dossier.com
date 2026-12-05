@@ -289,3 +289,41 @@ test('écart entre pièces : contestation, différence documentaire et contradic
   assert.equal(divergenceNature('Le bon de livraison indique 12 colis, la facture 14.'), 'contradiction');
   assert.equal(divergenceNature('Deux versions, alors que la seconde contredit la première.'), 'contradiction');
 });
+
+test('échéances de même libellé : une supprimée ne vole jamais la ligne « faite » de l’autre ; masquée seulement si les lignes font foi', () => {
+  const d = (date: string) => ({ title: 'Échéance de paiement', date, kind: 'mentioned' as const, basis: 'b', priority: 'normale' as const, nature: 'echeance_paiement' as const, evidence: ev('p1') });
+  const analysis = empty({ deadlines: [d('2026-12-05'), d('2026-12-20')] });
+  const done20 = { title: 'Échéance de paiement', due_date: '2026-12-20', priority: 'normale' as const, done: true, ai_key: '2026-12-20:echeance-de-paiement' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  const run = (coverage: CoverageInfo, deadlines?: typeof done20[]) => text(buildAttention({ analysis, coverage, today: '2026-12-21', documentNames: names, deadlines }));
+  // Révision de la chaîne, lignes lues : 05/12 supprimée (sans ligne) et 20/12 faite → rien.
+  assert.doesNotMatch(run(chain, [done20]), /Échéance de paiement/);
+  // Jamais la ligne faite du 20/12 prise par l'échéance du 05/12 (le 20/12 n'est pas signalé « à vérifier »).
+  assert.doesNotMatch(run(cov, [done20]), /20\/12\/2026/);
+  // Lecture en échec (liste vide) ou révision ancienne : l'analyse reste affichée, rien n'est masqué à tort.
+  assert.match(run(chain, []), /05\/12\/2026/);
+  assert.match(run(cov, [done20]), /05\/12\/2026/);
+  assert.match(run(chain), /Échéance de paiement/);
+});
+
+test('hypothèse sous l’ancienne clé (alias) d’une échéance faite : aucun point « à confirmer » en double', () => {
+  const A = '2027-03-15:delai-de-paiement';
+  const analysis = empty({ deadlines: [
+    { title: 'Échéance facture 12', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: ev('p1'), aliases: [A] },
+    { title: 'Délai de paiement', date: '2027-03-15', kind: 'hypothesis', basis: 'à confirmer', priority: 'normale', evidence: [] },
+  ] });
+  const done = { title: 'Échéance facture 12', due_date: '2027-03-15', priority: 'normale' as const, done: true, ai_key: '2027-03-15:echeance-facture-12' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  assert.doesNotMatch(text(buildAttention({ analysis, coverage: chain, today: '2027-03-01', documentNames: names, deadlines: [done] })), /Délai de paiement/);
+});
+
+test('hypothèse d’une autre pièce sous un libellé générique déjà alias d’une échéance ouverte : signalée', () => {
+  const A = '2027-03-15:paiement';
+  const analysis = empty({ deadlines: [
+    { title: 'Échéance facture n° 12', date: '2027-03-15', kind: 'mentioned', basis: 'b', priority: 'normale', nature: 'echeance_paiement', evidence: ev('p1'), aliases: [A] },
+    { title: 'Paiement', date: '2027-03-15', kind: 'hypothesis', basis: 'facture 13', priority: 'normale', evidence: ev('p2') },
+  ] });
+  const open = { title: 'Échéance facture n° 12', due_date: '2027-03-15', priority: 'normale' as const, done: false, ai_key: '2027-03-15:echeance-facture-n-12' };
+  const chain = { ...cov, echeances: 'pieces-1' } as CoverageInfo;
+  assert.match(text(buildAttention({ analysis, coverage: chain, today: '2027-03-01', documentNames: names, deadlines: [open] })), /: Paiement/);
+});

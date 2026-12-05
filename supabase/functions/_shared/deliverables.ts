@@ -11,6 +11,7 @@ import { C, CW, Charte, type Cell, type ListBlock, type Piece, type TimelineItem
 import { buildIcs, deadlineKey, toCsv } from './ai-pipeline.ts';
 import { buildDocx, buildXlsx, type DocBlock } from './office.ts';
 import { parisDay } from './rendus/view.ts';
+import { isCalendarDeadline, withoutAliasedHypotheses } from './echeances.ts';
 import {
   DELIVERABLE_CATALOG,
   KIND_LABEL,
@@ -50,6 +51,8 @@ export interface DeliverableInput {
   overrides?: EventOverride[];
   /** Échéances en base (corrections humaines et ajouts manuels) ; à défaut, celles de l'analyse. */
   deadlineRows?: DeadlineRow[];
+  /** Clés écartées par une personne : une hypothèse datée sous l'une d'elles ne réapparaît pas dans les livrables. */
+  dismissedKeys?: string[];
   demo?: boolean;
 }
 
@@ -61,22 +64,29 @@ export const MIME = {
   ics: 'text/calendar;charset=utf-8',
 } as const;
 
-type MergedDeadline = { title: string; date: string | null; time: string | null; origin: string; basis: string; priority: string; sources: string; done: boolean; uid: string };
+/** `calendar` : date lue dans une pièce, recalculée par les règles ou saisie ; seules celles-ci vont dans l'ICS. */
+type MergedDeadline = { title: string; date: string | null; time: string | null; origin: string; basis: string; priority: string; sources: string; done: boolean; uid: string; calendar: boolean };
 
-function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>): MergedDeadline[] {
-  const fromAnalysis = mergeSameDeadlines(a.deadlines).map((d) => ({
+function mergeDeadlines(a: AnalysisData, rows: DeadlineRow[] | undefined, names: Map<string, string>, dismissed: string[] = []): MergedDeadline[] {
+  // Clé déjà tenue par une ligne (faite, corrigée, ajoutée) ou écartée : l'hypothèse sous cette clé ou un alias s'efface.
+  const taken = new Set([...(rows ?? []).map((r) => r.ai_key).filter((k): k is string => !!k), ...dismissed]);
+  const closed = new Set([...(rows ?? []).filter((r) => r.ai_key && (r.done || r.user_edited)).map((r) => r.ai_key!), ...dismissed]);
+  const fromAnalysis = withoutAliasedHypotheses(mergeSameDeadlines(a.deadlines), closed).map((d) => ({
+    held: !!d.date && (taken.has(deadlineKey(d.title, d.date)) || (d.aliases ?? []).some((k) => taken.has(k))),
     title: d.title, date: d.date, time: null as string | null, origin: KIND_LABEL[d.kind], basis: d.basis, priority: d.priority,
     sources: sources(d.evidence, names), done: false, uid: d.date ? deadlineKey(d.title, d.date) : `nd-${deadlineKey(d.title, '0000')}`,
+    calendar: isCalendarDeadline(d),
   }));
   if (!rows) return fromAnalysis;
   const byKey = new Map(fromAnalysis.map((d) => [d.uid, d]));
-  const out: MergedDeadline[] = fromAnalysis.filter((d) => !d.date); // dates à déterminer : uniquement dans l'analyse
+  // Dates à déterminer et hypothèses du modèle (jamais des lignes) : uniquement dans l'analyse, « à confirmer ».
+  const out: MergedDeadline[] = fromAnalysis.filter((d) => !d.calendar && !d.held);
   for (const r of rows) {
     const base = r.ai_key ? byKey.get(r.ai_key) : undefined;
     out.push({
       title: r.title, date: r.due_date, time: r.due_time, priority: r.priority, done: r.done, uid: r.ai_key ?? deadlineKey(r.title, r.due_date),
       origin: !r.ai_key ? 'Ajoutée manuellement' : r.user_edited ? `${base?.origin ?? 'Échéance détectée'} — corrigée par vous` : (base?.origin ?? 'Échéance détectée'),
-      basis: base?.basis ?? r.description ?? '', sources: base?.sources ?? '—',
+      basis: base?.basis ?? r.description ?? '', sources: base?.sources ?? '—', calendar: true,
     });
   }
   return out.sort((x, y) => (x.date ?? '9999').localeCompare(y.date ?? '9999'));
@@ -344,7 +354,7 @@ function context(input: DeliverableInput): Ctx {
   const names = new Map(input.pieces.map((p) => [p.id, p.file_name]));
   const stamp = input.generatedAt.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
   const events = applyOverrides(a.events, input.overrides ?? []);
-  const deadlines = mergeDeadlines(a, input.deadlineRows, names);
+  const deadlines = mergeDeadlines(a, input.deadlineRows, names, input.dismissedKeys);
   const today = parisDay(input.generatedAt); // même jour que la vue web (rendus/view.ts)
   return {
     a, cov, names, stamp, events, deadlines, today,
@@ -432,7 +442,7 @@ export async function buildDeliverables(input: DeliverableInput): Promise<OutFil
 
   // 5. Échéances et calendrier (PDF + ICS + XLSX)
   files.push({ key: 'echeances', name: name('echeances', 'pdf'), mime: MIME.pdf, bytes: await echeancesPdf(ctx) });
-  files.push({ key: 'echeances', name: name('echeances', 'ics'), mime: MIME.ics, bytes: enc.encode(buildIcs(deadlines.filter((d) => d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && !d.done).map((d) => ({ uid: `${d.uid}@clair-dossier.com`, date: d.date!, time: d.time, summary: `${title} — ${d.title}`, description: `${d.origin}. ${d.basis}` })), `ClairDossier — ${title}`, input.generatedAt)) });
+  files.push({ key: 'echeances', name: name('echeances', 'ics'), mime: MIME.ics, bytes: enc.encode(buildIcs(deadlines.filter((d) => d.calendar && d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && !d.done).map((d) => ({ uid: `${d.uid}@clair-dossier.com`, date: d.date!, time: d.time, summary: `${title} — ${d.title}`, description: `${d.origin}. ${d.basis}` })), `ClairDossier — ${title}`, input.generatedAt)) });
   files.push({ key: 'echeances', name: name('echeances', 'xlsx'), mime: MIME.xlsx, bytes: buildXlsx([{ name: 'Échéances', headers: ['Date', 'Heure', 'Échéance', 'Nature', 'Base / motif', 'Priorité', 'Statut', 'Sources'], rows: deadlines.map((d) => [frDate(d.date), d.time?.slice(0, 5) ?? '', d.title, d.origin, d.basis, d.priority, deadlineState(d, ctx.today), d.sources]), widths: [12, 8, 40, 32, 44, 10, 10, 36] }]) });
 
   // 6. Relances e-mails (DOCX éditable + PDF) — brouillons uniquement
