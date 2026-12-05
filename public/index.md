@@ -73,7 +73,7 @@ Création guidée en 5 étapes : profil, nature, informations, pièces, récapit
 - **Entrepreneur** (Entrepreneur / prof. libérale) — 39 €/mois. Pour les entrepreneurs et professions libérales avec un flux régulier de dossiers.
 - **Business PME 20** (TPE / PME) — 49 €/mois. Pour les TPE/PME avec plusieurs dossiers récurrents.
 - **Business PME 50** (PME) — 89 €/mois. Pour les PME qui gèrent de nombreux dossiers en parallèle.
-- **Business / PME Pro** (PME / multi-sites) — 169 €/mois. Pour les structures qui gèrent un grand nombre de dossiers, sans plafond.
+- **Business / PME Pro** (PME / multi-sites) — 169 €/mois. Pour les structures qui gèrent un grand nombre de dossiers, sans limite de dossiers.
 - **Business / PME Premium** (Entreprise) — 299 €/mois. Pour les entreprises à très forte volumétrie : dossiers illimités et support entreprise.
 - **Business / PME personnalisée** (Grand compte) — Sur devis. Volumétrie, intégrations ou conformité spécifiques ? On construit une offre sur-mesure.
 
