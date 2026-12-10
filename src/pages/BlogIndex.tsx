@@ -15,7 +15,7 @@ export function BlogIndex() {
     <>
       <Seo
         title="Journal — conseils pour gérer vos dossiers"
-        description="Des conseils simples pour organiser un dossier, conserver les bons documents et protéger vos pièces. Articles pédagogiques, sources officielles citées."
+        description="Des conseils simples pour organiser un dossier, conserver les bons documents et protéger vos pièces. Articles pédagogiques ; sources officielles citées dans les articles révisés."
         path="/blog"
         jsonLd={[
           breadcrumbSchema([
@@ -50,7 +50,7 @@ export function BlogIndex() {
               Des conseils simples pour mieux gérer vos dossiers
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 sm:text-lg">
-              Des repères pratiques, sources officielles citées. Contenus pédagogiques,
+              Des repères pratiques ; sources officielles citées dans les articles révisés. Contenus pédagogiques,
               qui ne remplacent pas un conseil personnalisé.
             </p>
           </div>

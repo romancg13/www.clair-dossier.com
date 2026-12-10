@@ -4,13 +4,13 @@ description: "Ce que l'IA peut et ne doit pas faire dans le droit : synthèses, 
 date: 2026-05-02
 author: Rédaction ClairDossier
 category: IA et droit
-readMinutes: 5
+readMinutes: 6
 url: https://www.clair-dossier.com/blog/ia-droit
 ---
 
 # L'IA dans le droit : assistante de préparation, pas substitut
 
-*Publié le 2 mai 2026 — 5 min de lecture — catégorie : IA et droit*
+*Publié le 2 mai 2026 — 6 min de lecture — catégorie : IA et droit*
 
 **Résumé.** L'IA générative bouleverse les métiers du droit, mais une frontière reste non négociable : l'IA prépare le travail du professionnel — elle ne le remplace pas. Voici où l'IA est utile, où elle est dangereuse, et pourquoi cette frontière protège autant les avocats que leurs clients.
 
@@ -42,7 +42,7 @@ Le client raconte. Il est sincère. Mais sa mémoire reconstruit les dates, fusi
 
 ### Donner un conseil juridique au client en direct
 
-Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui exerce illégalement la profession d'avocat. C'est puni par l'article 4 de la loi du 31 décembre 1971. C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.
+Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui donne une consultation juridique. Or la loi du 31 décembre 1971 réserve la consultation juridique aux professionnels habilités (articles 54 et suivants) et sanctionne pénalement son exercice illégal (article 66-2). C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.
 
 C'est pourquoi ClairDossier ne produit aujourd'hui aucune analyse juridique automatisée : la plateforme organise les pièces et les informations que l'utilisateur renseigne lui-même, et laisse l'analyse au professionnel. Ce qui est réellement opérationnel est publié, daté, sur la page « État du produit ».
 
@@ -85,7 +85,7 @@ L'IA peut aider cette personne. Elle ne peut pas la remplacer. Et toute legaltec
 
 ### Comment savoir si une legaltech utilise l'IA pour donner du conseil direct ?
 
-Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, c'est un cas d'exercice illégal. Signalez à votre barreau ou à la CNIL selon la nature du problème.
+Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, elle peut relever de la consultation juridique réservée aux professionnels habilités. Signalez-le à votre barreau ; la CNIL n'est compétente que pour ce qui touche aux données personnelles.
 
 ### L'avocat doit-il informer son client de l'usage d'IA dans son dossier ?
 

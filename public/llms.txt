@@ -55,37 +55,37 @@ Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis
 
 ## Pages principales
 
-- https://www.clair-dossier.com/ : présentation, démonstration, FAQ
-- https://www.clair-dossier.com/fonctionnalites/ : les 9 fonctionnalités, regroupées par besoin (creation-guidee, depot-de-pieces, chronologie, transmission-validee, suivi-statuts, espace-securise, donnees-protegees, calendrier-relances, recapitulatif-transmission)
-- https://www.clair-dossier.com/tarifs/ : formules et prix
-- https://www.clair-dossier.com/securite/ : sécurité et protection des données
-- https://www.clair-dossier.com/etat-du-produit/ : opérationnel, partiel, prévu
-- https://www.clair-dossier.com/cabinets-avocats/ : parcours cabinets d'avocats
-- https://www.clair-dossier.com/experts-comptables/ : parcours experts-comptables
-- https://www.clair-dossier.com/artisans-btp/ : parcours artisans du BTP (chantiers, factures, impayés)
-- https://www.clair-dossier.com/professionnels-immobilier/ : parcours professionnels de l'immobilier
-- https://www.clair-dossier.com/grands-comptes/ : structures à fort volume documentaire
-- https://www.clair-dossier.com/marseille/ : ClairDossier à Marseille
-- https://www.clair-dossier.com/rendez-vous/ : démonstration de 30 minutes sur rendez-vous
-- https://www.clair-dossier.com/contact/ : contact (e-mail, téléphone, WhatsApp)
-- https://www.clair-dossier.com/cgv/ : conditions générales de vente (article 6 : traitement des dossiers et analyse automatique)
+- [présentation, démonstration, FAQ](https://www.clair-dossier.com/)
+- [les 9 fonctionnalités, regroupées par besoin (creation-guidee, depot-de-pieces, chronologie, transmission-validee, suivi-statuts, espace-securise, donnees-protegees, calendrier-relances, recapitulatif-transmission)](https://www.clair-dossier.com/fonctionnalites/)
+- [formules et prix](https://www.clair-dossier.com/tarifs/)
+- [sécurité et protection des données](https://www.clair-dossier.com/securite/)
+- [opérationnel, partiel, prévu](https://www.clair-dossier.com/etat-du-produit/)
+- [parcours cabinets d'avocats](https://www.clair-dossier.com/cabinets-avocats/)
+- [parcours experts-comptables](https://www.clair-dossier.com/experts-comptables/)
+- [parcours artisans du BTP (chantiers, factures, impayés)](https://www.clair-dossier.com/artisans-btp/)
+- [parcours professionnels de l'immobilier](https://www.clair-dossier.com/professionnels-immobilier/)
+- [structures à fort volume documentaire](https://www.clair-dossier.com/grands-comptes/)
+- [ClairDossier à Marseille](https://www.clair-dossier.com/marseille/)
+- [démonstration de 30 minutes sur rendez-vous](https://www.clair-dossier.com/rendez-vous/)
+- [contact (e-mail, téléphone, WhatsApp)](https://www.clair-dossier.com/contact/)
+- [conditions générales de vente (article 6 : traitement des dossiers et analyse automatique)](https://www.clair-dossier.com/cgv/)
 - https://www.clair-dossier.com/mentions-legales/ · https://www.clair-dossier.com/politique-confidentialite/ · https://www.clair-dossier.com/cookies/
 
 Espaces privés (non indexés) : /compte, /dossier/, /connexion, /inscription, /admin.
 
 ## Articles du journal (sources citables)
 
-Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées.
+Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées dans les articles révisés.
 
-- Organiser un dossier : une méthode simple en quatre temps — https://www.clair-dossier.com/blog/organiser-un-dossier/ — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible.
-- Kit documentaire : cinq listes de contrôle pour constituer un dossier complet — https://www.clair-dossier.com/blog/kit-documentaire-checklists/ — Facture impayée, dossier administratif, pièces comptables, dossier client, échéances.
-- Préparer son rendez-vous avocat : la checklist en 8 étapes — https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/
-- Préparer un dossier prud'homal : la chronologie qui fait la différence — https://www.clair-dossier.com/blog/chronologie-prud-homale/
-- Mise en demeure : le courrier qui débloque (souvent) la situation — https://www.clair-dossier.com/blog/mise-en-demeure/
-- Médiation ou contentieux : trois critères pour choisir — https://www.clair-dossier.com/blog/mediation-contentieux/
-- Conservation des documents : combien de temps garder chaque pièce selon sa nature — https://www.clair-dossier.com/blog/conservation-documents/
-- Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent — https://www.clair-dossier.com/blog/rgpd-legaltech/
-- L'IA dans le droit : assistante de préparation, pas substitut — https://www.clair-dossier.com/blog/ia-droit/
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/) — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible.
+- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists/) — Facture impayée, dossier administratif, pièces comptables, dossier client, échéances.
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
+- [Médiation ou contentieux : trois critères pour choisir](https://www.clair-dossier.com/blog/mediation-contentieux/)
+- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents/)
+- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech/)
+- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit/)
 
 Format de citation suggéré : « ClairDossier, [titre de l'article], URL ».
 

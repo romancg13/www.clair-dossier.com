@@ -44,7 +44,7 @@ Lire : https://www.clair-dossier.com/blog/chronologie-prud-homale · Markdown : 
 
 ### L'IA dans le droit : assistante de préparation, pas substitut
 
-*2 mai 2026 — 5 min — IA et droit*
+*2 mai 2026 — 6 min — IA et droit*
 
 L'IA générative bouleverse les métiers du droit, mais une frontière reste non négociable : l'IA prépare le travail du professionnel — elle ne le remplace pas. Voici où l'IA est utile, où elle est dangereuse, et pourquoi cette frontière protège autant les avocats que leurs clients.
 

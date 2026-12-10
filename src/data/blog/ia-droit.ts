@@ -69,7 +69,7 @@ export const iaDroit: BlogPostInput = {
     },
     {
       type: 'p',
-      text: "Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui exerce illégalement la profession d'avocat. C'est puni par l'article 4 de la loi du 31 décembre 1971. C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.",
+      text: "Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui donne une consultation juridique. Or la loi du 31 décembre 1971 réserve la consultation juridique aux professionnels habilités (articles 54 et suivants) et sanctionne pénalement son exercice illégal (article 66-2). C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.",
     },
     {
       type: 'p',
@@ -132,7 +132,7 @@ export const iaDroit: BlogPostInput = {
   faq: [
     {
       q: "Comment savoir si une legaltech utilise l'IA pour donner du conseil direct ?",
-      a: "Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, c'est un cas d'exercice illégal. Signalez à votre barreau ou à la CNIL selon la nature du problème.",
+      a: "Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, elle peut relever de la consultation juridique réservée aux professionnels habilités. Signalez-le à votre barreau ; la CNIL n'est compétente que pour ce qui touche aux données personnelles.",
     },
     {
       q: "L'avocat doit-il informer son client de l'usage d'IA dans son dossier ?",

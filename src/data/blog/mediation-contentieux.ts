@@ -19,7 +19,7 @@ export const mediationContentieux: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Face à un litige, le réflexe culturel français reste judiciaire : on saisit le tribunal et on attend la décision. Pourtant, depuis la loi de modernisation de la justice du 18 novembre 2016 et l'article 750-1 du Code de procédure civile (issu du décret du 11 décembre 2019, rétabli par le décret du 11 mai 2023), une tentative de résolution amiable est en principe requise avant de saisir le tribunal judiciaire pour certains litiges — notamment les demandes n'excédant pas 5 000 € et certains conflits de voisinage, sauf exceptions —, et la médiation est devenue une étape à considérer sérieusement — parfois la solution finale. Les chiffres publiés par les conseils départementaux d'accès au droit indiquent que la médiation aboutit dans une majorité de cas, en quelques semaines, pour des coûts inférieurs.",
+        "Face à un litige, le réflexe culturel français reste judiciaire : on saisit le tribunal et on attend la décision. Pourtant, depuis la loi de modernisation de la justice du 18 novembre 2016 et l'article 750-1 du Code de procédure civile (issu du décret du 11 décembre 2019, rétabli par le décret du 11 mai 2023), une tentative de résolution amiable est en principe requise avant de saisir le tribunal judiciaire pour certains litiges — notamment les demandes n'excédant pas 5 000 € et certains conflits de voisinage, sauf exceptions —, et la médiation est devenue une étape à considérer sérieusement — parfois la solution finale.",
     },
     {
       type: 'p',
@@ -92,7 +92,7 @@ export const mediationContentieux: BlogPostInput = {
     {
       type: 'list',
       items: [
-        "1. Saisine d'un médiateur (inscrit sur les listes des cours d'appel, agréé par la Cour de cassation, ou choisi conjointement par les parties).",
+        "1. Saisine d'un médiateur (inscrit sur la liste d'une cour d'appel, ou choisi conjointement par les parties).",
         "2. Première rencontre individuelle avec chaque partie pour cadrer le périmètre et obtenir le consentement.",
         "3. Une à trois séances communes, espacées de quelques semaines, pendant lesquelles le médiateur facilite le dialogue sans imposer de solution.",
         "4. Rédaction d'un accord écrit, qui peut être homologué par le juge pour lui donner force exécutoire.",
@@ -102,7 +102,7 @@ export const mediationContentieux: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Les ordres de grandeur — donnés à titre indicatif et pour des dossiers de complexité moyenne — sont les suivants. Une médiation conventionnelle entre particuliers coûte entre 200 et 800 euros, partagés entre les parties, sur une durée de quelques semaines. Une procédure judiciaire de première instance coûte entre 2 000 et 8 000 euros par partie en frais d'avocat, sans compter les frais de procédure, sur une durée moyenne de douze à vingt-quatre mois.",
+        "Les coûts varient selon les dossiers : la rémunération du médiateur est fixée avec les parties, et les honoraires d'avocat avec chaque avocat. Demandez un devis avant de vous engager. Une médiation se règle souvent plus vite qu'une procédure judiciaire, sans que la durée de l'une ou de l'autre soit garantie.",
     },
     {
       type: 'callout',
@@ -120,7 +120,7 @@ export const mediationContentieux: BlogPostInput = {
   faq: [
     {
       q: "La médiation est-elle obligatoire avant un procès ?",
-      a: "Depuis le décret de 2019, oui pour la plupart des litiges civils d'un montant inférieur à 5 000 euros et pour les conflits de voisinage. À défaut de tentative préalable, le juge peut déclarer la demande irrecevable. Il existe des exceptions (urgence, force majeure).",
+      a: "Pas la médiation en particulier, mais une tentative de résolution amiable : devant le tribunal judiciaire, pour les demandes d'un montant inférieur ou égal à 5 000 euros et certains conflits de voisinage, il faut d'abord tenter une conciliation, une médiation ou une procédure participative (article 750-1 du code de procédure civile). À défaut, le juge peut déclarer la demande irrecevable. Des dispenses existent, par exemple en cas de motif légitime comme l'urgence.",
     },
     {
       q: "Combien de temps dure une médiation ?",
