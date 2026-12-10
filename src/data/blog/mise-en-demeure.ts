@@ -44,7 +44,7 @@ export const miseEnDemeure: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Dans ces trois cas, environ deux tiers des destinataires régularisent dans le délai imparti ou ouvrent une négociation amiable. Le tiers restant rend la situation lisible : l'autre partie refuse explicitement, ce qui ouvre la voie au contentieux dans des conditions claires.",
+        "Dans ces trois cas, une partie des destinataires régularise dans le délai imparti ou ouvre une négociation amiable. À défaut, un refus explicite rend la situation lisible et ouvre la voie au contentieux dans des conditions claires.",
     },
     { type: 'h2', text: 'La forme : ce qui rend la lettre opposable' },
     {
@@ -59,7 +59,7 @@ export const miseEnDemeure: BlogPostInput = {
     {
       type: 'p',
       text:
-        "C'est le canal standard. L'AR prouve que le destinataire a reçu (ou refusé de recevoir) le courrier. Coût : environ 6 à 8 euros à La Poste. Une lettre recommandée électronique (LRE) via un service certifié a la même valeur juridique depuis le décret de 2018, à coût équivalent ou inférieur.",
+        "C'est le canal standard. L'AR prouve que le destinataire a reçu (ou refusé de recevoir) le courrier. Coût : quelques euros, selon le tarif en vigueur de La Poste. Une lettre recommandée électronique (LRE) peut avoir la même valeur juridique, sous conditions : prestataire qualifié et, si le destinataire n'est pas un professionnel, son accord préalable.",
     },
     {
       type: 'h3',
@@ -97,7 +97,7 @@ export const miseEnDemeure: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Voici la structure que nous recommandons. Elle tient sur une page A4, suffit dans 80 % des situations, et a été relue par des avocats partenaires.",
+        "Voici la structure que nous recommandons. Elle tient sur une page A4. Pour un enjeu important, faites-la relire par un avocat.",
     },
     {
       type: 'callout',
@@ -124,7 +124,7 @@ export const miseEnDemeure: BlogPostInput = {
     },
     {
       q: "Peut-on envoyer une mise en demeure par email ?",
-      a: "Un simple email n'a pas de force probante suffisante. Pour un effet juridique pleinement opposable, utilisez une lettre recommandée avec AR (papier) ou une LRE certifiée par un prestataire qualifié (Aralis, LRE La Poste, etc.). Un email peut compléter mais ne remplace pas.",
+      a: "La loi n'impose pas de forme particulière, mais vous devrez prouver l'envoi et la réception. D'où l'intérêt d'une lettre recommandée avec AR (papier) ou d'une LRE d'un prestataire qualifié (liste de confiance publiée par l'ANSSI). Un email peut compléter, mais il prouve mal l'envoi et la réception.",
     },
     {
       q: "Est-ce que la mise en demeure fait courir des intérêts ?",

@@ -28,7 +28,7 @@ Elle se distingue de la simple relance (un mail de rappel) et de la sommation pa
 - Inexécution de prestation (artisan, prestataire, fournisseur) — quand vous avez payé et que la prestation est partielle ou défectueuse.
 - Trouble du voisinage (bruit récurrent, débordement, occupation indue) — quand vous voulez formaliser l'avertissement avant action en justice.
 
-Dans ces trois cas, environ deux tiers des destinataires régularisent dans le délai imparti ou ouvrent une négociation amiable. Le tiers restant rend la situation lisible : l'autre partie refuse explicitement, ce qui ouvre la voie au contentieux dans des conditions claires.
+Dans ces trois cas, une partie des destinataires régularise dans le délai imparti ou ouvre une négociation amiable. À défaut, un refus explicite rend la situation lisible et ouvre la voie au contentieux dans des conditions claires.
 
 ## La forme : ce qui rend la lettre opposable
 
@@ -36,7 +36,7 @@ Pour être pleinement efficace juridiquement — c'est-à-dire faire courir les 
 
 ### Lettre recommandée avec accusé de réception
 
-C'est le canal standard. L'AR prouve que le destinataire a reçu (ou refusé de recevoir) le courrier. Coût : environ 6 à 8 euros à La Poste. Une lettre recommandée électronique (LRE) via un service certifié a la même valeur juridique depuis le décret de 2018, à coût équivalent ou inférieur.
+C'est le canal standard. L'AR prouve que le destinataire a reçu (ou refusé de recevoir) le courrier. Coût : quelques euros, selon le tarif en vigueur de La Poste. Une lettre recommandée électronique (LRE) peut avoir la même valeur juridique, sous conditions : prestataire qualifié et, si le destinataire n'est pas un professionnel, son accord préalable.
 
 ### Mentions recommandées
 
@@ -60,7 +60,7 @@ Nous avons vu ces erreurs répétées dans des dizaines de dossiers reçus chez 
 
 ## Modèle commenté
 
-Voici la structure que nous recommandons. Elle tient sur une page A4, suffit dans 80 % des situations, et a été relue par des avocats partenaires.
+Voici la structure que nous recommandons. Elle tient sur une page A4. Pour un enjeu important, faites-la relire par un avocat.
 
 > **Note —** « Objet : Mise en demeure de [payer la somme de X / exécuter telle obligation]. Madame, Monsieur, Par la présente, je vous mets en demeure de [action attendue] dans un délai de [8 / 15 jours] à compter de la réception du présent courrier. Cette obligation résulte de [référence précise : contrat du …, facture n°…, etc.]. À défaut d'exécution dans ce délai, je me verrai contraint de saisir la juridiction compétente, et de réclamer en sus les intérêts moratoires courus depuis [date], ainsi que les frais éventuels de procédure. Veuillez agréer, etc. »
 
@@ -81,7 +81,7 @@ Le délai mentionné dans la mise en demeure doit être respecté. Au minimum 8 
 
 ### Peut-on envoyer une mise en demeure par email ?
 
-Un simple email n'a pas de force probante suffisante. Pour un effet juridique pleinement opposable, utilisez une lettre recommandée avec AR (papier) ou une LRE certifiée par un prestataire qualifié (Aralis, LRE La Poste, etc.). Un email peut compléter mais ne remplace pas.
+La loi n'impose pas de forme particulière, mais vous devrez prouver l'envoi et la réception. D'où l'intérêt d'une lettre recommandée avec AR (papier) ou d'une LRE d'un prestataire qualifié (liste de confiance publiée par l'ANSSI). Un email peut compléter, mais il prouve mal l'envoi et la réception.
 
 ### Est-ce que la mise en demeure fait courir des intérêts ?
 

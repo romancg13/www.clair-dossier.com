@@ -75,7 +75,7 @@ Espaces privés (non indexés) : /compte, /dossier/, /connexion, /inscription, /
 
 ## Articles du journal (sources citables)
 
-Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées.
+Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées dans les articles révisés.
 
 - [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/) — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible.
 - [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists/) — Facture impayée, dossier administratif, pièces comptables, dossier client, échéances.
