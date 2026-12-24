@@ -4,7 +4,6 @@ import { Seo, breadcrumbSchema } from '../lib/seo';
 import { ArrowRightIcon, CheckIcon, WhatsAppIcon } from '../components/icons';
 import { WHATSAPP_DISPLAY, openWhatsApp, buildWhatsAppUrl } from '../lib/whatsapp';
 import {
-  EMAIL_RE,
   PARTNER_TYPES,
   PARTNER_TYPE_LABELS,
   newRequestId,
@@ -14,10 +13,16 @@ import {
   toSegment,
   type PartnerType,
 } from '../lib/prospects';
+import {
+  CONTACT_ERROR_TEXT,
+  checkContactDraft,
+  topicFromSearch,
+  type ContactDraft,
+  type ContactField,
+  type ContactTopic as Topic,
+} from '../lib/contact-demande';
 import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_HREF } from '../data/contact';
 import { trackEvent } from '../lib/analytics';
-
-type Topic = 'demo' | 'commercial' | 'support' | 'presse' | 'partenariat';
 
 const TOPICS: { id: Topic; label: string; description: string }[] = [
   { id: 'demo', label: 'Démo produit', description: '30 minutes pour explorer ClairDossier avec votre équipe.' },
@@ -35,15 +40,11 @@ const TOPICS: { id: Topic; label: string; description: string }[] = [
  * le texte saisi repris. Aucune pièce jointe, aucune promesse de commission,
  * d'acceptation ni de délai, aucun consentement marketing. */
 
-type PartnerField = 'name' | 'email' | 'organization' | 'partner_type' | 'site_url' | 'message';
-type PartnerErrors = Partial<Record<PartnerField, string>>;
-type PartnerDraft = {
-  name: string;
-  email: string;
-  organization: string;
+type PartnerField = ContactField | 'partner_type' | 'site_url';
+type FieldErrors = Partial<Record<PartnerField, string>>;
+type PartnerDraft = ContactDraft & {
   partnerType: string;
   site: string;
-  message: string;
 };
 type PartnerState =
   | { kind: 'idle' }
@@ -52,11 +53,10 @@ type PartnerState =
   | { kind: 'unavailable' }
   | { kind: 'failed'; reason: 'validation' | 'rate_limit' | 'unconfirmed' };
 
-const PARTNER_FIELD_ORDER: PartnerField[] = ['name', 'email', 'organization', 'partner_type', 'site_url', 'message'];
+/** Ordre d'affichage : le premier champ fautif reçoit le focus. */
+const FIELD_ORDER: PartnerField[] = ['name', 'email', 'organization', 'partner_type', 'site_url', 'message', 'consent'];
 const PARTNER_ERROR_TEXT: Record<PartnerField, string> = {
-  name: 'Indiquez votre nom (2 caractères au moins).',
-  email: 'Indiquez une adresse e-mail valide.',
-  organization: 'Nom de structure trop long (160 caractères au plus).',
+  ...CONTACT_ERROR_TEXT,
   partner_type: 'Choisissez un type de partenariat.',
   site_url: 'Adresse de site invalide — exemple : https://www.exemple.fr',
   message: 'Présentez votre activité et votre projet (10 caractères au moins).',
@@ -75,15 +75,23 @@ function isPartnerType(v: string): v is PartnerType {
   return (PARTNER_TYPES as readonly string[]).includes(v);
 }
 
-function checkPartnerDraft(d: PartnerDraft): PartnerErrors {
-  const errors: PartnerErrors = {};
-  if (d.name.length < 2 || d.name.length > 120) errors.name = PARTNER_ERROR_TEXT.name;
-  if (d.email.length > 254 || !EMAIL_RE.test(d.email.toLowerCase())) errors.email = PARTNER_ERROR_TEXT.email;
-  if (d.organization.length > 160) errors.organization = PARTNER_ERROR_TEXT.organization;
+function checkPartnerDraft(d: PartnerDraft): FieldErrors {
+  const errors: FieldErrors = checkContactDraft(d);
   if (!isPartnerType(d.partnerType)) errors.partner_type = PARTNER_ERROR_TEXT.partner_type;
   if (!normalizeSiteUrl(d.site).ok) errors.site_url = PARTNER_ERROR_TEXT.site_url;
-  if (d.message.length < 10) errors.message = PARTNER_ERROR_TEXT.message;
+  if (errors.message) errors.message = PARTNER_ERROR_TEXT.message;
   return errors;
+}
+
+/** Champs communs aux deux modes, lus dans le formulaire. */
+function readDraft(data: FormData): ContactDraft {
+  return {
+    name: String(data.get('name') ?? '').trim(),
+    email: String(data.get('email') ?? '').trim(),
+    organization: String(data.get('organization') ?? '').trim(),
+    message: String(data.get('message') ?? '').trim(),
+    consent: data.get('consent') !== null,
+  };
 }
 
 function composePartnerText(d: PartnerDraft): string {
@@ -109,10 +117,19 @@ export function Contact() {
   // tentatives (un renvoi ne crée pas de doublon), renouvelé après succès.
   const requestId = useRef(newRequestId());
   const [partner, setPartner] = useState<PartnerState>({ kind: 'idle' });
-  const [partnerErrors, setPartnerErrors] = useState<PartnerErrors>({});
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [partnerDraft, setPartnerDraft] = useState<PartnerDraft | null>(null);
   const confirmRef = useRef<HTMLHeadingElement>(null);
+  // Un double clic sur « Continuer sur WhatsApp » n'ouvre qu'un seul onglet.
+  const opening = useRef(false);
   const isPartner = topic === 'partenariat';
+
+  // Motif demandé par l'adresse (?topic=…, ?plan=sur-mesure) : appliqué après
+  // montage, pour que le premier affichage reste celui du HTML pré-rendu.
+  useEffect(() => {
+    const requested = topicFromSearch(searchParams);
+    if (requested) setTopic(requested);
+  }, [searchParams]);
 
   useEffect(() => {
     if (partner.kind === 'stored') confirmRef.current?.focus();
@@ -121,28 +138,35 @@ export function Contact() {
   function resetPartner() {
     requestId.current = newRequestId();
     mountedAt.current = Date.now();
-    setPartnerErrors({});
+    setFieldErrors({});
     setPartnerDraft(null);
     setPartner({ kind: 'idle' });
+  }
+
+  function chooseTopic(next: Topic) {
+    setTopic(next);
+    setFieldErrors({});
+  }
+
+  /** Affiche les erreurs et porte le focus sur le premier champ fautif. */
+  function showErrors(form: HTMLFormElement, errors: FieldErrors): boolean {
+    setFieldErrors(errors);
+    const firstInvalid = FIELD_ORDER.find((f) => errors[f]);
+    if (!firstInvalid) return false;
+    form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
+    return true;
   }
 
   async function onSubmitPartner(form: HTMLFormElement) {
     if (partner.kind === 'sending') return;
     const data = new FormData(form);
     const draft: PartnerDraft = {
-      name: String(data.get('name') ?? '').trim(),
-      email: String(data.get('email') ?? '').trim(),
-      organization: String(data.get('organization') ?? '').trim(),
+      ...readDraft(data),
       partnerType: String(data.get('partner_type') ?? ''),
       site: String(data.get('site_url') ?? '').trim(),
-      message: String(data.get('message') ?? '').trim(),
     };
-    const errors = checkPartnerDraft(draft);
-    setPartnerErrors(errors);
-    const firstInvalid = PARTNER_FIELD_ORDER.find((f) => errors[f]);
-    if (firstInvalid) {
+    if (showErrors(form, checkPartnerDraft(draft))) {
       setPartner({ kind: 'idle' });
-      form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
       return;
     }
     setPartnerDraft(draft);
@@ -179,12 +203,12 @@ export function Contact() {
       return;
     }
     if (res.reason === 'validation') {
-      const serverErrors: PartnerErrors = {};
+      const serverErrors: FieldErrors = {};
       for (const f of res.fields) {
         const field = SERVER_FIELD[f];
         if (field) serverErrors[field] = PARTNER_ERROR_TEXT[field];
       }
-      setPartnerErrors(serverErrors);
+      setFieldErrors(serverErrors);
     }
     setPartner({ kind: 'failed', reason: res.reason });
   }
@@ -196,11 +220,12 @@ export function Contact() {
       await onSubmitPartner(form);
       return;
     }
+    if (opening.current) return;
     const data = new FormData(form);
-    const name = String(data.get('name') ?? '').trim();
-    const email = String(data.get('email') ?? '').trim();
-    const organization = String(data.get('organization') ?? '').trim();
-    const message = String(data.get('message') ?? '').trim();
+    const draft = readDraft(data);
+    if (showErrors(form, checkContactDraft(draft))) return;
+    opening.current = true;
+    const { name, email, organization, message } = draft;
     const topicLabel = TOPICS.find((t) => t.id === topic)?.label ?? topic;
 
     const text =
@@ -241,6 +266,9 @@ export function Contact() {
     else if (res.ok && topic === 'demo') trackEvent('demande_demo', { canal: 'formulaire' });
 
     openWhatsApp(text);
+    window.setTimeout(() => {
+      opening.current = false;
+    }, 1500);
   }
 
   return (
@@ -389,7 +417,7 @@ export function Contact() {
                         <button
                           type="button"
                           key={t.id}
-                          onClick={() => setTopic(t.id)}
+                          onClick={() => chooseTopic(t.id)}
                           aria-pressed={topic === t.id}
                           className={`rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 ${
                             t.id === 'partenariat' ? 'sm:col-span-2 ' : ''
@@ -406,9 +434,9 @@ export function Contact() {
                     </div>
                   </div>
 
-                  <Field id="name" label="Nom complet" required placeholder="Nom et prénom" error={isPartner ? partnerErrors.name : undefined} />
-                  <Field id="email" type="email" label="Email professionnel" required placeholder="vous@cabinet.fr" error={isPartner ? partnerErrors.email : undefined} />
-                  <Field id="organization" label="Structure" placeholder="Cabinet, entreprise, ou « particulier »" error={isPartner ? partnerErrors.organization : undefined} />
+                  <Field id="name" label="Nom complet" required placeholder="Nom et prénom" error={fieldErrors.name} />
+                  <Field id="email" type="email" label="Email professionnel" required placeholder="vous@cabinet.fr" error={fieldErrors.email} />
+                  <Field id="organization" label="Structure" placeholder="Cabinet, entreprise, ou « particulier »" error={fieldErrors.organization} />
 
                   {isPartner && (
                     <>
@@ -420,8 +448,8 @@ export function Contact() {
                           name="partner_type"
                           required
                           defaultValue=""
-                          aria-invalid={partnerErrors.partner_type ? true : undefined}
-                          aria-describedby={partnerErrors.partner_type ? 'partner_type-erreur' : undefined}
+                          aria-invalid={fieldErrors.partner_type ? true : undefined}
+                          aria-describedby={fieldErrors.partner_type ? 'partner_type-erreur' : undefined}
                           className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                         >
                           <option value="" disabled>
@@ -433,13 +461,13 @@ export function Contact() {
                             </option>
                           ))}
                         </select>
-                        {partnerErrors.partner_type && (
+                        {fieldErrors.partner_type && (
                           <span id="partner_type-erreur" className="mt-1.5 block text-xs text-red-700">
-                            {partnerErrors.partner_type}
+                            {fieldErrors.partner_type}
                           </span>
                         )}
                       </label>
-                      <Field id="site_url" type="url" label="Site web (facultatif)" placeholder="https://www.exemple.fr" error={partnerErrors.site_url} />
+                      <Field id="site_url" type="url" label="Site web (facultatif)" placeholder="https://www.exemple.fr" error={fieldErrors.site_url} />
                     </>
                   )}
 
@@ -451,8 +479,8 @@ export function Contact() {
                       name="message"
                       required
                       rows={5}
-                      aria-invalid={isPartner && partnerErrors.message ? true : undefined}
-                      aria-describedby={isPartner && partnerErrors.message ? 'message-erreur' : undefined}
+                      aria-invalid={fieldErrors.message ? true : undefined}
+                      aria-describedby={fieldErrors.message ? 'message-erreur' : undefined}
                       placeholder={
                         isPartner
                           ? 'Votre activité, vos clients, la collaboration envisagée. Aucune pièce ni information confidentielle.'
@@ -460,17 +488,21 @@ export function Contact() {
                       }
                       className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                     />
-                    {isPartner && partnerErrors.message && (
+                    {fieldErrors.message && (
                       <span id="message-erreur" className="mt-1.5 block text-xs text-red-700">
-                        {partnerErrors.message}
+                        {fieldErrors.message}
                       </span>
                     )}
                   </label>
 
+                  <div>
                   <label className="flex items-start gap-3 text-sm">
                     <input
                       type="checkbox"
+                      name="consent"
                       required
+                      aria-invalid={fieldErrors.consent ? true : undefined}
+                      aria-describedby={fieldErrors.consent ? 'consent-erreur' : undefined}
                       className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-gold-700 focus:ring-gold-500"
                     />
                     <span className="text-slate-500 leading-relaxed">
@@ -484,6 +516,12 @@ export function Contact() {
                         : 'Le message sera envoyé via WhatsApp.'}
                     </span>
                   </label>
+                  {fieldErrors.consent && (
+                    <span id="consent-erreur" className="mt-1.5 block text-xs text-red-700">
+                      {fieldErrors.consent}
+                    </span>
+                  )}
+                  </div>
 
                   {isPartner && (partner.kind === 'unavailable' || partner.kind === 'failed') && partnerDraft && (
                     <div role="alert" className="rounded-xl border border-gold-500/40 bg-cream-50 p-4 text-sm leading-relaxed text-navy-900">
