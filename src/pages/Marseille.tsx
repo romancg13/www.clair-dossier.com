@@ -57,7 +57,7 @@ export function Marseille() {
         ]}
       />
 
-      <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
+      <div className="mx-auto max-w-7xl px-5 pb-16 pt-8 sm:px-8 sm:py-20 lg:px-12">
         {/* En-tête */}
         <div className="max-w-3xl">
           <p className="rise-in font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
@@ -66,14 +66,14 @@ export function Marseille() {
           <h1 className="rise-in mt-4 font-display text-4xl font-semibold leading-[1.05] text-navy-900 sm:text-5xl" style={{ '--rise-delay': '0.05s' } as CSSProperties}>
             ClairDossier à Marseille — des dossiers professionnels clairs, structurés et suivis
           </h1>
-          <p className="rise-in mt-6 text-lg leading-relaxed text-slate-500" style={{ '--rise-delay': '0.1s' } as CSSProperties}>
+          <p className="rise-in mt-4 text-lg leading-relaxed sm:mt-6 text-slate-500" style={{ '--rise-delay': '0.1s' } as CSSProperties}>
             ClairDossier est conçu et édité à Marseille, à Château-Gombert (13ᵉ arrondissement). L'outil aide
             les entreprises et les indépendants — de Marseille et de la métropole
             Aix-Marseille-Provence comme de toute la France — à réunir leurs pièces, structurer
             leurs dossiers administratifs ou juridiques et suivre leurs échéances, sans jamais rien
             transmettre sans validation.
           </p>
-          <div className="rise-in mt-8 flex flex-wrap items-center gap-3" style={{ '--rise-delay': '0.15s' } as CSSProperties}>
+          <div className="rise-in mt-5 flex flex-wrap items-center gap-3 sm:mt-8" style={{ '--rise-delay': '0.15s' } as CSSProperties}>
             <Link
               to="/inscription"
               className="sheen rounded-full bg-gold-500 px-6 py-3 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5"
