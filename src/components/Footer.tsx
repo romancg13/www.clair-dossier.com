@@ -3,6 +3,7 @@ import { Logo } from "./Logo";
 import { PHONE_DISPLAY, PHONE_HREF } from "../data/contact";
 import { useAuth } from "../lib/auth";
 import { newDossierHref } from "../lib/cta";
+import { internalHref } from "../lib/seo";
 
 const PRODUIT = [
   { to: "/fonctionnalites", label: "Fonctionnalités" },
@@ -101,7 +102,7 @@ export function Footer() {
           <span>
             Données hébergées dans l'UE (Francfort) · Pièces chiffrées au repos ·{" "}
             <Link
-              to="/securite"
+              to="/securite/"
               className="border-b hairline-gold hover:text-navy-900"
             >
               Charte de sécurité
@@ -129,7 +130,7 @@ function FooterCol({
         {items.map((item) => (
           <li key={item.to}>
             <Link
-              to={item.to}
+              to={internalHref(item.to)}
               className="text-sm text-slate-500 transition-colors hover:text-navy-900"
             >
               {item.label}

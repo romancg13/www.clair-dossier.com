@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
 import { Logo } from './Logo';
 import { useAuth } from '../lib/auth';
 import { newDossierHref } from '../lib/cta';
+import { internalHref } from '../lib/seo';
 import { useMediaQuery } from './primitives/useMediaQuery';
 
 // Journal, Contact, État du produit et parcours dédiés : pied de page.
+// Chemins sans barre finale (comparés à l'adresse courante) ; le lien rendu passe par internalHref().
 const NAV_ITEMS = [
   { to: '/fonctionnalites', label: 'Fonctionnalités' },
   { to: '/tarifs', label: 'Tarifs' },
@@ -22,7 +24,11 @@ export function Nav() {
   const panelRef = useRef<HTMLElement>(null);
   const { scrollY } = useScroll();
   const { session } = useAuth();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, pathname } = useLocation();
+  // Rubrique active calculée sans dépendre de la barre finale : le pré-rendu
+  // reçoit /tarifs, le navigateur est sur /tarifs/ — même résultat des deux côtés.
+  const chemin = pathname.replace(/\/+$/, '') || '/';
+  const estActif = (to: string) => chemin === to || chemin.startsWith(`${to}/`);
   const desktop = useMediaQuery('(min-width: 1024px)');
 
   useMotionValueEvent(scrollY, 'change', (latest) => setScrolled(latest > 24));
@@ -76,19 +82,18 @@ export function Nav() {
 
         <nav className="ml-auto hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
           {NAV_ITEMS.map((item) => (
-            <NavLink
+            <Link
               key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'text-navy-900 bg-cream-100'
-                    : 'text-slate-500 hover:text-navy-900 hover:bg-cream-100/70'
-                }`
-              }
+              to={internalHref(item.to)}
+              aria-current={estActif(item.to) ? 'page' : undefined}
+              className={`rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
+                estActif(item.to)
+                  ? 'text-navy-900 bg-cream-100'
+                  : 'text-slate-500 hover:text-navy-900 hover:bg-cream-100/70'
+              }`}
             >
               {item.label}
-            </NavLink>
+            </Link>
           ))}
         </nav>
 
@@ -185,18 +190,17 @@ export function Nav() {
             >
               <div className="flex flex-col gap-1">
                 {NAV_ITEMS.map((item) => (
-                  <NavLink
+                  <Link
                     key={item.to}
-                    to={item.to}
+                    to={internalHref(item.to)}
                     onClick={() => setOpen(false)}
-                    className={({ isActive }) =>
-                      `rounded-md px-4 py-3 text-base font-medium transition-colors ${
-                        isActive ? 'bg-cream-100 text-navy-900' : 'text-slate-500 hover:bg-cream-100'
-                      }`
-                    }
+                    aria-current={estActif(item.to) ? 'page' : undefined}
+                    className={`rounded-md px-4 py-3 text-base font-medium transition-colors ${
+                      estActif(item.to) ? 'bg-cream-100 text-navy-900' : 'text-slate-500 hover:bg-cream-100'
+                    }`}
                   >
                     {item.label}
-                  </NavLink>
+                  </Link>
                 ))}
               </div>
               <div className="mt-4 flex flex-col gap-2 border-t hairline pt-4">

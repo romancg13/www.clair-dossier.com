@@ -24,7 +24,7 @@ export function HomeClarte() {
           <h1 className="mt-4 max-w-3xl font-display text-[44px] leading-[1.02] text-navy-900 sm:text-[64px]">Déposez vos pièces. Sachez quoi faire ensuite.</h1>
           <p className="mt-5 max-w-2xl text-[18px] leading-relaxed text-slate-500 sm:text-[20px]">Un résumé, vos dates importantes et votre prochaine action, dans votre espace.</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link to="/tarifs" className="inline-flex min-h-12 items-center justify-center rounded-full bg-navy-900 px-7 text-[16px] font-semibold text-white transition hover:bg-navy-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500">Choisir une formule</Link>
+            <Link to="/tarifs/" className="inline-flex min-h-12 items-center justify-center rounded-full bg-navy-900 px-7 text-[16px] font-semibold text-white transition hover:bg-navy-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500">Choisir une formule</Link>
             <a href="#exemple" className="inline-flex min-h-12 items-center justify-center px-2 text-[16px] text-navy-900 underline decoration-gold-500 underline-offset-4">Voir un exemple</a>
           </div>
         </div>
@@ -82,7 +82,7 @@ export function HomeClarte() {
             </div>
           ))}
           <p className="text-[14px] text-slate-500 sm:col-span-3">
-            <Link to="/fonctionnalites" className="underline decoration-gold-500 underline-offset-4">Toutes les fonctionnalités</Link> · <Link to="/securite" className="underline decoration-gold-500 underline-offset-4">Sécurité et confidentialité</Link> · <Link to="/etat-du-produit" className="underline decoration-gold-500 underline-offset-4">État du produit</Link>
+            <Link to="/fonctionnalites/" className="underline decoration-gold-500 underline-offset-4">Toutes les fonctionnalités</Link> · <Link to="/securite/" className="underline decoration-gold-500 underline-offset-4">Sécurité et confidentialité</Link> · <Link to="/etat-du-produit/" className="underline decoration-gold-500 underline-offset-4">État du produit</Link>
           </p>
         </div>
       </section>
@@ -91,7 +91,7 @@ export function HomeClarte() {
         <div className="mx-auto flex max-w-5xl flex-col items-start gap-5 px-4 py-14 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <h2 className="font-display text-[30px] leading-tight text-cream-50 sm:text-[36px]">Vos pièces, une fois. La suite, au clair.</h2>
           <div className="flex flex-wrap gap-3">
-            <Link to="/tarifs" className="inline-flex min-h-12 items-center rounded-full bg-gold-500 px-7 text-[16px] font-semibold text-navy-900 transition hover:bg-gold-400">Choisir une formule</Link>
+            <Link to="/tarifs/" className="inline-flex min-h-12 items-center rounded-full bg-gold-500 px-7 text-[16px] font-semibold text-navy-900 transition hover:bg-gold-400">Choisir une formule</Link>
             <Link to="/connexion" className="inline-flex min-h-12 items-center px-2 text-[15px] text-cream-50 underline decoration-gold-500 underline-offset-4">Se connecter</Link>
           </div>
         </div>

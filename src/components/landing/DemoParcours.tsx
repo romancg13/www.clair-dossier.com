@@ -57,10 +57,10 @@ export function DemoParcours() {
           </p>
           <p className="mt-3 text-[0.9rem] leading-relaxed text-slate-500">
             Pour les entreprises et indépendants,{' '}
-            <Link to="/artisans-btp" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">artisans</Link> et
+            <Link to="/artisans-btp/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">artisans</Link> et
             commerçants, professions libérales,{' '}
-            <Link to="/cabinets-avocats" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">cabinets d’avocats</Link> et{' '}
-            <Link to="/experts-comptables" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">experts-comptables</Link>.
+            <Link to="/cabinets-avocats/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">cabinets d’avocats</Link> et{' '}
+            <Link to="/experts-comptables/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">experts-comptables</Link>.
           </p>
         </div>
 
