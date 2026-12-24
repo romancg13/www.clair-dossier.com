@@ -36,6 +36,14 @@ export function plateforme(ua = typeof navigator === 'undefined' ? '' : navigato
   return 'autre';
 }
 
+/**
+ * Vrai si `sw` remplace un service worker déjà en place. À la première visite, celui qui s'installe devient aussitôt
+ * le contrôleur de la page (clients.claim) : ce n'est pas une nouvelle version, et rien ne doit être proposé.
+ */
+export function estUneMiseAJour(reg: Pick<ServiceWorkerRegistration, 'active'>, sw: ServiceWorker): boolean {
+  return reg.active !== null && reg.active !== sw;
+}
+
 let demarre = false;
 /** À appeler une fois au démarrage. Sans effet en développement, hors HTTPS ou si le navigateur ne le permet pas. */
 export function demarrerPwa(): void {
@@ -56,7 +64,7 @@ export function demarrerPwa(): void {
         if (cfg && cfg.actif === false) return void (await desactiverPwa());
         const { url, scope } = serviceWorkerTarget(base);
         const reg = await navigator.serviceWorker.register(url, { scope, updateViaCache: 'none' });
-        const signaler = (sw: ServiceWorker | null) => sw && navigator.serviceWorker.controller && publier({ miseAJour: sw });
+        const signaler = (sw: ServiceWorker | null) => sw && navigator.serviceWorker.controller && estUneMiseAJour(reg, sw) && publier({ miseAJour: sw });
         signaler(reg.waiting);
         reg.addEventListener('updatefound', () => {
           const sw = reg.installing;
