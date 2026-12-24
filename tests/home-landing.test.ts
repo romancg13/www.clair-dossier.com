@@ -265,7 +265,7 @@ test('Ultra-Tech : un seul H1, deux CTA, ancre de démonstration, tarifs gelés 
   assert.match(final, /Créer mon premier dossier/);
   assert.match(final, /to="\/connexion"/, 'lien de connexion conservé');
   const trust = src(`${LANDING}/TrustChapter.tsx`);
-  for (const lien of ['to="/cgv"', 'to="/politique-confidentialite"', 'to="/securite"']) assert.ok(trust.includes(lien), `lien légal : ${lien}`);
+  for (const lien of ['to="/cgv/"', 'to="/politique-confidentialite/"', 'to="/securite/"']) assert.ok(trust.includes(lien), `lien légal : ${lien}`);
   const home = src(`${LANDING}/HomeCinematic.tsx`);
   assert.match(home, /<PricingCinematic \/>/, 'section tarifs gelée, réutilisée telle quelle');
   assert.doesNotMatch(home, /pricing'/, 'l’accueil n’importe pas pricing.ts directement');

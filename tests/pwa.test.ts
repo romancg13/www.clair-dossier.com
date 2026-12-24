@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appliquerMiseAJour, depotEnCours, pendantDepot, plateforme } from '../src/lib/pwa.ts';
+import { appliquerMiseAJour, depotEnCours, estUneMiseAJour, pendantDepot, plateforme } from '../src/lib/pwa.ts';
 
 const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url));
 const taille = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)];
@@ -96,4 +96,17 @@ test('page hors connexion : dit vrai sur ce qui reste sur l’appareil (brouillo
   const hc = lire('public/hors-connexion.html').toString();
   assert.doesNotMatch(hc, /rien n'est conservé/);
   assert.match(hc, /brouillon de dossier en cours de création peut être gardé sur cet appareil/);
+});
+
+test('mode hors connexion : activé même si la page est déjà chargée au démarrage différé', () => {
+  const src = lire('src/lib/pwa.ts').toString();
+  assert.match(src, /if \(document\.readyState === 'complete'\) activer\(\);\s*else window\.addEventListener\('load', activer/);
+});
+
+test('première visite : le service worker qui s’installe n’est pas annoncé comme une nouvelle version', () => {
+  const [ancien, nouveau] = [{}, {}] as ServiceWorker[];
+  assert.equal(estUneMiseAJour({ active: null }, nouveau), false, 'installation en cours');
+  assert.equal(estUneMiseAJour({ active: nouveau }, nouveau), false, 'installé et déjà actif (clients.claim)');
+  assert.equal(estUneMiseAJour({ active: ancien }, nouveau), true, 'une vraie mise à jour reste proposée');
+  assert.match(lire('src/lib/pwa.ts').toString(), /const signaler = .*estUneMiseAJour\(reg, sw\)/);
 });

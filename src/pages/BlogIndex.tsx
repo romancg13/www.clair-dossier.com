@@ -15,7 +15,7 @@ export function BlogIndex() {
     <>
       <Seo
         title="Journal — conseils pour gérer vos dossiers"
-        description="Des conseils simples pour organiser un dossier, conserver les bons documents et protéger vos pièces. Articles pédagogiques ; sources officielles citées dans les articles révisés."
+        description="Des conseils simples pour organiser un dossier, conserver les bons documents et protéger vos pièces. Articles pédagogiques, sources officielles citées."
         path="/blog"
         jsonLd={[
           breadcrumbSchema([
@@ -50,7 +50,7 @@ export function BlogIndex() {
               Des conseils simples pour mieux gérer vos dossiers
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 sm:text-lg">
-              Des repères pratiques ; sources officielles citées dans les articles révisés. Contenus pédagogiques,
+              Des repères pratiques, sources officielles citées. Contenus pédagogiques,
               qui ne remplacent pas un conseil personnalisé.
             </p>
           </div>
@@ -65,7 +65,7 @@ export function BlogIndex() {
               return (
                 <StaggerItem key={post.slug}>
                   <article className="flex h-full flex-col overflow-hidden rounded-2xl border hairline bg-white">
-                    <Link to={`/blog/${post.slug}`} className="group relative block overflow-hidden" tabIndex={-1} aria-hidden="true">
+                    <Link to={`/blog/${post.slug}/`} className="group relative block overflow-hidden" tabIndex={-1} aria-hidden="true">
                       <JournalIllustration kind={post.illustration} className="aspect-[16/6]" />
                       <span className="absolute left-4 top-4 inline-flex items-center rounded-full bg-cream-50/95 px-2.5 py-1 font-mono text-[0.65rem] font-medium uppercase tracking-[0.16em] text-navy-900">
                         {post.category}
@@ -77,7 +77,7 @@ export function BlogIndex() {
                         {post.updated ? `Mis à jour le ${formatDate(post.updated)}` : formatDate(post.date)} · {post.readMinutes} min
                       </p>
                       <h2 className="mt-3 font-display text-xl font-semibold leading-snug text-navy-900 sm:text-2xl">
-                        <Link to={`/blog/${post.slug}`} className="hover:text-navy-800">
+                        <Link to={`/blog/${post.slug}/`} className="hover:text-navy-800">
                           {post.title}
                         </Link>
                       </h2>
@@ -86,7 +86,7 @@ export function BlogIndex() {
                       </p>
                       <div className="mt-5 flex items-center justify-end border-t hairline pt-4">
                         <Link
-                          to={`/blog/${post.slug}`}
+                          to={`/blog/${post.slug}/`}
                           className="inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 hover:text-gold-700"
                         >
                           Lire

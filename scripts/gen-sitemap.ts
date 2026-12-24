@@ -8,10 +8,11 @@
  * - routes privées (compte, dossiers, admin, connexion, inscription) : exclues
  *   (vérifié par publicRoutes()) ;
  * - <lastmod> : uniquement une date réelle — date publiée de l'article, ou
- *   date du dernier commit git ayant modifié les fichiers sources de la page.
- *   Jamais la date du build. Dans un clone git superficiel (CI par défaut :
- *   actions/checkout fetch-depth 1), l'historique est inconnu → lastmod omis
- *   pour ces pages plutôt que faussé.
+ *   date du dernier commit git ayant modifié le contenu des fichiers sources
+ *   de la page (les commits sans changement de contenu sont écartés : voir
+ *   scripts/lib/lastmod.ts). Jamais la date du build. Dans un clone git
+ *   superficiel (CI par défaut : actions/checkout fetch-depth 1), l'historique
+ *   est inconnu → lastmod omis pour ces pages plutôt que faussé.
  *
  * Usage :  npm run gen:sitemap                       (inclus dans npm run build)
  *          tsx scripts/gen-sitemap.ts --out <fichier> (écrit ailleurs, ex. contrôle)
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 import { publicRoutes, sitemapXml, type PublicRoute } from '../src/data/routes';
 import { blogPosts } from '../src/data/blog';
+import { MARQUE_IGNORER, dateDernierChangementDeContenu } from './lib/lastmod';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -56,8 +58,16 @@ function lastCommitDate(sources: string[]): string | undefined {
   if (cache.has(key)) return cache.get(key);
   let date: string | undefined;
   try {
-    const iso = git(['log', '-1', '--format=%cI', '--', ...sources]);
-    date = iso ? iso.slice(0, 10) : undefined;
+    const journal = git([
+      'log',
+      '--format=%x00%H%x09%cI',
+      '--name-only',
+      '--invert-grep',
+      `--grep=${MARQUE_IGNORER}`,
+      '--',
+      ...sources,
+    ]);
+    date = dateDernierChangementDeContenu(journal);
   } catch {
     date = undefined;
   }

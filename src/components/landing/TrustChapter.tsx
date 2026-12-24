@@ -42,11 +42,11 @@ export function TrustChapter() {
             </h2>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-600">
               Accès, export ou suppression de vos données sur demande, sous 30 jours. Conditions :{' '}
-              <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+              <Link to="/cgv/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
                 CGV
               </Link>{' '}
               et{' '}
-              <Link to="/politique-confidentialite" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+              <Link to="/politique-confidentialite/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
                 politique de confidentialité
               </Link>
               .
@@ -55,7 +55,7 @@ export function TrustChapter() {
               ClairDossier n’est pas un cabinet d’avocats et ne donne pas de conseil juridique.
             </p>
             <Link
-              to="/securite"
+              to="/securite/"
               className="group mt-8 inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
             >
               Centre de confiance

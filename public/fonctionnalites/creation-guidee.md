@@ -1,7 +1,7 @@
 ---
 title: "Création guidée par typologie"
 description: "Un tunnel de création en 5 étapes qui s'adapte à votre profil — artisan, indépendant, profession libérale, PME — et structure votre dossier dès le départ."
-url: https://www.clair-dossier.com/fonctionnalites/creation-guidee
+url: https://www.clair-dossier.com/fonctionnalites/creation-guidee/
 ---
 
 # Création guidée par typologie
@@ -26,6 +26,6 @@ Le récapitulatif final vous montre l'ensemble de ce que vous avez saisi avant d
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/creation-guidee — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/creation-guidee/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/creation-guidee ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/creation-guidee/ ».*

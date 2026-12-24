@@ -5,7 +5,7 @@ date: 2026-09-18
 author: Rédaction ClairDossier
 category: Méthode
 readMinutes: 3
-url: https://www.clair-dossier.com/blog/organiser-un-dossier
+url: https://www.clair-dossier.com/blog/organiser-un-dossier/
 ---
 
 # Organiser un dossier : une méthode simple en quatre temps
@@ -63,13 +63,13 @@ Cela dépend de leur nature : voir notre article sur la conservation des documen
 
 ## Articles liés
 
-- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists)
+- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents/)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/organiser-un-dossier — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/organiser-un-dossier/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/organiser-un-dossier ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/organiser-un-dossier/ ».*

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
 import { Logo } from './Logo';
 import { useAuth } from '../lib/auth';
 import { newDossierHref } from '../lib/cta';
+import { internalHref } from '../lib/seo';
 import { useMediaQuery } from './primitives/useMediaQuery';
 
 // Journal, Contact, État du produit et parcours dédiés : pied de page.
+// Chemins sans barre finale (comparés à l'adresse courante) ; le lien rendu passe par internalHref().
 const NAV_ITEMS = [
   { to: '/fonctionnalites', label: 'Fonctionnalités' },
   { to: '/tarifs', label: 'Tarifs' },
@@ -22,7 +24,11 @@ export function Nav() {
   const panelRef = useRef<HTMLElement>(null);
   const { scrollY } = useScroll();
   const { session } = useAuth();
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, pathname } = useLocation();
+  // Rubrique active calculée sans dépendre de la barre finale : le pré-rendu
+  // reçoit /tarifs, le navigateur est sur /tarifs/ — même résultat des deux côtés.
+  const chemin = pathname.replace(/\/+$/, '') || '/';
+  const estActif = (to: string) => chemin === to || chemin.startsWith(`${to}/`);
   const desktop = useMediaQuery('(min-width: 1024px)');
 
   useMotionValueEvent(scrollY, 'change', (latest) => setScrolled(latest > 24));
@@ -58,41 +64,42 @@ export function Nav() {
     };
   }, [open]);
 
+  // Grand écran = fenêtre large ET texte qui tient : la largeur du conteneur est comparée
+  // en rem, donc un texte agrandi à 200 % passe au menu repliable au lieu de déborder.
   return (
     <header
       ref={headerRef}
-      className={`cd-nav-enter sticky top-0 z-40 transition-[background,border-color,box-shadow] duration-300 ${
+      className={`cd-nav-enter @container sticky top-0 z-40 transition-[background,border-color,box-shadow] duration-300 ${
         scrolled
           ? 'border-b hairline bg-cream-50/92 backdrop-blur-xl shadow-[0_4px_24px_rgba(13,27,61,0.05)]'
           : 'border-b border-transparent bg-cream-50/70 backdrop-blur-md'
       }`}
     >
       <div
-        className={`mx-auto flex max-w-7xl items-center gap-6 px-5 py-3.5 transition-[padding] duration-300 sm:px-8 lg:px-12 ${
+        className={`mx-auto flex max-w-7xl items-center gap-3 px-5 py-3.5 transition-[padding] duration-300 sm:px-8 lg:gap-6 lg:px-12 ${
           scrolled ? 'lg:py-2.5' : ''
         }`}
       >
         <Logo />
 
-        <nav className="ml-auto hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
+        <nav className="ml-auto hidden items-center gap-1 lg:@min-[63rem]:flex" aria-label="Navigation principale">
           {NAV_ITEMS.map((item) => (
-            <NavLink
+            <Link
               key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'text-navy-900 bg-cream-100'
-                    : 'text-slate-500 hover:text-navy-900 hover:bg-cream-100/70'
-                }`
-              }
+              to={internalHref(item.to)}
+              aria-current={estActif(item.to) ? 'page' : undefined}
+              className={`rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
+                estActif(item.to)
+                  ? 'text-navy-900 bg-cream-100'
+                  : 'text-slate-500 hover:text-navy-900 hover:bg-cream-100/70'
+              }`}
             >
               {item.label}
-            </NavLink>
+            </Link>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden items-center gap-3 lg:@min-[63rem]:flex">
           {session ? (
             <>
               <Link
@@ -129,7 +136,7 @@ export function Nav() {
         <button
           ref={burgerRef}
           type="button"
-          className="ml-auto grid h-11 w-11 place-items-center rounded-md border hairline lg:hidden"
+          className="ml-auto grid h-11 w-11 place-items-center rounded-md border hairline lg:@min-[63rem]:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
@@ -159,7 +166,7 @@ export function Nav() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-x-0 z-50 bottom-0 lg:hidden"
+            className="fixed inset-x-0 z-50 bottom-0 lg:@min-[63rem]:hidden"
             style={{ top: panelTop }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -185,18 +192,17 @@ export function Nav() {
             >
               <div className="flex flex-col gap-1">
                 {NAV_ITEMS.map((item) => (
-                  <NavLink
+                  <Link
                     key={item.to}
-                    to={item.to}
+                    to={internalHref(item.to)}
                     onClick={() => setOpen(false)}
-                    className={({ isActive }) =>
-                      `rounded-md px-4 py-3 text-base font-medium transition-colors ${
-                        isActive ? 'bg-cream-100 text-navy-900' : 'text-slate-500 hover:bg-cream-100'
-                      }`
-                    }
+                    aria-current={estActif(item.to) ? 'page' : undefined}
+                    className={`rounded-md px-4 py-3 text-base font-medium transition-colors ${
+                      estActif(item.to) ? 'bg-cream-100 text-navy-900' : 'text-slate-500 hover:bg-cream-100'
+                    }`}
                   >
                     {item.label}
-                  </NavLink>
+                  </Link>
                 ))}
               </div>
               <div className="mt-4 flex flex-col gap-2 border-t hairline pt-4">

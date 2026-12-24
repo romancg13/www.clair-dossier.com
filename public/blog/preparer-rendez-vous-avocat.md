@@ -5,7 +5,7 @@ date: 2026-05-20
 author: Rédaction ClairDossier
 category: Méthode
 readMinutes: 4
-url: https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat
+url: https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/
 ---
 
 # Préparer son rendez-vous avocat : la checklist en 8 étapes
@@ -92,13 +92,13 @@ _Méthode en 8 étapes pour arriver chez un avocat avec un dossier structuré et
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale)
-- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/ ».*

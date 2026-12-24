@@ -2,7 +2,7 @@
 title: "Sécurité & centre de confiance ClairDossier"
 description: "Sous-traitants nommés, localisation et durées de conservation, secret professionnel, continuité, DPA sur demande, journal daté des changements de sécurité."
 lastUpdate: 2026-09-18
-url: https://www.clair-dossier.com/securite
+url: https://www.clair-dossier.com/securite/
 ---
 
 # Sécurité & centre de confiance
@@ -121,6 +121,6 @@ Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse sou
 
 ---
 
-*Source : https://www.clair-dossier.com/securite — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/securite/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/securite ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/securite/ ».*

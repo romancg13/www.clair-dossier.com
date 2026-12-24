@@ -5,7 +5,7 @@ date: 2026-05-12
 author: Rédaction ClairDossier
 category: Droit social
 readMinutes: 5
-url: https://www.clair-dossier.com/blog/chronologie-prud-homale
+url: https://www.clair-dossier.com/blog/chronologie-prud-homale/
 ---
 
 # Préparer un dossier prud'homal : la chronologie qui fait la différence
@@ -78,13 +78,13 @@ Un document A4 en orientation paysage, une ligne horizontale avec les dates prin
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/chronologie-prud-homale — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/chronologie-prud-homale/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/chronologie-prud-homale ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/chronologie-prud-homale/ ».*
