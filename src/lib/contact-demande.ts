@@ -1,6 +1,7 @@
 /**
- * Formulaire de contact : motif lu dans l'adresse et vérification des champs
- * avant l'ouverture de WhatsApp. Fonctions pures : ni DOM, ni réseau.
+ * Formulaires de contact et de demande de démonstration : motif lu dans
+ * l'adresse, vérification des champs avant WhatsApp ou avant l'envoi.
+ * Fonctions pures : ni DOM, ni réseau.
  *
  * Les seuils sont ceux du serveur (supabase/functions/submit-prospect/validate.ts),
  * pour qu'une demande acceptée ici ne soit pas refusée là-bas.
@@ -44,5 +45,24 @@ export function checkContactDraft(d: ContactDraft): Partial<Record<ContactField,
   if (d.organization.length > 160) errors.organization = CONTACT_ERROR_TEXT.organization;
   if (d.message.length < 10) errors.message = CONTACT_ERROR_TEXT.message;
   if (!d.consent) errors.consent = CONTACT_ERROR_TEXT.consent;
+  return errors;
+}
+
+/** Demande de démonstration (/rendez-vous/) : mêmes seuils, plus les disponibilités. */
+export type DemoField = ContactField | 'creneaux';
+export type DemoDraft = ContactDraft & { creneaux: string };
+
+export const DEMO_ERROR_TEXT: Record<DemoField, string> = {
+  ...CONTACT_ERROR_TEXT,
+  creneaux: 'Indiquez au moins une disponibilité.',
+  message: 'Écrivez 10 caractères au moins, ou laissez ce champ vide.',
+};
+
+export function checkDemoDraft(d: DemoDraft): Partial<Record<DemoField, string>> {
+  const { message, ...rest } = checkContactDraft(d);
+  const errors: Partial<Record<DemoField, string>> = rest;
+  if (!d.creneaux) errors.creneaux = DEMO_ERROR_TEXT.creneaux;
+  // Le contexte est facultatif : seul un texte commencé mais trop court est signalé.
+  if (message && d.message) errors.message = DEMO_ERROR_TEXT.message;
   return errors;
 }
