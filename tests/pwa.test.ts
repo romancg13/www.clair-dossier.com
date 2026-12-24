@@ -97,3 +97,8 @@ test('page hors connexion : dit vrai sur ce qui reste sur l’appareil (brouillo
   assert.doesNotMatch(hc, /rien n'est conservé/);
   assert.match(hc, /brouillon de dossier en cours de création peut être gardé sur cet appareil/);
 });
+
+test('mode hors connexion : activé même si la page est déjà chargée au démarrage différé', () => {
+  const src = lire('src/lib/pwa.ts').toString();
+  assert.match(src, /if \(document\.readyState === 'complete'\) activer\(\);\s*else window\.addEventListener\('load', activer/);
+});

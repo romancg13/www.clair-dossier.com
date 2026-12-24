@@ -47,7 +47,7 @@ export function demarrerPwa(): void {
   });
   window.addEventListener('appinstalled', () => publier({ invitation: null, installee: true }));
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
-  window.addEventListener('load', () => {
+  const activer = () => {
     void (async () => {
       try {
         // Coupe-circuit : /pwa.json { "actif": false } désinscrit le service worker et vide ses caches.
@@ -68,7 +68,10 @@ export function demarrerPwa(): void {
         /* navigation privée, stockage refusé : le site fonctionne normalement sans service worker */
       }
     })();
-  });
+  };
+  // Le démarrage est différé (boot.tsx) : la page est souvent déjà chargée, et « load » ne reviendra plus.
+  if (document.readyState === 'complete') activer();
+  else window.addEventListener('load', activer, { once: true });
 }
 
 /** Désinscrit le service worker et supprime ses caches (retour arrière, ou déconnexion par prudence) ; en sous-chemin, ceux du préfixe seulement. */
