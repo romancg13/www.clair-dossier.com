@@ -2,7 +2,7 @@
 title: "Conditions générales de vente"
 description: "Conditions générales de vente du service ClairDossier — souscription, tarifs, durée, résiliation, responsabilité, propriété intellectuelle."
 lastUpdate: 2026-11-28
-url: https://www.clair-dossier.com/cgv/
+url: https://www.clair-dossier.com/cgv
 ---
 
 # Conditions générales de vente
@@ -64,6 +64,6 @@ Les présentes CGV sont régies par le droit français. En cas de litige relatif
 
 ---
 
-*Source : https://www.clair-dossier.com/cgv/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/cgv — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/cgv/ ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/cgv ».*

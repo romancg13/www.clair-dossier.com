@@ -54,14 +54,14 @@ function write(rel: string, body: string): void {
   writeFileSync(full, body.trim() + '\n', 'utf-8');
 }
 
-function footer(path: string): string {
+function footer(path: string, url = pageUrl(path)): string {
   return [
     '',
     '---',
     '',
-    `*Source : ${pageUrl(path)} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
+    `*Source : ${url} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
     '',
-    '*Citation suggérée : « ClairDossier, [titre de la page], ' + pageUrl(path) + ' ».*',
+    '*Citation suggérée : « ClairDossier, [titre de la page], ' + url + ' ».*',
   ].join('\n');
 }
 
@@ -536,6 +536,9 @@ function generateContact(): void {
 }
 
 // ─── Legal ─────────────────────────────────────────────────────────
+// Documents légaux : fichiers réservés au propriétaire (CGV, mentions légales,
+// confidentialité, cookies). Leurs versions .md gardent les adresses d'origine,
+// sans barre finale, tant qu'il n'a pas validé le changement.
 function generateLegal(p: LegalPage): void {
   const path = `/${p.slug}`;
   const lines: string[] = [
@@ -543,7 +546,7 @@ function generateLegal(p: LegalPage): void {
     `title: "${p.title}"`,
     `description: "${p.metaDescription.replace(/"/g, '\\"')}"`,
     `lastUpdate: ${p.lastUpdate}`,
-    `url: ${pageUrl(path)}`,
+    `url: ${SITE}${path}`,
     '---',
     '',
     `# ${p.title}`,
@@ -569,7 +572,7 @@ function generateLegal(p: LegalPage): void {
     }
   }
 
-  lines.push(footer(path));
+  lines.push(footer(path, `${SITE}${path}`));
   write(`${p.slug}.md`, lines.join('\n'));
 }
 

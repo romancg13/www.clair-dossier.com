@@ -161,7 +161,7 @@ if (!liens) md.push('Non exécuté.');
 else {
   md.push(resumerLiens(liens));
   if (liens.toleres.length) {
-    md.push('', 'Liens sans barre finale tolérés (fichiers de tarifs gelés) :', '');
+    md.push('', 'Liens sans barre finale tolérés (fichiers réservés au propriétaire : tarifs, documents légaux) :', '');
     for (const t of liens.toleres) md.push(`- \`${t.lien}\` sur \`${t.page}\` — ${t.source}`);
   }
   if (liens.problemes.length) {

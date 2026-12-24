@@ -76,8 +76,8 @@ const HORS_PERIMETRE = [
 ];
 
 /**
- * Fichiers de tarifs gelés (tests/paiements-geles.test.ts) : non modifiables sans décision
- * écrite du propriétaire. Leurs liens sans barre finale sont tolérés À LA CHAÎNE PRÈS ;
+ * Fichiers de tarifs gelés (tests/paiements-geles.test.ts) et page des documents légaux :
+ * non modifiables sans décision écrite du propriétaire. Leurs liens sans barre finale sont tolérés À LA CHAÎNE PRÈS ;
  * le jour où un fichier est dégelé et corrigé, retirer sa ligne ici.
  */
 const FICHIERS_GELES: Record<string, string[]> = {
@@ -85,6 +85,7 @@ const FICHIERS_GELES: Record<string, string[]> = {
   'src/components/landing/PricingCinematic.tsx': ['/tarifs'],
   'src/components/sections/PricingPreview.tsx': ['/tarifs'],
   'src/data/pricing.ts': ['/contact?plan=sur-mesure'],
+  'src/pages/LegalPage.tsx': ['/${p.slug}'],
 };
 
 /** Listes de liens gardées sans barre (comparées à l'adresse courante) et rendues par internalHref(). */

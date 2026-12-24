@@ -60,7 +60,7 @@ Ne jamais faire taire un contrôle pour faire passer la commande : une erreur se
 
 ## Liens tolérés
 
-Quatre liens sans barre finale viennent des fichiers de tarifs gelés (`tests/paiements-geles.test.ts`) : `/tarifs` sur l'accueil ; `/contact`, `/contact?topic=commercial` et `/contact?plan=sur-mesure` sur `/tarifs/`. Ils sont admis à la page et au lien près (`TOLERES_FICHIERS_GELES` dans `scripts/seo/liens-dist.mjs`, même liste que `tests/liens-internes.test.ts`). Le jour où ces fichiers sont dégelés et corrigés, la commande affiche l'alerte `TOLERANCE_INUTILE` : retirer alors la ligne correspondante.
+Seize liens sans barre finale viennent de fichiers réservés au propriétaire. Quatre dans les fichiers de tarifs gelés (`tests/paiements-geles.test.ts`) : `/tarifs` sur l'accueil ; `/contact`, `/contact?topic=commercial` et `/contact?plan=sur-mesure` sur `/tarifs/`. Douze dans `src/pages/LegalPage.tsx` : « Documents associés », trois liens sur chacun des quatre documents légaux. Ils sont admis à la page et au lien près (`TOLERES_FICHIERS_GELES` dans `scripts/seo/liens-dist.mjs`, même liste que `tests/liens-internes.test.ts`). Le jour où ces fichiers sont dégelés et corrigés, la commande affiche l'alerte `TOLERANCE_INUTILE` : retirer alors la ligne correspondante.
 
 ## Options
 

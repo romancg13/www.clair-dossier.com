@@ -27,10 +27,12 @@ export const SITE = 'https://www.clair-dossier.com';
 /** Espaces privés et écrans d'authentification : mêmes préfixes que src/lib/seo.tsx (PRIVATE_PATH_PREFIXES). */
 const PREFIXES_PRIVES = ['/compte', '/dossier', '/admin', '/corbeille', '/connexion', '/inscription'];
 
+const DOCUMENTS_LEGAUX = ['mentions-legales', 'cgv', 'politique-confidentialite', 'cookies'];
+
 /**
  * Liens sans barre finale tolérés À LA CHAÎNE ET À LA PAGE PRÈS : ils viennent
- * des fichiers de tarifs gelés (tests/paiements-geles.test.ts), non modifiables
- * sans décision écrite du propriétaire. Même liste que FICHIERS_GELES de
+ * des fichiers de tarifs gelés (tests/paiements-geles.test.ts) et de la page des
+ * documents légaux, non modifiables sans décision écrite du propriétaire. Même liste que FICHIERS_GELES de
  * tests/liens-internes.test.ts. Le jour où un fichier est dégelé et corrigé,
  * retirer sa ligne ici (le contrôle le signale par une alerte).
  */
@@ -39,6 +41,14 @@ const TOLERES_FICHIERS_GELES = [
   { page: 'tarifs/index.html', lien: '/contact', source: 'src/pages/Pricing.tsx' },
   { page: 'tarifs/index.html', lien: '/contact?topic=commercial', source: 'src/pages/Pricing.tsx' },
   { page: 'tarifs/index.html', lien: '/contact?plan=sur-mesure', source: 'src/data/pricing.ts' },
+  // « Documents associés » : chaque document légal renvoie vers les trois autres.
+  ...DOCUMENTS_LEGAUX.flatMap((page) =>
+    DOCUMENTS_LEGAUX.filter((autre) => autre !== page).map((autre) => ({
+      page: `${page}/index.html`,
+      lien: `/${autre}`,
+      source: 'src/pages/LegalPage.tsx',
+    })),
+  ),
 ];
 
 const VERCEL_PAR_DEFAUT = fileURLToPath(new URL('../../deploy/vercel-production/vercel.json', import.meta.url));
@@ -247,7 +257,7 @@ export function resumerLiens(r) {
     `${c.pages_html} pages HTML, ${c.liens_internes} liens internes (${c.liens_distincts} distincts par page), ${c.ancres_controlees} ancres, ` +
     `${c.redirections} redirections d'adresse et ${c.redirections_hote} d'hôte, ${c.pages_de_repli} pages de repli, ` +
     `${c.sitemap_urls} adresses au sitemap : ` +
-    `${c.erreurs} erreur(s), ${c.alertes} alerte(s) ; ${c.sans_barre_toleres} lien(s) sans barre toléré(s) (fichiers de tarifs gelés), ` +
+    `${c.erreurs} erreur(s), ${c.alertes} alerte(s) ; ${c.sans_barre_toleres} lien(s) sans barre toléré(s) (tarifs gelés, documents légaux), ` +
     `${c.liens_prives_non_controles} lien(s) vers l'espace privé non contrôlé(s).`
   );
 }
