@@ -66,3 +66,13 @@ export function checkDemoDraft(d: DemoDraft): Partial<Record<DemoField, string>>
   if (message && d.message) errors.message = DEMO_ERROR_TEXT.message;
   return errors;
 }
+
+/**
+ * Porte le focus sur un champ fautif et l'amène au milieu de l'écran. Sans cela, le moteur WebKit (iPhone, iPad)
+ * colle le champ au bord supérieur : il reste caché, avec son message, sous l'en-tête fixe.
+ */
+export function montrerChamp(form: Pick<HTMLFormElement, 'querySelector'>, name: string): void {
+  const champ = form.querySelector<HTMLElement>(`[name="${name}"]`);
+  champ?.focus({ preventScroll: true });
+  champ?.scrollIntoView({ block: 'center' });
+}

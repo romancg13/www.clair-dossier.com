@@ -16,6 +16,7 @@ import {
 import {
   CONTACT_ERROR_TEXT,
   checkContactDraft,
+  montrerChamp,
   topicFromSearch,
   type ContactDraft,
   type ContactField,
@@ -153,7 +154,7 @@ export function Contact() {
     setFieldErrors(errors);
     const firstInvalid = FIELD_ORDER.find((f) => errors[f]);
     if (!firstInvalid) return false;
-    form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
+    montrerChamp(form, firstInvalid);
     return true;
   }
 

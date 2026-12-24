@@ -4,7 +4,7 @@ import { Seo, breadcrumbSchema } from '../lib/seo';
 import { ArrowRightIcon, CheckIcon, WhatsAppIcon } from '../components/icons';
 import { WHATSAPP_DISPLAY, buildWhatsAppUrl } from '../lib/whatsapp';
 import { prospectCaptureEnabled, submitProspect } from '../lib/prospects';
-import { DEMO_ERROR_TEXT, checkDemoDraft, type DemoField } from '../lib/contact-demande';
+import { DEMO_ERROR_TEXT, checkDemoDraft, montrerChamp, type DemoField } from '../lib/contact-demande';
 import { trackEvent } from '../lib/analytics';
 
 /**
@@ -77,7 +77,7 @@ export function RendezVous() {
     const firstInvalid = FIELD_ORDER.find((f) => found[f]);
     if (firstInvalid) {
       setState('idle');
-      form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
+      montrerChamp(form, firstInvalid);
       return;
     }
     setState('sending');

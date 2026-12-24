@@ -4,7 +4,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CONTACT_TOPICS, checkContactDraft, topicFromSearch } from '../src/lib/contact-demande.ts';
+import { CONTACT_TOPICS, checkContactDraft, montrerChamp, topicFromSearch } from '../src/lib/contact-demande.ts';
 import { openWhatsApp } from '../src/lib/whatsapp.ts';
 import { validateProspect } from '../supabase/functions/submit-prospect/validate.ts';
 
@@ -89,4 +89,15 @@ test('openWhatsApp : ouverture bloquée → navigation dans l’onglet courant',
   (globalThis as { window?: unknown }).window = fenetre;
   openWhatsApp('TEST é&+');
   assert.match(fenetre.location.href, /^https:\/\/wa\.me\/\d+\?text=TEST%20%C3%A9%26%2B$/);
+});
+
+test('champ fautif : focus sans défilement du navigateur, puis champ amené au milieu de l’écran', () => {
+  const appels: unknown[] = [];
+  const champ = { focus: (o: unknown) => appels.push(['focus', o]), scrollIntoView: (o: unknown) => appels.push(['centrer', o]) };
+  const form = { querySelector: (s: string) => (s === '[name="email"]' ? champ : null) } as unknown as HTMLFormElement;
+  montrerChamp(form, 'email');
+  assert.deepEqual(appels, [['focus', { preventScroll: true }], ['centrer', { block: 'center' }]]);
+  montrerChamp(form, 'absent');
+  assert.equal(appels.length, 2);
+  for (const page of ['Contact', 'RendezVous']) assert.match(readFileSync(new URL(`../src/pages/${page}.tsx`, import.meta.url), 'utf8'), /montrerChamp\(form, firstInvalid\)/);
 });
