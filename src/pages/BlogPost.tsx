@@ -60,8 +60,7 @@ export function BlogPost() {
     keywords: post.tags.join(', '),
   };
 
-  // FAQ en données structurées seulement pour les articles sourcés (révisés).
-  const faqSchema = post.faq && post.sources?.length
+  const faqSchema = post.faq
     ? {
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
