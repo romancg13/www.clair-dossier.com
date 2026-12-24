@@ -68,7 +68,7 @@ const AUDIENCES: Audience[] = [
     title: s.title,
     promesse: s.promesse,
     frictions: s.frictions.slice(0, 2),
-    link: { to: `/${s.slug}`, label: 'Voir le parcours dédié' },
+    link: { to: `/${s.slug}/`, label: 'Voir le parcours dédié' },
   })),
 ];
 
