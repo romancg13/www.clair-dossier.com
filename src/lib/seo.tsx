@@ -50,6 +50,25 @@ export function canonicalPath(path: string): string {
   return /\.[a-z0-9]+$/i.test(withLead) ? withLead : `${withLead}/`;
 }
 
+/**
+ * Lien interne vers une page publique : le même lien, avec la barre oblique
+ * finale de l'adresse servie. Sans elle, chaque clic et chaque passage de
+ * robot commence par une redirection (/tarifs → /tarifs/).
+ *
+ * Contrairement à canonicalPath(), les paramètres (?segment=…) et l'ancre
+ * (#dpa) sont rendus tels quels. Inchangés : « / », un chemin déjà terminé
+ * par « / », un fichier (.md, .pdf, .xml…), les routes privées (parcours
+ * d'authentification : isPrivatePath) et tout ce qui n'est pas un chemin
+ * absolu du site (URL complète, mailto:, tel:, #ancre).
+ */
+export function internalHref(to: string): string {
+  if (!to.startsWith('/') || to.startsWith('//')) return to;
+  const cut = to.search(/[?#]/);
+  const path = cut === -1 ? to : to.slice(0, cut);
+  if (path.endsWith('/') || /\.[a-z0-9]+$/i.test(path) || isPrivatePath(path)) return to;
+  return `${path}/${cut === -1 ? '' : to.slice(cut)}`;
+}
+
 export function canonicalUrl(path: string): string {
   return `${SITE_URL}${canonicalPath(path)}`;
 }
