@@ -5,7 +5,7 @@ date: 2026-05-02
 author: Rédaction ClairDossier
 category: IA et droit
 readMinutes: 6
-url: https://www.clair-dossier.com/blog/ia-droit
+url: https://www.clair-dossier.com/blog/ia-droit/
 ---
 
 # L'IA dans le droit : assistante de préparation, pas substitut
@@ -93,12 +93,12 @@ L'information loyale du client relève des règles déontologiques de la profess
 
 ## Articles liés
 
-- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale)
-- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech)
+- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
+- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/ia-droit — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/ia-droit/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/ia-droit ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/ia-droit/ ».*

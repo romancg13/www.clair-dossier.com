@@ -2,7 +2,7 @@
 title: "Politique de confidentialité"
 description: "Politique de confidentialité ClairDossier — données collectées, finalités, base légale, durées de conservation, vos droits RGPD."
 lastUpdate: 2026-11-28
-url: https://www.clair-dossier.com/politique-confidentialite
+url: https://www.clair-dossier.com/politique-confidentialite/
 ---
 
 # Politique de confidentialité
@@ -86,6 +86,6 @@ Vos données sont protégées par un chiffrement en transit (HTTPS) et au repos 
 
 ---
 
-*Source : https://www.clair-dossier.com/politique-confidentialite — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/politique-confidentialite/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/politique-confidentialite ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/politique-confidentialite/ ».*

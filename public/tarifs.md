@@ -1,7 +1,7 @@
 ---
 title: "Tarifs ClairDossier"
 description: "Sept formules, de l'indépendant à l'entreprise : Essentiel 19€, Entrepreneur 39€, Business PME 20 (49€), Business PME 50 (89€), Pro 169€, Premium 299€, et offre sur-mesure."
-url: https://www.clair-dossier.com/tarifs
+url: https://www.clair-dossier.com/tarifs/
 ---
 
 # Tarifs ClairDossier
@@ -161,6 +161,6 @@ Pour structures avec exigences de marque blanche, intégration API, SSO, audit d
 
 ---
 
-*Source : https://www.clair-dossier.com/tarifs — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/tarifs/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/tarifs ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/tarifs/ ».*

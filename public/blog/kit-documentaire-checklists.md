@@ -5,7 +5,7 @@ date: 2026-10-12
 author: Rédaction ClairDossier
 category: Méthode
 readMinutes: 4
-url: https://www.clair-dossier.com/blog/kit-documentaire-checklists
+url: https://www.clair-dossier.com/blog/kit-documentaire-checklists/
 ---
 
 # Kit documentaire : cinq listes de contrôle pour constituer un dossier complet
@@ -90,13 +90,13 @@ Non : elles s'utilisent aussi sur papier. ClairDossier permet de les suivre doss
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure)
-- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
+- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/kit-documentaire-checklists — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/kit-documentaire-checklists/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/kit-documentaire-checklists ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/kit-documentaire-checklists/ ».*

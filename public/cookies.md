@@ -2,7 +2,7 @@
 title: "Cookies"
 description: "Politique cookies ClairDossier : uniquement le stockage strictement nécessaire au service, aucun cookie marketing ou publicitaire, audience mesurée sans cookie."
 lastUpdate: 2026-11-04
-url: https://www.clair-dossier.com/cookies
+url: https://www.clair-dossier.com/cookies/
 ---
 
 # Cookies
@@ -40,6 +40,6 @@ Vous pouvez configurer votre navigateur pour refuser tout ou partie des cookies.
 
 ---
 
-*Source : https://www.clair-dossier.com/cookies — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/cookies/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/cookies ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/cookies/ ».*

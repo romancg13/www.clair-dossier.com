@@ -5,7 +5,7 @@ date: 2026-04-15
 author: Rédaction ClairDossier
 category: Procédure amiable
 readMinutes: 5
-url: https://www.clair-dossier.com/blog/mise-en-demeure
+url: https://www.clair-dossier.com/blog/mise-en-demeure/
 ---
 
 # Mise en demeure : le courrier qui débloque (souvent) la situation
@@ -103,13 +103,13 @@ Temps estimé : 20 minutes.
 
 ## Articles liés
 
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists)
-- [Médiation ou contentieux : trois critères pour choisir](https://www.clair-dossier.com/blog/mediation-contentieux)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists/)
+- [Médiation ou contentieux : trois critères pour choisir](https://www.clair-dossier.com/blog/mediation-contentieux/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/mise-en-demeure — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/mise-en-demeure/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/mise-en-demeure ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/mise-en-demeure/ ».*

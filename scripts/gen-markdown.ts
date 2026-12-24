@@ -39,6 +39,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
 const SITE = 'https://www.clair-dossier.com';
 
+/**
+ * Adresse publique d'une page : celle qui répond directement, avec sa barre
+ * finale (la racine reste « / »). Toute adresse de PAGE écrite dans un fichier
+ * Markdown passe par ici ; les adresses de FICHIERS (.md) restent en ${SITE}/….
+ */
+function pageUrl(path: string): string {
+  return `${SITE}${path === '/' ? '/' : `${path.replace(/\/+$/, '')}/`}`;
+}
+
 function write(rel: string, body: string): void {
   const full = join(PUBLIC_DIR, rel);
   mkdirSync(dirname(full), { recursive: true });
@@ -50,9 +59,9 @@ function footer(path: string): string {
     '',
     '---',
     '',
-    `*Source : ${SITE}${path} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
+    `*Source : ${pageUrl(path)} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
     '',
-    '*Citation suggérée : « ClairDossier, [titre de la page], ' + SITE + path + ' ».*',
+    '*Citation suggérée : « ClairDossier, [titre de la page], ' + pageUrl(path) + ' ».*',
   ].join('\n');
 }
 
@@ -62,7 +71,7 @@ function generateHome(): void {
     '---',
     'title: "ClairDossier — Gestion administrative et juridique par IA"',
     'description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."',
-    `url: ${SITE}/`,
+    `url: ${pageUrl('/')}`,
     '---',
     '',
     '# Vos documents. Nos analyses. Votre temps retrouvé.',
@@ -96,7 +105,7 @@ function generateHome(): void {
     '- Pièces en stockage privé, ouvertes par des liens signés temporaires',
     '- Données hébergées dans l\'Union européenne (Francfort)',
     '- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l\'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt',
-    `- Sous-traitants techniques nommés sur ${SITE}/securite ; conditions : ${SITE}/cgv et ${SITE}/politique-confidentialite`,
+    `- Sous-traitants techniques nommés sur ${pageUrl('/securite')} ; conditions : ${pageUrl('/cgv')} et ${pageUrl('/politique-confidentialite')}`,
     '',
     `Création guidée en ${TUNNEL_STEPS.length} étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}.`,
     '',
@@ -110,7 +119,7 @@ function generateHome(): void {
   lines.push('## Fonctionnalités');
   lines.push('');
   for (const f of features) {
-    lines.push(`- [**${f.shortTitle}**](${SITE}/fonctionnalites/${f.slug}) — ${f.blurb}`);
+    lines.push(`- [**${f.shortTitle}**](${pageUrl(`/fonctionnalites/${f.slug}`)}) — ${f.blurb}`);
   }
   lines.push('');
 
@@ -130,7 +139,7 @@ function generateHome(): void {
     'Facturation annuelle disponible sur tous les plans payants avec 10 % de réduction sur le cumul mensuel. Prix nets : TVA non applicable, article 293 B du CGI.'
   );
   lines.push('');
-  lines.push(`Détail complet : ${SITE}/tarifs`);
+  lines.push(`Détail complet : ${pageUrl('/tarifs')}`);
   lines.push('');
 
   lines.push('## Questions fréquentes');
@@ -150,7 +159,7 @@ function generateHome(): void {
   lines.push('- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en moyenne sous 1 h en journée)');
   lines.push('- Email : contact.clairdossier@icloud.com (réponse sous 24 h ouvrées)');
   lines.push('- Sécurité (divulgation responsable) : contact.clairdossier@icloud.com');
-  lines.push(`- Formulaire : ${SITE}/contact`);
+  lines.push(`- Formulaire : ${pageUrl('/contact')}`);
   lines.push(footer('/'));
 
   write('index.md', lines.join('\n'));
@@ -186,7 +195,7 @@ function generateBlogPost(p: BlogPost): void {
     'author: Rédaction ClairDossier',
     `category: ${p.category}`,
     `readMinutes: ${p.readMinutes}`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     `# ${p.title}`,
@@ -239,7 +248,7 @@ function generateBlogPost(p: BlogPost): void {
     lines.push('');
     for (const slug of p.relatedSlugs) {
       const related = blogPosts.find((b) => b.slug === slug);
-      if (related) lines.push(`- [${related.title}](${SITE}/blog/${slug})`);
+      if (related) lines.push(`- [${related.title}](${pageUrl(`/blog/${slug}`)})`);
     }
     lines.push('');
   }
@@ -253,7 +262,7 @@ function generateBlogIndex(): void {
     '---',
     'title: "Journal ClairDossier"',
     'description: "Articles juridiques pédagogiques : méthode, procédure, conformité, résolution de conflit."',
-    `url: ${SITE}/blog`,
+    `url: ${pageUrl('/blog')}`,
     '---',
     '',
     '# Journal ClairDossier',
@@ -272,7 +281,7 @@ function generateBlogIndex(): void {
     lines.push('');
     lines.push(p.summary);
     lines.push('');
-    lines.push(`Lire : ${SITE}/blog/${p.slug} · Markdown : ${SITE}/blog/${p.slug}.md`);
+    lines.push(`Lire : ${pageUrl(`/blog/${p.slug}`)} · Markdown : ${SITE}/blog/${p.slug}.md`);
     lines.push('');
   }
   lines.push(footer('/blog'));
@@ -286,7 +295,7 @@ function generateFeature(f: Feature): void {
     '---',
     `title: "${f.title.replace(/"/g, '\\"')}"`,
     `description: "${f.blurb.replace(/"/g, '\\"')}"`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     `# ${f.title}`,
@@ -309,7 +318,7 @@ function generateFeaturesIndex(): void {
     '---',
     'title: "Fonctionnalités ClairDossier"',
     'description: "Les fonctionnalités ClairDossier disponibles aujourd\'hui, par besoin."',
-    `url: ${SITE}/fonctionnalites`,
+    `url: ${pageUrl('/fonctionnalites')}`,
     '---',
     '',
     '# Fonctionnalités ClairDossier',
@@ -328,7 +337,7 @@ function generateFeaturesIndex(): void {
       lines.push(f.blurb);
       if (f.limit) lines.push('', `Pas encore disponible : ${f.limit}`);
       lines.push('');
-      lines.push(`Détail : ${SITE}/fonctionnalites/${f.slug} · Markdown : ${SITE}/fonctionnalites/${f.slug}.md`);
+      lines.push(`Détail : ${pageUrl(`/fonctionnalites/${f.slug}`)} · Markdown : ${SITE}/fonctionnalites/${f.slug}.md`);
       lines.push('');
     }
   }
@@ -342,7 +351,7 @@ function generatePricing(): void {
     '---',
     'title: "Tarifs ClairDossier"',
     'description: "Sept formules, de l\'indépendant à l\'entreprise : Essentiel 19€, Entrepreneur 39€, Business PME 20 (49€), Business PME 50 (89€), Pro 169€, Premium 299€, et offre sur-mesure."',
-    `url: ${SITE}/tarifs`,
+    `url: ${pageUrl('/tarifs')}`,
     '---',
     '',
     '# Tarifs ClairDossier',
@@ -416,7 +425,7 @@ function generateSecurity(): void {
     'title: "Sécurité & centre de confiance ClairDossier"',
     'description: "Sous-traitants nommés, localisation et durées de conservation, secret professionnel, continuité, DPA sur demande, journal daté des changements de sécurité."',
     `lastUpdate: ${TRUST_UPDATED}`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     '# Sécurité & centre de confiance',
@@ -501,7 +510,7 @@ function generateContact(): void {
     '---',
     'title: "Contacter ClairDossier"',
     'description: "WhatsApp, email, formulaire guidé. Réponse en moyenne sous 1 h en journée."',
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     '# Contact',
@@ -513,7 +522,7 @@ function generateContact(): void {
     '- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en moyenne sous 1 h en journée (9 h – 19 h, lundi-vendredi).',
     '- **Email général** : contact.clairdossier@icloud.com — réponse sous 24 h ouvrées.',
     '- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse sous 24 h.',
-    `- **Formulaire guidé** : ${SITE}/contact`,
+    `- **Formulaire guidé** : ${pageUrl('/contact')}`,
     '',
     '## Coordonnées de l\'éditeur',
     '',
@@ -534,7 +543,7 @@ function generateLegal(p: LegalPage): void {
     `title: "${p.title}"`,
     `description: "${p.metaDescription.replace(/"/g, '\\"')}"`,
     `lastUpdate: ${p.lastUpdate}`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     `# ${p.title}`,

@@ -2,7 +2,7 @@
 title: "Mentions légales"
 description: "Mentions légales de clair-dossier.com : éditeur (siège à Marseille), directeur de la publication, hébergeur, propriété intellectuelle et responsabilité."
 lastUpdate: 2026-09-18
-url: https://www.clair-dossier.com/mentions-legales
+url: https://www.clair-dossier.com/mentions-legales/
 ---
 
 # Mentions légales
@@ -52,6 +52,6 @@ Pour toute question relative aux présentes mentions légales : contact.clairdos
 
 ---
 
-*Source : https://www.clair-dossier.com/mentions-legales — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/mentions-legales/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/mentions-legales ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/mentions-legales/ ».*

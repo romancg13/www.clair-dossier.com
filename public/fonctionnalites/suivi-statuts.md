@@ -1,7 +1,7 @@
 ---
 title: "Liste de vos dossiers en un espace"
 description: "Tous vos dossiers réunis dans votre espace de compte. D'un coup d'œil, vous voyez lesquels ouvrir et où chacun en est."
-url: https://www.clair-dossier.com/fonctionnalites/suivi-statuts
+url: https://www.clair-dossier.com/fonctionnalites/suivi-statuts/
 ---
 
 # Liste de vos dossiers en un espace
@@ -26,6 +26,6 @@ Vos dossiers restent isolés : votre espace ne contient que les vôtres. Cette s
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/suivi-statuts — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/suivi-statuts/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/suivi-statuts ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/suivi-statuts/ ».*

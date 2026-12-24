@@ -1,7 +1,7 @@
 ---
 title: "Échéances renseignées et affichées"
 description: "Chaque dossier a ses dates clés. ClairDossier les conserve et les affiche sur la page d'avancement, sous vos yeux à chaque consultation."
-url: https://www.clair-dossier.com/fonctionnalites/calendrier-relances
+url: https://www.clair-dossier.com/fonctionnalites/calendrier-relances/
 ---
 
 # Échéances renseignées et affichées
@@ -24,6 +24,6 @@ Vous gardez ainsi vos dates importantes réunies au même endroit que le reste d
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/calendrier-relances — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/calendrier-relances/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/calendrier-relances ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/calendrier-relances/ ».*

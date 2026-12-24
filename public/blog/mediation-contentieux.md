@@ -5,7 +5,7 @@ date: 2026-02-12
 author: Rédaction ClairDossier
 category: Résolution de conflit
 readMinutes: 5
-url: https://www.clair-dossier.com/blog/mediation-contentieux
+url: https://www.clair-dossier.com/blog/mediation-contentieux/
 ---
 
 # Médiation ou contentieux : trois critères pour choisir
@@ -85,13 +85,13 @@ Pas automatiquement. L'accord est un contrat qui engage les parties. Pour lui do
 
 ## Articles liés
 
-- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure)
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/mediation-contentieux — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/mediation-contentieux/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/mediation-contentieux ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/mediation-contentieux/ ».*
