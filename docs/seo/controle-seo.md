@@ -16,6 +16,7 @@ Prérequis : Node 22 (comme le reste du dépôt) et Python 3.9 ou plus (`python3
 |---|---|---|
 | 1 | `npm run build` | le build de production passe (génération des `.md`, du sitemap, typage, pré-rendu) |
 | 2 | `scripts/seo/seo_check.py` | `robots.txt` présent, ouvert, qui déclare le sitemap ; chaque adresse du sitemap existe, reste indexable et porte une canonique absolue égale à elle-même ; titre, description, H1 unique, langue, viewport ; Open Graph ; JSON-LD valide ; liens internes cassés ; pages orphelines ou absentes du sitemap ; titres et descriptions en double |
+| 2 bis | `scripts/seo/regles-bloquantes.mjs` | canonique absente ou vers une autre page, titre en double, H1 absent ou multiple, description absente : bloquants sur ce site ; `noindex` exigé sur `/connexion/`, `/inscription/`, `/compte/`, `/dossier/nouveau/`, `/admin/`, `spa-shell.html` et `404.html` |
 | 3 | `scripts/seo/liens-dist.mjs` | barre finale sur chaque lien public ; ancres présentes dans le HTML pré-rendu ; aucun lien vers une ancienne adresse ou vers `/demo` ; redirections de `deploy/vercel-production/vercel.json` permanentes, directes, vers une page qui existe, en accord avec les pages de repli du build ; sitemap sans adresse redirigée |
 | 4 | bilan | `rapports-seo/bilan.md` (à lire) et `rapports-seo/bilan.json` (pour un outil) |
 
@@ -48,6 +49,9 @@ Le build régénère le fichier suivi `public/sitemap.xml` (dates du jour). La c
 | `LIEN_VERS_DEMO` | lien vers la démonstration de recette | la page n'existe pas en production : retirer le lien |
 | `NOINDEX_INATTENDU` | page du sitemap en `noindex` | retirer le `noindex`, ou sortir la page du sitemap |
 | `CANONICAL_*` | canonique absente, relative, ou vers une autre adresse | corriger `canonical` dans l'appel à `<Seo>` de la page |
+| `SITEMAP_CANONICAL_DIFFERENTE` | la page déclare une autre adresse que la sienne | même correction |
+| `TITRE_DOUBLON`, `H1_NOMBRE`, `DESCRIPTION_ABSENTE` | deux pages au même titre, H1 absent ou multiple, description absente | corriger la page concernée |
+| `NOINDEX_MANQUANT`, `COQUILLE_ABSENTE` | écran privé ou coquille indexable, ou absent du build | corriger `scripts/prerender.ts` ou `PRIVATE_PATH_PREFIXES` (`src/lib/seo.tsx`) |
 | `JSONLD_INVALIDE` | bloc JSON-LD illisible | corriger la donnée structurée de la page |
 | `REDIRECTION_*`, `REPLI_SANS_REGLE` | règle de `vercel.json` et page de repli du build en désaccord, cible absente, chaîne | aligner `deploy/vercel-production/vercel.json` et `LEGACY_FEATURE_SLUGS` (`src/data/features.ts`) |
 | `SITEMAP_*` | adresse du sitemap sans fichier, sans barre ou redirigée | corriger la route ou `scripts/gen-sitemap.ts` |

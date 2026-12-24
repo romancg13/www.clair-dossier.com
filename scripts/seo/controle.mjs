@@ -5,6 +5,8 @@
  *   1. build de production (`npm run build`) ;
  *   2. scripts/seo/seo_check.py sur dist/ : statuts, robots.txt, sitemap,
  *      canoniques, titres, descriptions, H1, JSON-LD, liens cassés, orphelines ;
+ *      puis scripts/seo/regles-bloquantes.mjs : alertes qui bloquent ici, et
+ *      `noindex` exigé sur les écrans privés et les coquilles ;
  *   3. scripts/seo/liens-dist.mjs sur dist/ : barres finales, ancres,
  *      redirections déclarées, adresses finales au sitemap ;
  *   4. bilan dans rapports-seo/ : bilan.json et bilan.md (plus le détail :
@@ -28,6 +30,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE, controlerLiens, resumerLiens } from './liens-dist.mjs';
+import { controlerNoindex, releverGravite } from './regles-bloquantes.mjs';
 
 const RACINE = fileURLToPath(new URL('../../', import.meta.url));
 const ICI = fileURLToPath(new URL('./', import.meta.url));
@@ -94,12 +97,20 @@ if (buildReussi && existsSync(dist)) {
     process.stdout.write(r.stdout ?? '');
     process.stderr.write(r.stderr ?? '');
     const rapport = r.status === 0 || r.status === 1 ? JSON.parse(readFileSync(sortieJson, 'utf8')) : null;
+    const problemes = [...releverGravite(rapport?.problemes ?? []), ...controlerNoindex(dist)];
+    const bloquants = problemes.filter((p) => p.gravite === 'erreur');
+    const releves = bloquants.length - (rapport?.compteurs?.erreur ?? 0);
+    if (rapport) rapport.compteurs = { ...rapport.compteurs, erreur: bloquants.length, alerte: problemes.filter((p) => p.gravite === 'alerte').length };
+    if (releves > 0) {
+      console.log(`Règles propres au site : ${releves} erreur(s) de plus.`);
+      for (const p of bloquants) console.log(`  ERREUR ${p.code} ${p.url} — ${p.detail}`);
+    }
     bilan.etapes.pages = {
-      code: r.status ?? 1,
+      code: r.status === 0 && bloquants.length > 0 ? 1 : (r.status ?? 1),
       pages_controlees: rapport?.faits?.pages ?? null,
       sitemap_urls: rapport?.faits?.sitemap_urls ?? null,
       compteurs: rapport?.compteurs ?? null,
-      problemes: (rapport?.problemes ?? []).filter((p) => p.gravite !== 'info'),
+      problemes: problemes.filter((p) => p.gravite !== 'info'),
     };
   }
 
