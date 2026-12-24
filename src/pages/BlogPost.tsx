@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Seo, breadcrumbSchema } from '../lib/seo';
+import { Seo, breadcrumbSchema, canonicalUrl } from '../lib/seo';
 import { Reveal } from '../components/primitives/Reveal';
 import { getPostBySlug, getRelatedPosts, type BlogContentBlock } from '../data/blog';
 import { authors } from '../data/authors';
@@ -56,7 +56,7 @@ export function BlogPost() {
       url: 'https://www.clair-dossier.com/',
       logo: { '@type': 'ImageObject', url: 'https://www.clair-dossier.com/icon-512.png' },
     },
-    mainEntityOfPage: `https://www.clair-dossier.com/blog/${post.slug}`,
+    mainEntityOfPage: canonicalUrl(`/blog/${post.slug}`),
     keywords: post.tags.join(', '),
   };
 
