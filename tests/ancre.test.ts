@@ -40,3 +40,31 @@ test('scrollToAnchor : une annulation (changement de page) arrête la recherche'
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(recherches, 1);
 });
+
+test('scrollToAnchor : recadre pendant que la page se stabilise, s’arrête au premier geste du visiteur', async () => {
+  let defilements = 0;
+  const ecouteurs = new Map<string, () => void>();
+  const g = globalThis as { document?: unknown; window?: unknown };
+  const fenetre = g.window;
+  g.document = { getElementById: () => ({ scrollIntoView: () => (defilements += 1) }) };
+  g.window = {
+    addEventListener: (type: string, f: () => void) => ecouteurs.set(type, f),
+    removeEventListener: (type: string) => ecouteurs.delete(type),
+  };
+  try {
+    scrollToAnchor('exemple', 1, 5, [5, 10]);
+    assert.equal(defilements, 1);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(defilements, 3, 'deux recadrages');
+    assert.equal(ecouteurs.size, 0, 'écouteurs retirés');
+
+    defilements = 0;
+    scrollToAnchor('exemple', 1, 5, [15, 30]);
+    ecouteurs.get('wheel')?.();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(defilements, 1, 'le visiteur a repris la main');
+    assert.equal(ecouteurs.size, 0);
+  } finally {
+    g.window = fenetre;
+  }
+});
