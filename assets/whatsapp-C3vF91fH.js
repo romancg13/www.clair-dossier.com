@@ -1,0 +1,1 @@
+import{P as e,W as r}from"./boot-gMFUNmXA.js";const a=e;function p(n){return`${r}?text=${encodeURIComponent(n)}`}function i(n){const o=p(n),t=window.open(o,"_blank");if(t){t.opener=null;return}window.location.href=o}export{a as W,p as b,i as o};

@@ -1,0 +1,1 @@
+const s={gratuit:"Compte gratuit",essentiel:"Essentiel",entrepreneur:"Entrepreneur","business-pme-20":"Business PME 20","business-pme-50":"Business PME 50","business-pme-pro":"Business / PME Pro","business-pme-premium":"Business / PME Premium","business-pme-sur-mesure":"Business / PME personnalisée"};export{s as P};
