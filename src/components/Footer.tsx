@@ -39,10 +39,10 @@ const LEGAL = [
 export function Footer() {
   const { session } = useAuth();
   return (
-    <footer className="border-t hairline bg-cream-100/60">
+    <footer className="@container border-t hairline bg-cream-100/60">
       <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-12">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
-          <div className="sm:col-span-2 lg:col-span-1">
+        <div className="grid gap-12 sm:grid-cols-2 lg:@min-[63rem]:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
+          <div className="max-sm:min-w-0 sm:col-span-2 lg:@min-[63rem]:col-span-1">
             <Logo />
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-slate-500">
               ClairDossier structure vos dossiers administratifs et juridiques —
@@ -77,12 +77,12 @@ export function Footer() {
           className="mt-12 max-w-xl border-t hairline pt-6"
           aria-labelledby="footer-decouvrir"
         >
-          <h3
+          <h2
             id="footer-decouvrir"
             className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-navy-900"
           >
             Découvrir aussi
-          </h3>
+          </h2>
           <p className="mt-3 text-sm leading-relaxed text-slate-500">
             <a
               href="https://clairnova.fr"
@@ -123,9 +123,9 @@ function FooterCol({
 }) {
   return (
     <div>
-      <h3 className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-navy-900">
+      <h2 className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-navy-900">
         {title}
-      </h3>
+      </h2>
       <ul className="mt-4 space-y-2.5">
         {items.map((item) => (
           <li key={item.to}>

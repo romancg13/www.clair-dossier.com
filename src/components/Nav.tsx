@@ -64,23 +64,25 @@ export function Nav() {
     };
   }, [open]);
 
+  // Grand écran = fenêtre large ET texte qui tient : la largeur du conteneur est comparée
+  // en rem, donc un texte agrandi à 200 % passe au menu repliable au lieu de déborder.
   return (
     <header
       ref={headerRef}
-      className={`cd-nav-enter sticky top-0 z-40 transition-[background,border-color,box-shadow] duration-300 ${
+      className={`cd-nav-enter @container sticky top-0 z-40 transition-[background,border-color,box-shadow] duration-300 ${
         scrolled
           ? 'border-b hairline bg-cream-50/92 backdrop-blur-xl shadow-[0_4px_24px_rgba(13,27,61,0.05)]'
           : 'border-b border-transparent bg-cream-50/70 backdrop-blur-md'
       }`}
     >
       <div
-        className={`mx-auto flex max-w-7xl items-center gap-6 px-5 py-3.5 transition-[padding] duration-300 sm:px-8 lg:px-12 ${
+        className={`mx-auto flex max-w-7xl items-center gap-3 px-5 py-3.5 transition-[padding] duration-300 sm:px-8 lg:gap-6 lg:px-12 ${
           scrolled ? 'lg:py-2.5' : ''
         }`}
       >
         <Logo />
 
-        <nav className="ml-auto hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
+        <nav className="ml-auto hidden items-center gap-1 lg:@min-[63rem]:flex" aria-label="Navigation principale">
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.to}
@@ -97,7 +99,7 @@ export function Nav() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden items-center gap-3 lg:@min-[63rem]:flex">
           {session ? (
             <>
               <Link
@@ -134,7 +136,7 @@ export function Nav() {
         <button
           ref={burgerRef}
           type="button"
-          className="ml-auto grid h-11 w-11 place-items-center rounded-md border hairline lg:hidden"
+          className="ml-auto grid h-11 w-11 place-items-center rounded-md border hairline lg:@min-[63rem]:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
@@ -164,7 +166,7 @@ export function Nav() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-x-0 z-50 bottom-0 lg:hidden"
+            className="fixed inset-x-0 z-50 bottom-0 lg:@min-[63rem]:hidden"
             style={{ top: panelTop }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
