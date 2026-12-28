@@ -1,6 +1,6 @@
 ---
 title: "Contacter ClairDossier"
-description: "WhatsApp, email, formulaire guidé. Réponse en moyenne sous 1 h en journée."
+description: "WhatsApp, email, formulaire guidé. Réponse en journée, du lundi au vendredi."
 url: https://www.clair-dossier.com/contact/
 ---
 
@@ -10,9 +10,9 @@ Pas de formulaire en file d'attente, pas de tickets perdus. Vous écrivez, on li
 
 ## Canaux
 
-- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en moyenne sous 1 h en journée (9 h – 19 h, lundi-vendredi).
-- **Email général** : contact.clairdossier@icloud.com — réponse sous 24 h ouvrées.
-- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse sous 24 h.
+- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en journée, de 9 h à 19 h, du lundi au vendredi.
+- **Email général** : contact.clairdossier@icloud.com — réponse les jours ouvrés.
+- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse les jours ouvrés.
 - **Formulaire guidé** : https://www.clair-dossier.com/contact/
 
 ## Coordonnées de l'éditeur

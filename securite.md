@@ -96,7 +96,7 @@ Aucune lecture automatique des pièces sans acceptation expresse du titulaire du
 
 ## DPA
 
-Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com, envoi sous 24 h ouvrées. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*.
+Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*.
 
 ## Journal des changements de sécurité
 
@@ -116,7 +116,7 @@ Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@ic
 
 ## Divulgation responsable
 
-Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse sous 24 h ouvrées. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.
+Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse les jours ouvrés. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.
 
 
 ---
