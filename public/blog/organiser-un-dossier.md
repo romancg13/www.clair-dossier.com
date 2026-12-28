@@ -1,6 +1,6 @@
 ---
 title: "Organiser un dossier : une méthode simple en quatre temps"
-description: "Rassembler, nommer, dater, vérifier : la méthode pour constituer un dossier complet, avec un tableau de suivi à télécharger et un exemple par métier."
+description: "Rassembler, nommer, dater, vérifier : la méthode pour constituer un dossier complet, avec un tableau de suivi à télécharger et les pièces utiles par métier."
 date: 2026-09-18
 author: Rédaction ClairDossier
 category: Méthode

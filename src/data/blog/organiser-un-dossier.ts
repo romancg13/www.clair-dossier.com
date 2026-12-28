@@ -7,7 +7,7 @@ export const organiserUnDossier: BlogPostInput = {
   title: 'Organiser un dossier : une méthode simple en quatre temps',
   metaTitle: 'Organiser un dossier : 4 étapes et modèle gratuit',
   metaDescription:
-    'Rassembler, nommer, dater, vérifier : la méthode pour constituer un dossier complet, avec un tableau de suivi à télécharger et un exemple par métier.',
+    'Rassembler, nommer, dater, vérifier : la méthode pour constituer un dossier complet, avec un tableau de suivi à télécharger et les pièces utiles par métier.',
   summary:
     'Contrat dans un tiroir, factures dans une boîte mail, photos sur un téléphone : avant de chercher un argument, il faut retrouver ses pièces. Quatre temps suffisent pour obtenir un dossier lisible.',
   author: 'redaction',
