@@ -7,6 +7,9 @@
  * 20260915150000, 20260916120000, 20260917120000, 20260918100000 NON
  * appliquées ; seule la fonction notify-lead est déployée. Une fonction
  * écrite n'est pas un service activé : elle reste en « partiel ».
+ * Le 2026-12-28, trois points seulement ont été revus contre le site en ligne :
+ * mesure d'audience, démonstration de l'accueil, analyse automatique (pilote).
+ * Chacun porte sa date ; la date générale attend une revue complète de la liste.
  *
  * Règles de tenue :
  *  - toute évolution du produit met à jour cette liste ET la date ;
@@ -78,6 +81,17 @@ export const operational: ProductStatusEntry[] = [
     verification: '/tarifs',
   },
   {
+    label: 'Démonstration du parcours en ligne (dossier fictif)',
+    detail:
+      'L’accueil montre les cinq étapes du parcours sur un dossier fictif, sans inscription. Une démonstration accompagnée de 30 minutes se réserve sur /rendez-vous. (Constaté le 28 décembre 2026.)',
+    verification: '/',
+  },
+  {
+    label: 'Mesure d’audience sans cookie',
+    detail: 'Active sur les pages publiques, sans cookie ni bandeau. Les espaces privés ne sont pas mesurés. (Constaté le 28 décembre 2026.)',
+    verification: '/cookies',
+  },
+  {
     label: 'Pages publiques lisibles par les moteurs et les IA',
     detail:
       'Chaque page publique est servie en HTML complet (pré-rendu) ; les pages principales sont doublées d’une version .md pour les crawlers IA (llms.txt).',
@@ -112,9 +126,10 @@ export const partial: ProductStatusEntry[] = [
       'La fonction serveur de suppression est écrite, mais pas déployée à ce jour. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
   },
   {
-    label: 'Mesure d’audience sans cookie',
+    label: 'Analyse automatique des pièces (phase pilote)',
     detail:
-      'Intégration prête (aucun cookie, aucun bandeau nécessaire) ; inactive tant que le compte de mesure n’est pas ouvert.',
+      'Elle ouvre progressivement, compte par compte. Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment. Sans acceptation, aucune pièce n’est lue. Les documents générés citent leurs sources et restent à vérifier. (Ligne ajoutée le 28 décembre 2026.)',
+    verification: '/cgv (article 6)',
   },
 ];
 
@@ -132,10 +147,6 @@ export const planned: ProductStatusEntry[] = [
     label: 'Validation par un professionnel du droit (option)',
     detail:
       'Mentionnée dans certaines descriptions : non disponible à ce jour. C’est vous qui constituez et validez votre dossier ; le cadrage de cette option est en cours d’arbitrage.',
-  },
-  {
-    label: 'Démonstration produit interactive en ligne',
-    detail: 'En attendant : démonstration accompagnée sur rendez-vous (/rendez-vous).',
   },
 ];
 
