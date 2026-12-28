@@ -57,3 +57,9 @@ test('démonstration : ?segment= est appliqué après montage, valeur de la list
   assert.match(page, /value=\{segment\}/);
   assert.doesNotMatch(page, /defaultValue=\{/, 'une valeur initiale est perdue à la reprise du HTML pré-rendu');
 });
+
+test('démonstration : un nouvel essai garde le même identifiant de demande (pas de doublon)', () => {
+  assert.match(page, /const requestId = useRef\(newRequestId\(\)\);/);
+  assert.match(page, /request_id: requestId\.current,/);
+  assert.doesNotMatch(page, /requestId\.current = /);
+});

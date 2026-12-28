@@ -3,7 +3,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { Seo, breadcrumbSchema } from '../lib/seo';
 import { ArrowRightIcon, CheckIcon, WhatsAppIcon } from '../components/icons';
 import { WHATSAPP_DISPLAY, buildWhatsAppUrl } from '../lib/whatsapp';
-import { prospectCaptureEnabled, submitProspect } from '../lib/prospects';
+import { newRequestId, prospectCaptureEnabled, submitProspect } from '../lib/prospects';
 import { DEMO_ERROR_TEXT, checkDemoDraft, montrerChamp, type DemoField } from '../lib/contact-demande';
 import { trackEvent } from '../lib/analytics';
 
@@ -46,6 +46,8 @@ export function RendezVous() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const mountedAt = useRef(Date.now());
+  // Idempotence : un nouvel essai après une réponse perdue ne crée pas de seconde demande.
+  const requestId = useRef(newRequestId());
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
 
   const [segment, setSegment] = useState('autre');
@@ -93,6 +95,7 @@ export function RendezVous() {
       referrer: document.referrer || undefined,
       elapsed_ms: Date.now() - mountedAt.current,
       website: String(data.get('website') ?? ''),
+      request_id: requestId.current,
     });
     if (res.ok) {
       trackEvent('demande_demo', { canal: 'rendez-vous' });
