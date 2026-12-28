@@ -12,9 +12,9 @@ export const organiserUnDossier: BlogPostInput = {
     'Contrat dans un tiroir, factures dans une boîte mail, photos sur un téléphone : avant de chercher un argument, il faut retrouver ses pièces. Quatre temps suffisent pour obtenir un dossier lisible.',
   author: 'redaction',
   date: '2026-09-18',
-  updated: '2026-12-28',
+  updated: '2026-12-29',
   revisionNote:
-    'Ajout d’une réponse courte, d’un modèle de tableau de suivi à télécharger, d’exemples par métier et de deux questions fréquentes.',
+    'Ajout d’une réponse courte, d’un modèle de tableau de suivi à télécharger, des pièces utiles par métier et de deux questions fréquentes. Valeur des copies numériques précisée.',
   reviewBy: '2027-09-18',
   category: 'Méthode',
   tags: ['organisation', 'dossier', 'méthode', 'classement'],
@@ -60,12 +60,12 @@ export const organiserUnDossier: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Relisez la chronologie : chaque ligne importante a-t-elle sa pièce ? Les trous désignent les documents à demander, comme un relevé, une attestation ou la copie d'un courrier envoyé. Gardez ensuite une sauvegarde sur un second support : le guide de la sécurité des données personnelles de la CNIL consacre une fiche aux sauvegardes.",
+        "Relisez la chronologie : chaque ligne importante a-t-elle sa pièce ? Les trous désignent les documents à demander, comme un relevé, une attestation ou la copie d'un courrier envoyé. Gardez ensuite une sauvegarde sur un second support : la CNIL conseille d'en garder au moins une dans un lieu différent.",
     },
     {
       type: 'p',
       text:
-        "Une copie numérique a de la valeur : l'écrit électronique a la même force probante que le papier, à condition que son auteur puisse être identifié et que son intégrité soit garantie (article 1366 du code civil). En cas de doute, gardez aussi l'original.",
+        "Un document électronique a la même force probante que le papier, à condition que son auteur puisse être identifié et que son intégrité soit garantie (article 1366 du code civil). Le scan ou la photo d'un papier n'est, lui, qu'une copie : il ne vaut preuve que s'il est fiable, et l'original peut être demandé s'il existe encore (article 1379). Numérisez, mais gardez vos originaux.",
     },
     { type: 'h2', text: 'Le modèle de tableau de suivi, à télécharger' },
     {
@@ -132,7 +132,7 @@ export const organiserUnDossier: BlogPostInput = {
     'Rassemblez tout au même endroit avant de trier.',
     'Nommez chaque fichier « date_nature_émetteur », avec la date au format année-mois-jour.',
     'Une chronologie d’une page : une ligne par événement, avec la pièce qui le prouve.',
-    'Repérez les trous, complétez, puis sauvegardez sur un second support.',
+    'Repérez les trous, complétez, puis sauvegardez sur un second support, sans jeter les originaux.',
   ],
   faq: [
     {
@@ -152,6 +152,6 @@ export const organiserUnDossier: BlogPostInput = {
       a: "Cela dépend de leur nature : voir notre article sur la conservation des documents, qui reprend les durées publiées par l'administration et les textes de référence.",
     },
   ],
-  sources: [SRC.cpc9, SRC.codeCivil1366, SRC.cnilGuideSecurite2024],
+  sources: [SRC.cpc9, SRC.codeCivil1366, SRC.spOriginalCopie, SRC.cnilSauvegarder],
   relatedSlugs: ['conservation-documents', 'preparer-rendez-vous-avocat', 'kit-documentaire-checklists'],
 };

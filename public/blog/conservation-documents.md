@@ -67,7 +67,7 @@ En principe oui : l'écrit électronique a la même force probante que l'écrit 
 
 ### Faut-il garder l'original papier après l'avoir numérisé ?
 
-Pour les documents à conserver sans limite (titre de propriété, livret de famille) et en cas de doute, gardez l'original. Pour les autres, une copie numérique fidèle et bien conservée est souvent suffisante, sous les conditions de l'article 1366 du code civil.
+C'est ce que conseille l'administration. Un document numérisé n'est qu'une copie : il ne vaut preuve que s'il est fiable, et l'original peut être demandé s'il existe encore (article 1379 du code civil).
 
 ## Articles liés
 

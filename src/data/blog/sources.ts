@@ -18,13 +18,31 @@ export const SRC = {
     label: 'Aide juridictionnelle lors d’une procédure en France',
     url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F18074',
     publisher: 'Service-Public.gouv.fr',
-    checkedAt: '2026-12-28',
+    checkedAt: '2026-12-29',
   },
   avocatGratuit: {
     label: 'Comment consulter gratuitement un avocat ?',
     url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F20706',
     publisher: 'Service-Public.gouv.fr',
-    checkedAt: '2026-12-28',
+    checkedAt: '2026-12-29',
+  },
+  honorairesAvocat: {
+    label: 'Comment un avocat est-il rémunéré ?',
+    url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F15018',
+    publisher: 'Service-Public.gouv.fr',
+    checkedAt: '2026-12-29',
+  },
+  spPreuve: {
+    label: 'Quels sont les modes de preuve dans un procès civil ?',
+    url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1800',
+    publisher: 'Service-Public.gouv.fr',
+    checkedAt: '2026-12-29',
+  },
+  spOriginalCopie: {
+    label: 'Faut-il conserver l’original papier ou électronique d’un document ? (articles 1366 et 1379 du code civil)',
+    url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F31215',
+    publisher: 'Service-Public.gouv.fr',
+    checkedAt: '2026-12-29',
   },
   codeCivil2224: {
     label: 'Code civil, article 2224 (prescription de droit commun : 5 ans)',
@@ -80,12 +98,6 @@ export const SRC = {
     publisher: LEGIFRANCE,
     checkedAt: CHECKED,
   },
-  cpc750_1: {
-    label: 'Code de procédure civile, article 750-1 (tentative préalable de résolution amiable)',
-    url: 'https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000039501708/',
-    publisher: LEGIFRANCE,
-    checkedAt: CHECKED,
-  },
   cpceL100: {
     label: 'Code des postes et des communications électroniques, article L. 100 (lettre recommandée électronique)',
     url: 'https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000033207397/',
@@ -126,7 +138,7 @@ export const SRC = {
     label: 'Conciliateur de justice',
     url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1736',
     publisher: 'Service-public.fr',
-    checkedAt: CHECKED,
+    checkedAt: '2026-12-29',
   },
   cnilRgpdChap1: {
     label: 'RGPD, chapitre 1 — article 2 (champ d’application matériel)',
@@ -175,6 +187,12 @@ export const SRC = {
     url: 'https://www.cnil.fr/fr/guide-de-la-securite-des-donnees-personnelles-nouvelle-edition-2024',
     publisher: CNIL,
     checkedAt: CHECKED,
+  },
+  cnilSauvegarder: {
+    label: 'Sécurité : sauvegarder (guide de la sécurité des données personnelles)',
+    url: 'https://www.cnil.fr/fr/securite-sauvegarder',
+    publisher: CNIL,
+    checkedAt: '2026-12-29',
   },
   cnbIaGenerative: {
     label: 'Le CNB accompagne la profession dans l’utilisation de l’IA générative',

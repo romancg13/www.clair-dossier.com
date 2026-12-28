@@ -36,9 +36,9 @@ Sur une page, listez les événements dans l'ordre : une ligne par événement, 
 
 ## 4. Vérifier et sécuriser
 
-Relisez la chronologie : chaque ligne importante a-t-elle sa pièce ? Les trous désignent les documents à demander, comme un relevé, une attestation ou la copie d'un courrier envoyé. Gardez ensuite une sauvegarde sur un second support : le guide de la sécurité des données personnelles de la CNIL consacre une fiche aux sauvegardes.
+Relisez la chronologie : chaque ligne importante a-t-elle sa pièce ? Les trous désignent les documents à demander, comme un relevé, une attestation ou la copie d'un courrier envoyé. Gardez ensuite une sauvegarde sur un second support : la CNIL conseille d'en garder au moins une dans un lieu différent.
 
-Une copie numérique a de la valeur : l'écrit électronique a la même force probante que le papier, à condition que son auteur puisse être identifié et que son intégrité soit garantie (article 1366 du code civil). En cas de doute, gardez aussi l'original.
+Un document électronique a la même force probante que le papier, à condition que son auteur puisse être identifié et que son intégrité soit garantie (article 1366 du code civil). Le scan ou la photo d'un papier n'est, lui, qu'une copie : il ne vaut preuve que s'il est fiable, et l'original peut être demandé s'il existe encore (article 1379). Numérisez, mais gardez vos originaux.
 
 ## Le modèle de tableau de suivi, à télécharger
 
@@ -87,7 +87,7 @@ Un tableur convient quand vous avez peu de dossiers. Ensuite, les fichiers et le
 - Rassemblez tout au même endroit avant de trier.
 - Nommez chaque fichier « date_nature_émetteur », avec la date au format année-mois-jour.
 - Une chronologie d’une page : une ligne par événement, avec la pièce qui le prouve.
-- Repérez les trous, complétez, puis sauvegardez sur un second support.
+- Repérez les trous, complétez, puis sauvegardez sur un second support, sans jeter les originaux.
 
 ## Questions liées
 

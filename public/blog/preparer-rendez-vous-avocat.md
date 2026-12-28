@@ -16,7 +16,7 @@ url: https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/
 
 Pour préparer un rendez-vous avec un avocat, apportez une pièce d'identité, les documents liés à l'affaire classés par date, une chronologie d'une page et trois questions écrites. Prévoyez des copies et gardez vos originaux. La liste et les huit étapes ci-dessous vous guident.
 
-Le premier rendez-vous avec un avocat est un moment précieux : il fixe souvent la stratégie de votre dossier. Son tarif est fixé par chaque avocat ; demandez-le lors de la prise de rendez-vous. Si vous arrivez avec des pièces en désordre, une partie de l'entretien servira à reconstituer ce que vous auriez pu apporter clé en main.
+Le premier rendez-vous avec un avocat est un moment précieux : il fixe souvent la stratégie de votre dossier. L'avocat fixe librement ses honoraires, en accord avec vous : demandez le prix de la consultation à la prise de rendez-vous. Si vous arrivez avec des pièces en désordre, une partie de l'entretien servira à reconstituer ce que vous auriez pu apporter clé en main.
 
 Cette préparation n'est pas une perte de temps : c'est un investissement. Un peu de travail la veille libère l'entretien pour l'essentiel. Voici les huit étapes que nous recommandons avant un premier rendez-vous.
 
@@ -48,7 +48,7 @@ Sur une feuille A4, tracez une ligne. Aux extrémités, les deux dates limites d
 
 ### 3. Lister les évènements oraux non documentés
 
-L'appel téléphonique du chef RH en mars. La conversation dans le bureau du voisin en juillet. Ces évènements oraux comptent — ils peuvent être prouvés par témoignage ou pas du tout, mais ils éclairent le contexte. Datez-les aussi précisément que possible (semaine, mois) et notez qui était présent.
+L'appel téléphonique du chef RH en mars. La conversation dans le bureau du voisin en juillet. Ces évènements oraux comptent : un SMS, un e-mail ou l'attestation d'une personne présente peut parfois les confirmer, et ils éclairent le contexte. Datez-les aussi précisément que possible (semaine, mois) et notez qui était présent.
 
 ### 4. Identifier la partie adverse et ses obligations
 
@@ -56,7 +56,7 @@ Qui est en face ? Une personne physique, une société, une administration ? Que
 
 ### 5. Quantifier l'enjeu financier
 
-Quelle somme est en jeu ? Indemnité contestée, loyer impayé, préjudice à chiffrer ? Même une fourchette grossière aide l'avocat à proposer une stratégie proportionnée. Bon à savoir : pour une demande en paiement n'excédant pas 5 000 euros, une tentative de résolution amiable (conciliation, médiation ou procédure participative) est en principe exigée avant de saisir le juge, sauf exceptions (article 750-1 du code de procédure civile).
+Quelle somme est en jeu ? Indemnité contestée, loyer impayé, préjudice à chiffrer ? Même une fourchette grossière aide l'avocat à proposer une stratégie proportionnée. Bon à savoir : pour une demande en paiement n'excédant pas 5 000 euros, une tentative de résolution amiable (conciliation, médiation ou procédure participative) est en principe exigée avant de saisir le tribunal judiciaire, sauf exceptions (article 750-1 du code de procédure civile).
 
 ### 6. Préparer trois questions claires
 
@@ -72,7 +72,9 @@ Un exemplaire que vous gardez, un que vous laissez à l'avocat. Si tout est num�
 
 ## Consultation payante, assurance, aides : que vérifier ?
 
-Trois pistes à vérifier avant le rendez-vous. Votre contrat d'assurance peut comporter une garantie de protection juridique : consultez ses conditions et ses plafonds. L'aide juridictionnelle peut couvrir tout ou partie des frais de justice, sous conditions, si une assurance ne les prend pas déjà en charge. Enfin, des consultations gratuites existent, par exemple dans les points-justice ou lors de permanences organisées par des barreaux. Les fiches officielles sont citées en bas de page.
+Trois pistes à vérifier avant le rendez-vous. Votre contrat d'assurance peut comporter une garantie de protection juridique : consultez ses conditions et ses plafonds. L'aide juridictionnelle peut couvrir tout ou partie des frais de justice, selon vos ressources et votre patrimoine, si une assurance ne les prend pas déjà en charge ; ses plafonds peuvent changer d'une année à l'autre, consultez les montants en vigueur. Enfin, une première consultation gratuite est possible, par exemple dans un point-justice ou lors d'une permanence organisée par un barreau ; la suite est payante, sauf prise en charge par une aide ou une assurance.
+
+Si l'avocat vous accompagne ensuite, une convention d'honoraires précise le montant ou le mode de calcul de ses honoraires et les frais envisagés. Elle est obligatoire, sauf urgence, force majeure ou aide juridictionnelle totale. Les fiches officielles sont citées en bas de page.
 
 > **Note —** Une consultation préparée laisse plus de temps pour parler stratégie, suites possibles et honoraires.
 
@@ -91,7 +93,7 @@ Cela varie selon l'avocat et la complexité du dossier. Demandez la durée prév
 
 ### Faut-il payer le premier rendez-vous ?
 
-En général oui, sauf mention contraire. Le tarif est fixé par l'avocat : demandez-le à la prise de rendez-vous. Des consultations gratuites existent aussi, notamment dans les points-justice et lors de permanences de barreaux.
+Cela dépend de l'avocat, qui fixe librement ses honoraires en accord avec vous : demandez le prix à la prise de rendez-vous. Une première consultation gratuite est aussi possible, notamment dans un point-justice ou lors d'une permanence organisée par un barreau.
 
 ### Faut-il apporter les originaux ou des copies ?
 
