@@ -293,7 +293,7 @@ export function Contact() {
                 Contact
               </p>
               <h1 className="mt-4 font-display text-5xl font-semibold leading-[1.05] text-navy-900 sm:text-6xl">
-                Une réponse sur WhatsApp, dans l'heure.
+                Écrivez-nous sur WhatsApp.
               </h1>
               <p className="mt-5 max-w-md text-base leading-relaxed text-slate-500">
                 Pas de formulaire en file d'attente, pas de tickets perdus. Vous écrivez,
@@ -318,7 +318,7 @@ export function Contact() {
                     {WHATSAPP_DISPLAY}
                   </p>
                   <p className="mt-2 text-sm text-slate-500">
-                    Réponse en moyenne sous 1 h en journée (9 h – 19 h, lundi-vendredi).
+                    Réponse en journée, de 9 h à 19 h, du lundi au vendredi.
                   </p>
                   <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 transition-colors group-hover:text-gold-700">
                     Ouvrir une conversation
@@ -338,7 +338,7 @@ export function Contact() {
                   label="Email"
                   value="contact.clairdossier@icloud.com"
                   href="mailto:contact.clairdossier@icloud.com"
-                  detail="Demandes générales, devis, et divulgation responsable de vulnérabilités — réponse sous 24 h ouvrées"
+                  detail="Demandes générales, devis, et divulgation responsable de vulnérabilités — réponse les jours ouvrés"
                 />
                 <ContactInfo
                   label="Siège"

@@ -101,3 +101,11 @@ test('champ fautif : focus sans défilement du navigateur, puis champ amené au 
   assert.equal(appels.length, 2);
   for (const page of ['Contact', 'RendezVous']) assert.match(readFileSync(new URL(`../src/pages/${page}.tsx`, import.meta.url), 'utf8'), /montrerChamp\(form, firstInvalid\)/);
 });
+
+// Tarifs (page gelée) garde ses délais tant que le propriétaire n'a pas donné d'instruction écrite.
+test('contact, sécurité : aucun délai de réponse chiffré tant que rien ne le mesure', () => {
+  for (const f of ['src/pages/Contact.tsx', 'src/pages/Security.tsx', 'public/contact.md', 'public/index.md', 'public/securite.md']) {
+    const texte = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    assert.doesNotMatch(texte, /dans l['’]heure|sous (?:1|24|48) h/, f);
+  }
+});

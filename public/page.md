@@ -123,8 +123,8 @@ ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.
 
 ## Contact
 
-- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en moyenne sous 1 h en journée)
-- Email : contact.clairdossier@icloud.com (réponse sous 24 h ouvrées)
+- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en journée, du lundi au vendredi)
+- Email : contact.clairdossier@icloud.com (réponse les jours ouvrés)
 - Sécurité (divulgation responsable) : contact.clairdossier@icloud.com
 - Formulaire : https://www.clair-dossier.com/contact/
 

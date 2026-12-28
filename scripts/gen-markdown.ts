@@ -157,8 +157,8 @@ function generateHome(): void {
 
   lines.push('## Contact');
   lines.push('');
-  lines.push('- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en moyenne sous 1 h en journée)');
-  lines.push('- Email : contact.clairdossier@icloud.com (réponse sous 24 h ouvrées)');
+  lines.push('- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en journée, du lundi au vendredi)');
+  lines.push('- Email : contact.clairdossier@icloud.com (réponse les jours ouvrés)');
   lines.push('- Sécurité (divulgation responsable) : contact.clairdossier@icloud.com');
   lines.push(`- Formulaire : ${pageUrl('/contact')}`);
   lines.push(footer('/'));
@@ -484,7 +484,7 @@ function generateSecurity(): void {
   lines.push('## DPA');
   lines.push('');
   lines.push(
-    "Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com, envoi sous 24 h ouvrées. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*."
+    "Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*."
   );
   lines.push('');
   lines.push('## Journal des changements de sécurité');
@@ -502,7 +502,7 @@ function generateSecurity(): void {
   lines.push('## Divulgation responsable');
   lines.push('');
   lines.push(
-    'Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse sous 24 h ouvrées. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.'
+    'Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse les jours ouvrés. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.'
   );
   lines.push('');
   lines.push(footer(path));
@@ -515,7 +515,7 @@ function generateContact(): void {
   const lines: string[] = [
     '---',
     'title: "Contacter ClairDossier"',
-    'description: "WhatsApp, email, formulaire guidé. Réponse en moyenne sous 1 h en journée."',
+    'description: "WhatsApp, email, formulaire guidé. Réponse en journée, du lundi au vendredi."',
     `url: ${pageUrl(path)}`,
     '---',
     '',
@@ -525,9 +525,9 @@ function generateContact(): void {
     '',
     '## Canaux',
     '',
-    '- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en moyenne sous 1 h en journée (9 h – 19 h, lundi-vendredi).',
-    '- **Email général** : contact.clairdossier@icloud.com — réponse sous 24 h ouvrées.',
-    '- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse sous 24 h.',
+    '- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en journée, de 9 h à 19 h, du lundi au vendredi.',
+    '- **Email général** : contact.clairdossier@icloud.com — réponse les jours ouvrés.',
+    '- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse les jours ouvrés.',
     `- **Formulaire guidé** : ${pageUrl('/contact')}`,
     '',
     '## Coordonnées de l\'éditeur',

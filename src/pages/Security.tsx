@@ -550,7 +550,7 @@ export function Security() {
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-500">
                 Écrivez-nous : le DPA vous est envoyé par e-mail, sans qualification
-                préalable, sous 24 h ouvrées. Le téléchargement direct depuis cette page
+                préalable. Le téléchargement direct depuis cette page
                 est en préparation. <TodoBadge />
               </p>
             </div>
