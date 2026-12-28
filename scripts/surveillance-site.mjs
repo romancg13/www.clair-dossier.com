@@ -7,6 +7,7 @@
  * L'état du moteur IA est rapporté sans jamais faire échouer le contrôle.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
+import { verdictVersion } from './surveillance-version.mjs';
 
 const SITE = 'https://www.clair-dossier.com';
 const SUPABASE = 'https://buzgokfmxpmyceppvjpp.supabase.co';
@@ -55,14 +56,21 @@ if (process.env.GITHUB_TOKEN && process.env.GITHUB_REPOSITORY) {
 const version = await get(`${SITE}/version.json?t=${Date.now()}`).then((r) => r?.json()).catch(() => null);
 if (version?.commit) {
   const attendu = process.env.GITHUB_SHA;
-  // Vercel est déployé à la main (deploy/vercel-production/deployer.sh) : main en avance depuis plus de 24 h = oubli.
-  const mainDate = attendu && process.env.GITHUB_TOKEN && process.env.GITHUB_REPOSITORY
-    ? await get(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/commits/${attendu}`, { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } }).then((r) => r?.json()).then((c) => c?.commit?.committer?.date).catch(() => null)
-    : null;
-  const retard = mainDate ? (Date.now() - Date.parse(mainDate)) / 3_600_000 : 0;
-  if (attendu && version.commit !== attendu && retard > 24) ko(`version servie ${version.commit.slice(0, 7)} ≠ main ${attendu.slice(0, 7)} depuis ${Math.round(retard)} h : redéployer avec deploy/vercel-production/deployer.sh --production`);
-  else if (attendu && version.commit !== attendu) info(`version servie ${version.commit.slice(0, 7)} ≠ main ${attendu.slice(0, 7)} (déploiement en attente)`);
-  else ok(`version servie ${version.commit.slice(0, 7)} (construite le ${version.builtAt}, hébergeur ${version.hebergeur ?? 'non indiqué'})`);
+  ok(`version servie ${version.commit.slice(0, 7)} (construite le ${version.builtAt}, hébergeur ${version.hebergeur ?? 'non indiqué'})`);
+  // Vercel est déployé à la main, parfois depuis une branche de livraison : voir surveillance-version.mjs.
+  if (attendu && process.env.GITHUB_TOKEN && process.env.GITHUB_REPOSITORY) {
+    const lire = (chemin) => get(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/${chemin}`, { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } });
+    const mainDate = await lire(`commits/${attendu}`).then((r) => r?.json()).then((c) => c?.commit?.committer?.date).catch(() => null);
+    const res = await lire(`compare/${encodeURIComponent(version.commit)}...${attendu}`);
+    const verdict = verdictVersion({
+      servie: version.commit,
+      main: attendu,
+      retard: mainDate ? (Date.now() - Date.parse(mainDate)) / 3_600_000 : 0,
+      statut: res?.status ?? 0,
+      compare: await res?.json().catch(() => null),
+    });
+    ({ ok, info, ko })[verdict.niveau](verdict.message);
+  }
 }
 
 // 2. Paiements gelés : aucun lien de paiement inattendu sur le site public
