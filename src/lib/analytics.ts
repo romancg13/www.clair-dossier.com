@@ -34,6 +34,11 @@ export type AnalyticsEvent =
   | 'demo_produit_ouverte'
   | 'demo_produit_terminee'
   | 'debut_checkout'
+  /**
+   * Clic vers WhatsApp ou l'e-mail depuis /rendez-vous (formulaire inactif en production).
+   * Une intention, pas une demande reçue : ne jamais l'additionner à demande_demo.
+   */
+  | 'clic_rendez_vous'
   /** Clic de l'encart partenaire vers le formulaire ClairNova (campagne DROIT10_2026, src/data/campagnes.ts). */
   | 'clic_clairnova_droit10';
 

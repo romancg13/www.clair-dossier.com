@@ -152,6 +152,7 @@ export function RendezVous() {
                 </p>
                 <a
                   href={buildWhatsAppUrl(WHATSAPP_RDV_MESSAGE)}
+                  onClick={() => trackEvent('clic_rendez_vous', { canal: 'whatsapp' })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center gap-3 text-sm font-medium text-navy-900"
@@ -164,7 +165,7 @@ export function RendezVous() {
                 </a>
                 <p className="text-sm text-slate-500">
                   Ou par e-mail :{' '}
-                  <a href="mailto:contact.clairdossier@icloud.com" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  <a href="mailto:contact.clairdossier@icloud.com" onClick={() => trackEvent('clic_rendez_vous', { canal: 'email' })} className="border-b hairline-gold text-navy-900 hover:text-gold-700">
                     contact.clairdossier@icloud.com
                   </a>
                 </p>
@@ -311,6 +312,7 @@ export function RendezVous() {
                     </p>
                     <a
                       href={buildWhatsAppUrl(WHATSAPP_RDV_MESSAGE)}
+                      onClick={() => trackEvent('clic_rendez_vous', { canal: 'whatsapp' })}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="sheen mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold transition-all duration-200 hover:-translate-y-0.5"
@@ -320,6 +322,7 @@ export function RendezVous() {
                     </a>
                     <a
                       href={`mailto:contact.clairdossier@icloud.com?subject=${encodeURIComponent('Demande de démonstration ClairDossier')}&body=${encodeURIComponent(WHATSAPP_RDV_MESSAGE)}`}
+                      onClick={() => trackEvent('clic_rendez_vous', { canal: 'email' })}
                       className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-navy-900 px-6 py-3.5 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
                     >
                       Proposer mes créneaux par e-mail
