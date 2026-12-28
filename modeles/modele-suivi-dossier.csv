@@ -1,0 +1,7 @@
+﻿N°;Date;Nature;Objet;Interlocuteur;Nom du fichier;État;Prochaine action;Remarque
+1;2026-01-10;Pièce;Devis signé;Client Martin;2026-01-10_devis-signe_client-martin.pdf;Classée;—;Exemple fictif, à remplacer
+2;2026-01-26;Événement;Fin des travaux, photos prises;Sonia;2026-01-26_photos-fin-travaux.pdf;Prouvé;—;Exemple fictif, à remplacer
+3;2026-01-28;Pièce;Facture de solde;Sonia;2026-01-28_facture-solde_client-martin.pdf;Classée;—;Exemple fictif, à remplacer
+4;2026-02-12;Événement;Relance par téléphone;Client Martin;;Sans preuve;Retrouver le SMS de confirmation;Exemple fictif, à remplacer
+5;;Pièce;Procès-verbal de réception signé;Client Martin;;Manquante;Demander une copie;Exemple fictif, à remplacer
+6;2026-02-28;Échéance;Paiement prévu sur la facture;Client Martin;2026-01-28_facture-solde_client-martin.pdf;À venir;Vérifier le relevé bancaire;Exemple fictif, à remplacer
