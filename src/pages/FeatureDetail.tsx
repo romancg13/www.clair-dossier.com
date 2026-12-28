@@ -1,7 +1,7 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Seo, breadcrumbSchema } from '../lib/seo';
 import { Reveal } from '../components/primitives/Reveal';
-import { LEGACY_FEATURE_SLUGS, features, getFeatureBySlug, getFeatureGroup } from '../data/features';
+import { LEGACY_FEATURE_SLUGS, getFeatureBySlug, getFeatureGroup, nextFeatures } from '../data/features';
 import { FEATURE_ICONS, ArrowRightIcon, CheckIcon } from '../components/icons';
 import { NotFound } from './NotFound';
 import { useAuth } from '../lib/auth';
@@ -21,12 +21,7 @@ export function FeatureDetail() {
 
   const Icon = FEATURE_ICONS[feature.icon];
   const group = getFeatureGroup(feature.group);
-  // Fiches du même groupe d'abord, puis les suivantes dans l'ordre du catalogue.
-  const others = features.filter((f) => f.slug !== feature.slug);
-  const related = [
-    ...others.filter((f) => f.group === feature.group),
-    ...others.filter((f) => f.group !== feature.group),
-  ].slice(0, 3);
+  const related = nextFeatures(feature.slug);
 
   return (
     <>
@@ -121,6 +116,18 @@ export function FeatureDetail() {
               Essayer maintenant
               <ArrowRightIcon width={14} height={14} strokeWidth={2} />
             </Link>
+            <ul className="mt-5 space-y-3 border-t hairline pt-5 text-sm font-medium">
+              <li>
+                <Link to="/#demonstration" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  Voir la démonstration en ligne
+                </Link>
+              </li>
+              <li>
+                <Link to="/blog/organiser-un-dossier/" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  Modèle gratuit de suivi de dossier
+                </Link>
+              </li>
+            </ul>
           </aside>
         </div>
       </Reveal>

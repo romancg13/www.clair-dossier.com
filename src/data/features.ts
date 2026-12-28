@@ -331,6 +331,15 @@ export function getFeatureBySlug(
   return features.find((f) => f.slug === slug);
 }
 
+/**
+ * Trois fiches suivantes du catalogue, en boucle : chaque fiche reçoit ainsi
+ * exactement trois liens (certaines n'en recevaient aucun des autres fiches).
+ */
+export function nextFeatures(slug: string): Feature[] {
+  const i = features.findIndex((f) => f.slug === slug);
+  return [1, 2, 3].map((n) => features[(i + n) % features.length]);
+}
+
 /** Les quatre groupes, dans l'ordre, chacun avec ses fiches (ordre de `features`). */
 export function featuresByGroup(): Array<FeatureGroup & { features: Feature[] }> {
   return FEATURE_GROUPS.map((g) => ({
