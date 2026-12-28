@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { blogPosts } from '../src/data/blog/index';
 import type { BlogContentBlock, BlogPost } from '../src/data/blog/types';
 import { homeFaq } from '../src/data/faq';
+import { MODELE_SUIVI_FICHIER, modeleSuiviCsv } from '../src/data/modele-suivi';
 import { features, featuresByGroup, type Feature } from '../src/data/features';
 import { legalPages, type LegalPage } from '../src/data/legal';
 import {
@@ -180,6 +181,11 @@ function renderBlogContent(blocks: BlogContentBlock[]): string {
       }
       if (b.type === 'list') return b.items.map((i) => `- ${i}`).join('\n');
       if (b.type === 'callout') return `> **Note —** ${b.text}`;
+      if (b.type === 'table') {
+        const row = (c: string[]) => `| ${c.join(' | ')} |`;
+        return [`*${b.caption}*`, '', row(b.head), row(b.head.map(() => '---')), ...b.rows.map(row)].join('\n');
+      }
+      if (b.type === 'links') return b.items.map((i) => `- [${i.label}](${SITE}${i.to}) — ${i.text}`).join('\n');
       return '';
     })
     .join('\n\n');
@@ -583,6 +589,9 @@ function main(): void {
   generateHome();
   generateBlogIndex();
   for (const p of blogPosts) generateBlogPost(p);
+  // Écrit tel quel : write() retirerait la marque UTF-8 dont Excel a besoin.
+  mkdirSync(join(PUBLIC_DIR, dirname(MODELE_SUIVI_FICHIER)), { recursive: true });
+  writeFileSync(join(PUBLIC_DIR, MODELE_SUIVI_FICHIER), modeleSuiviCsv(), 'utf-8');
   generateFeaturesIndex();
   for (const f of features) generateFeature(f);
   generatePricing();

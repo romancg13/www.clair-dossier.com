@@ -20,7 +20,7 @@ Lire : https://www.clair-dossier.com/blog/kit-documentaire-checklists/ · Markdo
 
 ### Organiser un dossier : une méthode simple en quatre temps
 
-*18 septembre 2026 — 3 min — Méthode*
+*18 septembre 2026 — 6 min — Méthode*
 
 Contrat dans un tiroir, factures dans une boîte mail, photos sur un téléphone : avant de chercher un argument, il faut retrouver ses pièces. Quatre temps suffisent pour obtenir un dossier lisible.
 
@@ -28,7 +28,7 @@ Lire : https://www.clair-dossier.com/blog/organiser-un-dossier/ · Markdown : ht
 
 ### Préparer son rendez-vous avocat : la checklist en 8 étapes
 
-*20 mai 2026 — 4 min — Méthode*
+*20 mai 2026 — 6 min — Méthode*
 
 Une consultation chez un avocat a un coût. La passer à reconstruire votre chronologie ou à chercher une facture, c'est du temps perdu. Voici les huit étapes qui transforment un premier rendez-vous brouillon en consultation efficace.
 

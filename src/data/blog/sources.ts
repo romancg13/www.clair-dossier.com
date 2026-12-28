@@ -1,6 +1,6 @@
 /**
  * Sources officielles du Journal — chaque lien a été ouvert et son contenu
- * vérifié à la date `checkedAt` (consultation du 2026-09-18). Toute nouvelle
+ * vérifié à la date `checkedAt` (2026-09-18 sauf mention contraire). Toute nouvelle
  * source doit être vérifiée de la même façon avant d'être ajoutée ici.
  *
  * Note : entreprendre.service-public.fr et service-public.fr servent
@@ -14,6 +14,18 @@ const LEGIFRANCE = 'Légifrance';
 const CNIL = 'CNIL';
 
 export const SRC = {
+  aideJuridictionnelle: {
+    label: 'Aide juridictionnelle lors d’une procédure en France',
+    url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F18074',
+    publisher: 'Service-Public.gouv.fr',
+    checkedAt: '2026-12-28',
+  },
+  avocatGratuit: {
+    label: 'Comment consulter gratuitement un avocat ?',
+    url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F20706',
+    publisher: 'Service-Public.gouv.fr',
+    checkedAt: '2026-12-28',
+  },
   codeCivil2224: {
     label: 'Code civil, article 2224 (prescription de droit commun : 5 ans)',
     url: 'https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000019017112',

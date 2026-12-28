@@ -4,16 +4,16 @@ import type { BlogPostInput } from './types';
 export const preparerRendezVousAvocat: BlogPostInput = {
   slug: 'preparer-rendez-vous-avocat',
   title: "Préparer son rendez-vous avocat : la checklist en 8 étapes",
-  metaTitle: "Préparer son rendez-vous avocat en 8 étapes",
+  metaTitle: "Préparer son rendez-vous avocat : les documents",
   metaDescription:
-    "Une consultation se prépare : les 8 étapes pour arriver chez votre avocat avec vos pièces réunies, une chronologie des faits et trois questions claires.",
+    "Quels documents apporter à un premier rendez-vous avec un avocat, comment les classer et quoi demander : la liste des pièces et la méthode en 8 étapes.",
   summary:
     "Une consultation chez un avocat a un coût. La passer à reconstruire votre chronologie ou à chercher une facture, c'est du temps perdu. Voici les huit étapes qui transforment un premier rendez-vous brouillon en consultation efficace.",
   author: 'redaction',
   date: '2026-05-20',
-  updated: '2026-09-18',
+  updated: '2026-12-28',
   revisionNote:
-    "Tarifs et durées non sourcés retirés, conseils de transmission des pièces corrigés, rappel de l'article 750-1 du code de procédure civile ajouté.",
+    "Ajout d'une réponse courte, de la liste des documents à apporter et des aides possibles pour payer la consultation, avec leurs sources officielles.",
   reviewBy: '2027-09-18',
   category: 'Méthode',
   tags: ['rendez-vous', 'méthode', 'consultation', 'préparation'],
@@ -23,12 +23,41 @@ export const preparerRendezVousAvocat: BlogPostInput = {
     {
       type: 'p',
       text:
+        "Pour préparer un rendez-vous avec un avocat, apportez une pièce d'identité, les documents liés à l'affaire classés par date, une chronologie d'une page et trois questions écrites. Prévoyez des copies et gardez vos originaux. La liste et les huit étapes ci-dessous vous guident.",
+    },
+    {
+      type: 'p',
+      text:
         "Le premier rendez-vous avec un avocat est un moment précieux : il fixe souvent la stratégie de votre dossier. Son tarif est fixé par chaque avocat ; demandez-le lors de la prise de rendez-vous. Si vous arrivez avec des pièces en désordre, une partie de l'entretien servira à reconstituer ce que vous auriez pu apporter clé en main.",
     },
     {
       type: 'p',
       text:
         "Cette préparation n'est pas une perte de temps : c'est un investissement. Un peu de travail la veille libère l'entretien pour l'essentiel. Voici les huit étapes que nous recommandons avant un premier rendez-vous.",
+    },
+    { type: 'h2', text: 'Quels documents apporter ?' },
+    {
+      type: 'p',
+      text:
+        "Cette liste couvre les cas les plus courants. Elle ne remplace pas les consignes du cabinet : demandez, à la prise de rendez-vous, s'il faut d'autres pièces et s'il souhaite les recevoir à l'avance.",
+    },
+    {
+      type: 'list',
+      items: [
+        "Votre pièce d'identité ; pour une entreprise, un extrait Kbis ou un justificatif d'immatriculation.",
+        "Le document de départ : contrat, bail, devis signé, règlement ou décision contestée.",
+        "Les échanges : courriers, e-mails enregistrés en PDF, messages, avec leur date.",
+        "Les preuves de paiement ou d'impayé : factures, relevés, avis de virement.",
+        "Tout acte ou courrier officiel reçu, avec son enveloppe ou sa date de réception.",
+        "Vos contrats d'assurance (habitation, auto, professionnelle), pour vérifier une garantie de protection juridique.",
+        "La chronologie des faits et vos trois questions, sur une page chacune.",
+      ],
+    },
+    {
+      type: 'links',
+      items: [
+        { to: '/blog/organiser-un-dossier/', label: 'Modèle de tableau de suivi', text: 'pour lister vos pièces, vos dates et ce qui manque avant le rendez-vous.' },
+      ],
     },
     { type: 'h2', text: 'Les huit étapes' },
     {
@@ -108,6 +137,12 @@ export const preparerRendezVousAvocat: BlogPostInput = {
       text:
         "Un exemplaire que vous gardez, un que vous laissez à l'avocat. Si tout est numérique, demandez-lui par quel canal il préfère recevoir les pièces, et faites un envoi unique et organisé plutôt qu'une série de messages épars. Munissez-vous aussi d'une pièce d'identité : elle peut vous être demandée.",
     },
+    { type: 'h2', text: 'Consultation payante, assurance, aides : que vérifier ?' },
+    {
+      type: 'p',
+      text:
+        "Trois pistes à vérifier avant le rendez-vous. Votre contrat d'assurance peut comporter une garantie de protection juridique : consultez ses conditions et ses plafonds. L'aide juridictionnelle peut couvrir tout ou partie des frais de justice, sous conditions, si une assurance ne les prend pas déjà en charge. Enfin, des consultations gratuites existent, par exemple dans les points-justice ou lors de permanences organisées par des barreaux. Les fiches officielles sont citées en bas de page.",
+    },
     {
       type: 'callout',
       text:
@@ -128,7 +163,11 @@ export const preparerRendezVousAvocat: BlogPostInput = {
     },
     {
       q: "Faut-il payer le premier rendez-vous ?",
-      a: "En général oui, sauf mention contraire. Le tarif est fixé par l'avocat : demandez-le à la prise de rendez-vous.",
+      a: "En général oui, sauf mention contraire. Le tarif est fixé par l'avocat : demandez-le à la prise de rendez-vous. Des consultations gratuites existent aussi, notamment dans les points-justice et lors de permanences de barreaux.",
+    },
+    {
+      q: "Faut-il apporter les originaux ou des copies ?",
+      a: "Apportez des copies à laisser au cabinet et gardez vos originaux chez vous, ou présentez-les seulement si l'avocat veut les voir. Notez dans votre tableau de suivi où se trouve chaque original.",
     },
     {
       q: "Que faire si je n'ai pas tous les documents ?",
@@ -150,6 +189,6 @@ export const preparerRendezVousAvocat: BlogPostInput = {
       { name: 'Apporter le dossier complet', text: "Préparer deux exemplaires (un pour l'avocat, un pour vous), ou un envoi numérique unique et organisé, par le canal indiqué par l'avocat." },
     ],
   },
-  sources: [SRC.cpc750_1],
+  sources: [SRC.cpc750_1, SRC.aideJuridictionnelle, SRC.avocatGratuit],
   relatedSlugs: ['organiser-un-dossier', 'chronologie-prud-homale', 'mise-en-demeure'],
 };

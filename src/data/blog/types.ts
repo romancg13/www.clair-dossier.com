@@ -4,7 +4,12 @@ export type BlogContentBlock =
   | { type: 'h3'; text: string }
   | { type: 'quote'; text: string; cite?: string }
   | { type: 'list'; items: string[] }
-  | { type: 'callout'; text: string; tone?: 'gold' | 'navy' };
+  | { type: 'callout'; text: string; tone?: 'gold' | 'navy' }
+  | { type: 'table'; caption: string; head: string[]; rows: string[][] }
+  /** Liens internes (barre finale comprise) ou fichier à télécharger (/….csv). */
+  | { type: 'links'; items: BlogLink[] };
+
+export type BlogLink = { to: string; label: string; text: string };
 
 export type HowToStep = {
   name: string;
