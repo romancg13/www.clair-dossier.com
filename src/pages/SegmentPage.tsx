@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Seo, breadcrumbSchema } from '../lib/seo';
 import { Reveal, Stagger, StaggerItem } from '../components/primitives/Reveal';
-import { getSegmentPage, segmentPages, type SegmentPageData } from '../data/segments';
+import { DataTable } from '../components/ui/DataTable';
+import { SEGMENT_STEPS, getSegmentPage, segmentPages, type SegmentPageData } from '../data/segments';
 import { ArrowRightIcon, CheckIcon } from '../components/icons';
 
 // Wrappers nommés pour le chargement paresseux du routeur (src/App.tsx).
@@ -102,6 +103,48 @@ export function SegmentPage({ data }: { data: SegmentPageData }) {
               </StaggerItem>
             ))}
           </Stagger>
+        </div>
+      </section>
+
+      {/* Ce que le produit fait aujourd'hui, et un exemple fictif du métier */}
+      <section aria-labelledby="parcours-titre" className="border-t hairline bg-cream-100/40">
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:py-16 sm:px-8 lg:px-12">
+          <h2 id="parcours-titre" className="max-w-2xl font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl">
+            De la première pièce à la transmission.
+          </h2>
+          <ol className="mt-8 grid gap-4 sm:grid-cols-3">
+            {SEGMENT_STEPS.map((s) => (
+              <li key={s.title} className="flex flex-col rounded-2xl border hairline bg-white p-6">
+                <p className="text-xs font-medium text-gold-700">{s.statut}</p>
+                <h3 className="mt-2 font-display text-xl font-semibold leading-snug text-navy-900">{s.title}</h3>
+                <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-500">{s.body}</p>
+                <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+                  {s.links.map((l) => (
+                    <Link key={l.to} to={l.to} className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                      {l.label}
+                    </Link>
+                  ))}
+                </p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-6 max-w-3xl text-sm leading-relaxed text-slate-500">
+            L'analyse automatique des pièces est en phase pilote : elle ouvre compte par compte, avec un abonnement
+            actif et votre accord exprès. Sans cet accord, aucune pièce n'est lue.
+          </p>
+          <DataTable
+            caption={`Exemple fictif : ${data.exemple.sujet}. Tableau de préparation, pas une capture du produit.`}
+            head={['Pièce ou information', 'État', 'Prochaine action']}
+            rows={data.exemple.lignes}
+          />
+          <p className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium">
+            <Link to="/blog/organiser-un-dossier/" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+              Télécharger le modèle de suivi gratuit
+            </Link>
+            <Link to="/#demonstration" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+              Voir la démonstration en ligne
+            </Link>
+          </p>
         </div>
       </section>
 

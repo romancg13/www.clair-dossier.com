@@ -27,8 +27,46 @@ export type SegmentPageData = {
   metaDescription: string;
   promesse: string;
   frictions: Array<{ title: string; body: string }>;
+  /** Exemple FICTIF de tableau de suivi (pièce, état), présenté comme tel. */
+  exemple: { sujet: string; lignes: Array<[piece: string, etat: string, action: string]> };
   proofs: SegmentProof[];
 };
+
+/** Trois temps communs à tous les métiers : ce qui existe aujourd'hui, et ce qui n'existe pas. */
+export const SEGMENT_STEPS: Array<{
+  title: string;
+  body: string;
+  statut: string;
+  links: Array<{ to: string; label: string }>;
+}> = [
+  {
+    title: 'Collecter les pièces',
+    body: "Un dossier par affaire, créé pas à pas. Les pièces y sont déposées dans un espace privé et rangées par catégorie d'après leur nom.",
+    statut: 'Disponible',
+    links: [
+      { to: '/fonctionnalites/creation-guidee/', label: 'Création guidée' },
+      { to: '/fonctionnalites/depot-de-pieces/', label: 'Dépôt de pièces' },
+    ],
+  },
+  {
+    title: 'Suivre les échéances',
+    body: "Les dates que vous renseignez restent affichées sur le dossier, à côté des pièces et de l'état d'avancement.",
+    statut: "Disponible · rappels automatiques à l'étude",
+    links: [
+      { to: '/fonctionnalites/calendrier-relances/', label: 'Échéances' },
+      { to: '/fonctionnalites/chronologie/', label: 'Avancement' },
+    ],
+  },
+  {
+    title: 'Relire et transmettre',
+    body: 'Un récapitulatif réunit tout le dossier. Vous téléchargez ensuite les pièces et les envoyez vous-même, à la personne de votre choix.',
+    statut: 'Disponible · rien ne part tout seul',
+    links: [
+      { to: '/fonctionnalites/recapitulatif-transmission/', label: 'Récapitulatif' },
+      { to: '/fonctionnalites/transmission-validee/', label: 'Transmission' },
+    ],
+  },
+];
 
 /** Preuves communes — toutes vérifiables dans le code ou les documents publics. */
 const PROOF_ISOLATION: SegmentProof = {
@@ -95,6 +133,15 @@ export const segmentPages: SegmentPageData[] = [
           "Faire transiter des pièces de dossier par des messageries personnelles ou des drives partagés crée un risque de confidentialité que le cabinet porte.",
       },
     ],
+    exemple: {
+      sujet: "un litige commercial avant le premier rendez-vous",
+      lignes: [
+        ["Contrat signé", "Reçu", "—"],
+        ["Échanges d'e-mails avec le fournisseur", "Reçus", "Classer par date"],
+        ["Preuve des paiements", "À demander", "Demander les avis de virement"],
+        ["Chronologie des faits", "À relire", "Validation par le client"],
+      ],
+    },
     proofs: [PROOF_ISOLATION, PROOF_NO_AI_READING, PROOF_VALIDATION, PROOF_STORAGE, PROOF_HONESTY],
   },
   {
@@ -125,6 +172,15 @@ export const segmentPages: SegmentPageData[] = [
           "Pièces reçues par e-mail personnel ou messagerie : le cabinet devient dépositaire de données qu'il n'a pas choisi d'héberger là.",
       },
     ],
+    exemple: {
+      sujet: "les justificatifs du mois d'un client",
+      lignes: [
+        ["Factures d'achat", "Reçues", "—"],
+        ["Relevé bancaire", "Reçu", "—"],
+        ["Justificatifs de frais", "À demander", "Demander les deux notes manquantes"],
+        ["Contrat de location du véhicule", "À vérifier", "Contrôler la date de renouvellement"],
+      ],
+    },
     proofs: [PROOF_ISOLATION, PROOF_STORAGE, PROOF_VALIDATION, PROOF_NO_AI_READING, PROOF_HONESTY],
   },
   {
@@ -155,6 +211,15 @@ export const segmentPages: SegmentPageData[] = [
           "Un outil de plus n'est acceptable que s'il s'insère dans vos processus — exigences à cadrer en démonstration, sur vos cas réels.",
       },
     ],
+    exemple: {
+      sujet: "le renouvellement d'un contrat fournisseur",
+      lignes: [
+        ["Contrat en cours et avenants", "Reçus", "—"],
+        ["Attestation d'assurance du fournisseur", "Expirée", "Demander la version à jour"],
+        ["Comparatif des offres", "À relire", "Validation par le service achats"],
+        ["Date de préavis", "Renseignée", "Décider avant l'échéance"],
+      ],
+    },
     proofs: [PROOF_ISOLATION, PROOF_HONESTY, PROOF_VALIDATION, PROOF_NO_AI_READING, PROOF_STORAGE],
   },
 ];
@@ -189,19 +254,28 @@ segmentPages.push(
           "Attestation d'assurance, avis de situation, attestations administratives : chaque nouveau client ou donneur d'ordre redemande les mêmes documents.",
       },
     ],
+    exemple: {
+      sujet: "une rénovation de cuisine",
+      lignes: [
+        ["Devis signé", "Reçu", "—"],
+        ["Photos avant et après travaux", "Reçues", "Vérifier les dates"],
+        ["Procès-verbal de réception", "À demander", "Le faire signer au client"],
+        ["Facture de solde", "Envoyée", "Vérifier le paiement à l'échéance"],
+      ],
+    },
     proofs: [PROOF_ISOLATION, PROOF_VALIDATION, PROOF_STORAGE, PROOF_NO_AI_READING, PROOF_HONESTY],
   },
   {
     slug: 'professionnels-immobilier',
     segmentId: 'pme',
     navLabel: 'Immobilier',
-    surtitre: 'Parcours dédié · professionnels de l’immobilier',
+    surtitre: 'Parcours dédié · agences, syndics et gestionnaires',
     title: 'Des dossiers complets avant la signature.',
-    metaTitle: "Immobilier : dossiers complets avant signature",
+    metaTitle: 'Immobilier et syndics : dossiers complets, datés',
     metaDescription:
-      "ClairDossier pour les professionnels de l'immobilier : chaque affaire dans un dossier privé, daté et ordonné, que vous transmettez quand il est complet.",
+      'ClairDossier pour agences, syndics et gestionnaires : pièces, devis et échéances de chaque affaire dans un dossier privé, daté, prêt à transmettre.',
     promesse:
-      "Mandats, diagnostics, pièces administratives, échanges avec les parties : une affaire mobilise des dizaines de documents. ClairDossier donne à chacune un dossier privé, daté et ordonné — et c'est vous qui décidez quand et à qui le transmettre.",
+      "Vente, location, travaux votés en assemblée : mandats, diagnostics, devis et échanges mobilisent des dizaines de documents. ClairDossier donne à chaque affaire un dossier privé, daté et ordonné — et c'est vous qui décidez quand et à qui le transmettre.",
     frictions: [
       {
         title: 'Des pièces qui arrivent au compte-gouttes',
@@ -219,6 +293,15 @@ segmentPages.push(
           "Des mois plus tard, il faut reconstituer qui a fourni quoi, et quand. Sans dossier daté, la réponse dépend de la mémoire de chacun.",
       },
     ],
+    exemple: {
+      sujet: "le ravalement d'une copropriété, suivi par un syndic",
+      lignes: [
+        ["Procès-verbal de l'assemblée générale", "Reçu", "—"],
+        ["Devis des entreprises", "Reçus", "Joindre le comparatif"],
+        ["Attestation d'assurance de l'entreprise", "À demander", "Relancer l'entreprise"],
+        ["Procès-verbal de réception des travaux", "À venir", "Fixer la date de visite"],
+      ],
+    },
     proofs: [PROOF_ISOLATION, PROOF_STORAGE, PROOF_VALIDATION, PROOF_NO_AI_READING, PROOF_HONESTY],
   },
 );
