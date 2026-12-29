@@ -22,6 +22,8 @@ export type Feature = {
   example: string;
   /** Ce que la fonctionnalité ne fait PAS aujourd'hui (projet, à l'étude). */
   limit?: string;
+  /** Date (AAAA-MM-JJ) d'une révision de fond de cette fiche seule ; sinon, date du dernier commit. */
+  updated?: string;
 };
 
 /**
@@ -256,7 +258,10 @@ export const features: Feature[] = [
   },
   {
     slug: "calendrier-relances",
-    title: "Échéances renseignées et affichées",
+    updated: "2026-12-29",
+    title: "Suivi des échéances de vos dossiers",
+    metaDescription:
+      "Suivez les échéances de vos dossiers : paiement, fin de contrat, date limite. Les dates saisies restent affichées à côté des pièces. Sans rappel automatique.",
     shortTitle: "Échéances",
     icon: "timeline",
     blurb:
@@ -265,6 +270,8 @@ export const features: Feature[] = [
     body: [
       "Les délais sont au cœur des dossiers : délai de contestation, date d'échéance, paiement, rendez-vous. Les garder en vue, c'est déjà éviter de les laisser passer. ClairDossier conserve ces dates avec le dossier auquel elles se rattachent.",
       "Vous renseignez les échéances connues lors de la création du dossier. Elles sont enregistrées et affichées sur la page d'avancement, à côté des pièces et de l'état du suivi. Vous les retrouvez à chaque fois que vous ouvrez le dossier.",
+      "Les dates demandées suivent la nature du dossier. Pour un impayé : la date de la facture, l'échéance de paiement et l'historique des relances que vous avez faites. Pour un dossier du personnel : la date d'embauche et une date limite, comme une fin de contrat ou un entretien. Pour les autres dossiers : une date de référence (contrat, facture, échange) et une date limite.",
+      "Une habitude simple aide à ne pas laisser passer une date : ouvrez vos dossiers une fois par semaine, à heure fixe, et posez dans votre agenda un rappel quelques jours avant chaque date limite, pas le jour même.",
       "Vous gardez ainsi vos dates importantes réunies au même endroit que le reste du dossier, plutôt que dispersées dans des notes ou des agendas séparés. Vous décidez ensuite quand et comment transmettre le dossier.",
     ],
     bullets: [
