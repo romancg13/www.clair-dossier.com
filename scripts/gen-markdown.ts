@@ -18,6 +18,7 @@ import type { BlogContentBlock, BlogPost } from '../src/data/blog/types';
 import { homeFaq } from '../src/data/faq';
 import { MODELE_SUIVI_FICHIER, modeleSuiviCsv } from '../src/data/modele-suivi';
 import { features, featuresByGroup, type Feature } from '../src/data/features';
+import { CRITERES_INTRO, CRITERES_LOGICIEL, CRITERES_TETE, CRITERES_TITRE } from '../src/data/criteres-logiciel';
 import { legalPages, type LegalPage } from '../src/data/legal';
 import {
   COMPARISON_FEATURES,
@@ -322,14 +323,14 @@ function generateFeature(f: Feature): void {
 function generateFeaturesIndex(): void {
   const lines: string[] = [
     '---',
-    'title: "Fonctionnalités ClairDossier"',
-    'description: "Les fonctionnalités ClairDossier disponibles aujourd\'hui, par besoin."',
+    'title: "Logiciel de gestion de dossiers : fonctionnalités ClairDossier"',
+    'description: "ClairDossier, logiciel de gestion de dossiers en ligne : fonctionnalités par besoin, et ce qui n\'est pas encore disponible."',
     `url: ${pageUrl('/fonctionnalites')}`,
     '---',
     '',
-    '# Fonctionnalités ClairDossier',
+    '# Un logiciel pour organiser et suivre vos dossiers',
     '',
-    "Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même. Seul ce qui est disponible aujourd'hui est présenté ici.",
+    'ClairDossier est un logiciel de gestion de dossiers en ligne pour les artisans, les PME et les cabinets. Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même.',
     '',
   ];
   for (const g of featuresByGroup()) {
@@ -347,6 +348,10 @@ function generateFeaturesIndex(): void {
       lines.push('');
     }
   }
+  lines.push(`## ${CRITERES_TITRE}`, '', CRITERES_INTRO, '');
+  lines.push(`| ${CRITERES_TETE.join(' | ')} |`, `|${CRITERES_TETE.map(() => ' --- |').join('')}`);
+  for (const r of CRITERES_LOGICIEL) lines.push(`| ${r.join(' | ')} |`);
+  lines.push('');
   lines.push(footer('/fonctionnalites'));
   write('fonctionnalites/index.md', lines.join('\n'));
 }

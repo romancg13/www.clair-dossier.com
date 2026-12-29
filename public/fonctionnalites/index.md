@@ -1,12 +1,12 @@
 ---
-title: "Fonctionnalités ClairDossier"
-description: "Les fonctionnalités ClairDossier disponibles aujourd'hui, par besoin."
+title: "Logiciel de gestion de dossiers : fonctionnalités ClairDossier"
+description: "ClairDossier, logiciel de gestion de dossiers en ligne : fonctionnalités par besoin, et ce qui n'est pas encore disponible."
 url: https://www.clair-dossier.com/fonctionnalites/
 ---
 
-# Fonctionnalités ClairDossier
+# Un logiciel pour organiser et suivre vos dossiers
 
-Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même. Seul ce qui est disponible aujourd'hui est présenté ici.
+ClairDossier est un logiciel de gestion de dossiers en ligne pour les artisans, les PME et les cabinets. Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même.
 
 ## Monter un dossier complet
 
@@ -50,7 +50,7 @@ Un suivi clair en 4 états — dossier créé, traitement en cours, documents di
 
 Détail : https://www.clair-dossier.com/fonctionnalites/chronologie/ · Markdown : https://www.clair-dossier.com/fonctionnalites/chronologie.md
 
-### Échéances renseignées et affichées
+### Suivi des échéances de vos dossiers
 
 Chaque dossier a ses dates clés. ClairDossier les conserve et les affiche sur la page d'avancement, sous vos yeux à chaque consultation.
 
@@ -79,6 +79,20 @@ Détail : https://www.clair-dossier.com/fonctionnalites/espace-securise/ · Mark
 Vos données sont isolées par utilisateur, chiffrées au repos côté hébergeur, accessibles par authentification. Accès, export et suppression sur demande.
 
 Détail : https://www.clair-dossier.com/fonctionnalites/donnees-protegees/ · Markdown : https://www.clair-dossier.com/fonctionnalites/donnees-protegees.md
+
+## Choisir un logiciel de gestion de dossiers : sept points à vérifier
+
+Posez ces questions à chaque éditeur, nous compris. Voici nos réponses, y compris quand c'est non.
+
+| Votre question | ClairDossier aujourd’hui | État |
+| --- | --- | --- |
+| Où sont rangées les pièces ? | Dans un espace privé, par dossier et par catégorie. | Disponible |
+| Puis-je voir où en est chaque dossier ? | Oui : la liste de vos dossiers, et un état parmi quatre pour chacun. | Disponible |
+| Les dates importantes restent-elles visibles ? | Oui : celles que vous saisissez à la création s’affichent sur le dossier. | Disponible |
+| Qui envoie le dossier ? | Vous. Vous relisez un récapitulatif, téléchargez les pièces et les transmettez vous-même. | Disponible |
+| Vais-je recevoir un rappel avant une échéance ? | Non. Gardez un rappel dans votre agenda. | À l’étude |
+| Le logiciel lit-il mes documents ? | Seulement avec un abonnement actif et votre accord exprès. L’accès ouvre compte par compte. | Pilote |
+| Peut-on être plusieurs sur le même compte ? | Un abonnement correspond à un compte utilisateur. À plusieurs : sur devis. | Sur devis |
 
 
 ---

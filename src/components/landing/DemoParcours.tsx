@@ -62,6 +62,13 @@ export function DemoParcours() {
             <Link to="/cabinets-avocats/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">cabinets d’avocats</Link> et{' '}
             <Link to="/experts-comptables/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">experts-comptables</Link>.
           </p>
+          <p className="mt-2 text-[0.9rem] leading-relaxed text-slate-500">
+            Dans chaque dossier :{' '}
+            <Link to="/fonctionnalites/depot-de-pieces/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">dépôt de pièces</Link>,{' '}
+            <Link to="/fonctionnalites/calendrier-relances/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">suivi des échéances</Link>,{' '}
+            <Link to="/fonctionnalites/recapitulatif-transmission/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">récapitulatif</Link> et{' '}
+            <Link to="/fonctionnalites/transmission-validee/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">transmission</Link>.
+          </p>
         </div>
 
         <div className="mt-12 grid gap-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-12">

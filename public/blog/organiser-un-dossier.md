@@ -79,6 +79,7 @@ Un tableur convient quand vous avez peu de dossiers. Ensuite, les fichiers et le
 - [Récapitulatif](https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/) — disponible : vous relisez tout le dossier avant de l'enregistrer.
 - [Transmission](https://www.clair-dossier.com/fonctionnalites/transmission-validee/) — disponible : vous téléchargez les pièces et les envoyez vous-même ; rien ne part tout seul.
 - [Analyse automatique des pièces](https://www.clair-dossier.com/etat-du-produit/) — en pilote : ouverte compte par compte, seulement avec votre accord exprès.
+- [Logiciel de gestion de dossiers](https://www.clair-dossier.com/fonctionnalites/) — les sept points à vérifier avant de choisir, avec nos réponses.
 
 > **Note —** ClairDossier vous aide à rassembler vos pièces, les informations et les échéances que vous renseignez, avec un récapitulatif relu avant validation. La plateforme ne lit vos documents que si vous avez accepté l'analyse automatique, et ne donne pas de conseil juridique : pour analyser votre situation, adressez-vous à un professionnel du droit.
 

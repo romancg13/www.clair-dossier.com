@@ -119,6 +119,7 @@ export const organiserUnDossier: BlogPostInput = {
         { to: '/fonctionnalites/recapitulatif-transmission/', label: 'Récapitulatif', text: "disponible : vous relisez tout le dossier avant de l'enregistrer." },
         { to: '/fonctionnalites/transmission-validee/', label: 'Transmission', text: 'disponible : vous téléchargez les pièces et les envoyez vous-même ; rien ne part tout seul.' },
         { to: '/etat-du-produit/', label: 'Analyse automatique des pièces', text: 'en pilote : ouverte compte par compte, seulement avec votre accord exprès.' },
+        { to: '/fonctionnalites/', label: 'Logiciel de gestion de dossiers', text: 'les sept points à vérifier avant de choisir, avec nos réponses.' },
       ],
     },
     {
