@@ -11,16 +11,17 @@ sudo ./installer.sh --nom dossiers.cabinet.lan --courriel titulaire@cabinet.fr -
   --instance DOSSIER        défaut /var/lib/clairdossier (volume chiffré)
   --port PORT               défaut 443
   --certificat F --cle F    certificat (chaîne complète) et clé du client ; sinon autorité interne de la façade
-  --gpu                     carte NVIDIA (lot construit avec --gpu)
+  --gpu                     carte NVIDIA (lot construit avec --gpu) ; --sans-gpu pour revenir au processeur
   --memoire-moteur 8g  --contexte 16384  --fils 8  --capacite 2
   --volume-non-chiffre-essai  accepte un volume non chiffré : ESSAI avec données fictives seulement
 A
 }
 
-NOM='' COURRIEL='' CLE_SAUVEGARDE='' PORT=443 CERTIFICAT='' CLE='' GPU=non MEMOIRE='' CONTEXTE='' FILS='' CAPACITE='' ESSAI=non
+NOM='' COURRIEL='' CLE_SAUVEGARDE='' PORT='' CERTIFICAT='' CLE='' GPU='' MEMOIRE='' CONTEXTE='' FILS='' CAPACITE='' ESSAI=non
 while [ $# -gt 0 ]; do
   case "$1" in
     --gpu) GPU=oui; shift; continue ;;
+    --sans-gpu) GPU=non; shift; continue ;;
     --volume-non-chiffre-essai) ESSAI=oui; shift; continue ;;
     --aide | -h) aide; exit 0 ;;
   esac
@@ -49,7 +50,7 @@ perl -MDigest::SHA -e1 2>/dev/null || mourir "perl (avec Digest::SHA) manquant"
 [[ "$COURRIEL" =~ ^[^[:space:]@\']+@[^[:space:]@\']+\.[^[:space:]@\']+$ ]] || mourir "--courriel : adresse attendue"
 [ ! -f "$CLE_SAUVEGARDE" ] || CLE_SAUVEGARDE="$(grep -v '^#' "$CLE_SAUVEGARDE")"
 [[ "$CLE_SAUVEGARDE" =~ ^age1[a-z0-9]{58,2100}$ ]] || mourir "--cle-sauvegarde : clé PUBLIQUE age attendue (voir README.md, « Clé de sauvegarde »)"
-[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || mourir "--port invalide"
+[[ "$PORT" =~ ^[0-9]{0,5}$ ]] || mourir "--port invalide"
 [[ "$CONTEXTE$FILS$CAPACITE" =~ ^[0-9]*$ ]] || mourir "--contexte, --fils, --capacite : nombres attendus"
 [ -z "$MEMOIRE" ] || [[ "$MEMOIRE" =~ ^[0-9]+[mg]$ ]] || mourir "--memoire-moteur : 8g ou 8000m"
 [ -z "$CERTIFICAT$CLE" ] || { [ -f "$CERTIFICAT" ] && [ -f "$CLE" ]; } || mourir "--certificat et --cle vont ensemble"
@@ -90,6 +91,7 @@ else
   hex 32 > "$INSTANCE/secrets/cle-base"
 fi
 
+PORT="${PORT:-${CD_PORT:-443}}"; GPU="${GPU:-${CD_GPU:-non}}"
 regler CD_NOM "$NOM"
 regler CD_PORT "$PORT"
 regler CD_ADRESSE "https://$NOM$([ "$PORT" = 443 ] || printf ':%s' "$PORT")"
@@ -99,15 +101,18 @@ if [ -n "$CERTIFICAT" ]; then
   cp "$CERTIFICAT" "$INSTANCE/secrets/tls/certificat.pem"; cp "$CLE" "$INSTANCE/secrets/tls/cle.pem"
   regler CD_TLS "/tls/certificat.pem /tls/cle.pem"
 else
-  regler CD_TLS internal
+  regler CD_TLS "${CD_TLS:-internal}"
 fi
+# Reprise avec le même modèle : les réglages en place priment sur ceux du lot, une option de la commande sur les deux.
+modele="${CD_MODELE_FICHIER:-}" contexte="${CD_CONTEXTE:-}" memoire="${CD_MEM_MOTEUR:-}"
 # shellcheck source=/dev/null
 . "$LOT/lot.env"
+if [ "$modele" = "$CD_MODELE_FICHIER" ]; then CONTEXTE="${CONTEXTE:-$contexte}"; MEMOIRE="${MEMOIRE:-$memoire}"; fi
 for v in CD_MODELE_FICHIER CD_MODELE_LIBELLE; do regler "$v" "${!v}"; done
 regler CD_CONTEXTE "${CONTEXTE:-${CD_CONTEXTE:-16384}}"
 regler CD_MEM_MOTEUR "${MEMOIRE:-${CD_MEM_MOTEUR:?}}"
-regler CD_FILS "${FILS:-$(nproc)}"
-regler CD_CAPACITE "${CAPACITE:-2}"
+regler CD_FILS "${FILS:-${CD_FILS:-$(nproc)}}"
+regler CD_CAPACITE "${CAPACITE:-${CD_CAPACITE:-2}}"
 
 poser_lot
 for d in base fichiers facade; do mkdir -p "$INSTANCE/donnees/$d"; done
@@ -123,6 +128,8 @@ printf "alter role authenticator password '%s';\nalter role supabase_auth_admin 
 demarrer_socle
 appliquer_base
 demarrer_tout
+# Certificat remplacé au même chemin : Docker ne voit aucun changement et la façade garderait l'ancien en mémoire.
+[ -z "$CERTIFICAT" ] || compose up -d --wait --force-recreate --no-deps facade >/dev/null 2>&1 || mourir "la façade ne redémarre pas avec ce certificat"
 
 if [ "$(psql_admin -At -c 'select count(*) from auth.users')" = 0 ]; then "$LOT/compte.sh" --instance "$INSTANCE" titulaire "$COURRIEL"; fi
 publier_certificat

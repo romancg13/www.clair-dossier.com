@@ -28,7 +28,7 @@ const PUBLICS = [
   },
   {
     title: "Professionnels du droit et du chiffre",
-    body: 'Vos clients arrivent avec un dossier ordonné : pièces nommées, chronologie claire, récapitulatif de transmission. Vous commencez sur le fond, pas sur le tri.',
+    body: 'Vos clients arrivent avec un dossier ordonné : pièces nommées, dates clés renseignées, récapitulatif de transmission. Vous commencez sur le fond, pas sur le tri.',
   },
 ];
 

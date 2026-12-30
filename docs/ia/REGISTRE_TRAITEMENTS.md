@@ -2,12 +2,13 @@
 
 > **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
 > hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
-> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
-> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+> installation sur les serveurs du client, avec un moteur local. La migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production depuis le 30/12/2026 à 04:49, heure de Paris.
 >
 > Lignes A4, A5, B2 et B3 : **arrêtées** dans l'offre hébergée ; gardées comme traces d'un traitement passé. Les résultats
-> déjà produits restent conservés avec les dossiers (A3, B1). Ligne A10 : les consultations de dossiers par
-> l'administration **ne sont pas** enregistrées une par une. Ligne A12 : le site public est diffusé par **Vercel**, plus par
+> déjà produits restent conservés avec les dossiers (A3, B1). Ligne A10 : depuis le
+> 30/12/2026, l'administration ne lit plus un dossier sans accord du client ; chaque ouverture autorisée est inscrite au
+> journal du client. Une intervention technique directe sur la base, elle, n'y laisse pas de trace. Ligne A12 : le site public est diffusé par **Vercel**, plus par
 > GitHub (`src/data/trust.ts`). Traitements à ajouter pour une installation sur site, dans le registre **du client** :
 > équipes et droits, analyse locale, journal des accès, assistance autorisée (`docs/juridique/ANALYSE_RGPD.md`, § 3.3).
 
@@ -53,7 +54,7 @@ Légende : **CODE** = constaté dans le dépôt · **PUBLIÉ** = durée ou menti
 | A7 | Avis par e-mail « documents disponibles » | Contrat | Clients | Adresse e-mail ; message sans titre ni contenu de dossier (CODE) | Resend · transfert É.-U. | Chez Resend : 90 jours après la fin du compte (page officielle) ; journal d'envoi en base : À DÉCIDER | Absent des textes publiés (écart E3) |
 | A8 | Contact, rendez-vous, demandes de prospects, notification interne de l'équipe | Consentement (PUBLIÉ pour le formulaire) ou mesures précontractuelles | Prospects, visiteurs | Nom, e-mail, téléphone, message | Supabase ; Resend · transfert É.-U. ; WhatsApp si la personne le choisit | Limitation de débit : 24 h (CODE) ; demandes : durée À DÉCIDER | SMS par Twilio prévu dans le code : inactif, À CONFIRMER |
 | A9 | Prospection auprès de professionnels (campagne en cours) | Intérêt légitime (art. 6 § 1 f) — À CONFIRMER, avec droit d'opposition | Professionnels démarchés | Coordonnées professionnelles, score, suivi | Supabase | À DÉCIDER | Source des coordonnées et information des personnes : À CONFIRMER |
-| A10 | Sécurité, journaux, administration, supervision des coûts | Intérêt légitime (PUBLIÉ) | Clients, administrateurs | Adresse IP, journaux de connexion, journal d'audit, compteurs d'usage sans contenu | Supabase | PUBLIÉ : journaux de connexion 12 mois ; journaux de l'analyse 90 jours (purge trouvée pour les bilans de santé seulement : À CONFIRMER pour le reste) | Actions d'administration journalisées ; lectures de dossiers non journalisées (30/12/2026) |
+| A10 | Sécurité, journaux, administration, supervision des coûts | Intérêt légitime (PUBLIÉ) | Clients, administrateurs | Adresse IP, journaux de connexion, journal d'audit, compteurs d'usage sans contenu | Supabase | PUBLIÉ : journaux de connexion 12 mois ; journaux de l'analyse 90 jours (purge trouvée pour les bilans de santé seulement : À CONFIRMER pour le reste) | Actions d'administration journalisées ; lectures par l'assistance inscrites au journal du client depuis le 30/12/2026 ; intervention directe sur la base sans trace |
 | A11 | Mesure d'audience du site public et compteur de clics de campagne | Intérêt légitime ; exemption de consentement à CONFIRMER au regard des critères de la CNIL | Visiteurs | Statistiques agrégées, sans cookie | Plausible (UE) | PUBLIÉ sur la page Sécurité : cible 25 mois, à confirmer | Espaces privés exclus |
 | A12 | Diffusion du site public | Intérêt légitime | Visiteurs | Adresse IP, journaux techniques | GitHub · transfert É.-U. | Selon GitHub : non indiquée | Limite d'usage commercial : `SOUS_TRAITANTS.md` § 4 |
 

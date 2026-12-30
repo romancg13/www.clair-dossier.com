@@ -49,10 +49,13 @@ echo "$ANCIENNE" > "$TEMOIN.version"
 set +e
 (
   set -e
-  regler CD_VERSION "$NOUVELLE"
+  regler CD_VERSION "$NOUVELLE"; modele="$CD_MODELE_FICHIER"
   # shellcheck source=/dev/null
   . "$LOT/lot.env"
   regler CD_MODELE_FICHIER "$CD_MODELE_FICHIER"; regler CD_MODELE_LIBELLE "$CD_MODELE_LIBELLE"
+  # Même modèle : la mémoire et le contexte en place, que le lot vient de masquer. Autre modèle : ceux du lot.
+  if [ "$modele" = "$CD_MODELE_FICHIER" ]; then charger_instance
+  else regler CD_MEM_MOTEUR "$CD_MEM_MOTEUR"; regler CD_CONTEXTE "$CD_CONTEXTE"; dire "nouveau modèle : mémoire du moteur $CD_MEM_MOTEUR, contexte $CD_CONTEXTE"; fi
   poser_application
   demarrer_base; demarrer_socle; appliquer_base; demarrer_tout
   "$LOT/verifier.sh" --instance "$INSTANCE"

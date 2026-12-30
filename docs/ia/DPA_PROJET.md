@@ -2,8 +2,8 @@
 
 > **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
 > hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
-> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
-> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+> installation sur les serveurs du client, avec un moteur local. La migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production depuis le 30/12/2026 à 04:49, heure de Paris.
 >
 > Les § 1, 2, 3 et 5 ci-dessous ont été corrigés à cette date (l'ancien texte reste dans Git). Le projet couvre l'offre
 > hébergée. Une installation sur site demande un contrat distinct et une annexe pour l'assistance autorisée.
@@ -44,9 +44,10 @@ utilisée pour entraîner un modèle, ni partagée entre comptes.
 ## 3. Confidentialité (point b)
 
 Toute personne autorisée à accéder aux données (équipe, prestataire) est soumise à une obligation de
-confidentialité. Constat du 30/12/2026, à dire au Client : dans l'offre hébergée, les comptes d'administration désignés
-par ClairDossier peuvent techniquement lire les dossiers et les pièces, et ces lectures ne sont pas enregistrées une par
-une. L'engagement « aucun accès par défaut » ne pourra être écrit qu'une fois l'autorisation d'assistance en service.
+confidentialité. Depuis le 30/12/2026, dans l'offre hébergée, l'administration de ClairDossier n'a aucun accès par défaut aux
+dossiers ni aux pièces dans l'application : il faut l'accord du Client, pour une personne nommée et 48 heures au plus, et chaque
+ouverture est inscrite à son journal. Reste possible hors de l'application, à dire au Client : une intervention technique sur la
+base ou le stockage hébergés, que ce journal n'enregistre pas.
 
 ## 4. Sécurité (point c, art. 32)
 

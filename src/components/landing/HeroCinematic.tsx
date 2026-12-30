@@ -67,6 +67,7 @@ export function HeroCinematic() {
 
           <p className="mt-6 max-w-xl text-[1.05rem] leading-[1.65] text-slate-600 sm:text-lg">
             Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances.
+            L’analyse se fait uniquement dans une installation sur vos serveurs.
           </p>
           <p className="mt-3 max-w-xl text-[0.98rem] font-medium leading-relaxed text-navy-900/80">
             Vous n’avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.

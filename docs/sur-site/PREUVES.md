@@ -6,7 +6,8 @@ résultat daté et un fichier de preuve. Sans exécution : `à compléter`. Ne j
 Deux niveaux, à ne pas confondre :
 
 - **Code** : test automatique du dépôt, sur données fictives, sans serveur ni Docker. Prouve la règle, pas l'installation.
-- **Serveur** : constat sur l'installation réelle. **Aucun n'a été fait au 30/12/2026.**
+- **Serveur** : constat sur l'installation réelle. **Aucun n'a été fait chez un client au 30/12/2026.** Les constats faits
+  sur un serveur d'essai sont dans `RECETTE_2026-12-30.md` ; ils ne remplissent pas ce modèle.
 
 | Installation | |
 | --- | --- |
@@ -18,24 +19,24 @@ Deux niveaux, à ne pas confondre :
 
 ## Tests du code : derniers résultats
 
-Exécutés le 30/12/2026 dans l'arbre de travail de la branche `feat/ia-locale-sur-site`, avec des modifications **non
-enregistrées** dans Git : à refaire sur le commit livré, puis à dater.
+Exécutés le 30/12/2026 sur le commit `25e3801` : suite complète 856 réussis sur 856, en local et dans l'intégration
+continue de GitHub. À refaire pour chaque version livrée.
 
-| Référence | Commande | Résultat du 30/12/2026 | Commit livré |
-| --- | --- | --- | --- |
-| SQL | `node tests/sql/ia-locale.pglite.mjs` (variable `PGLITE_MODULE` : chemin de PGlite) | 33 réussis, 0 échoué | à compléter |
-| `aucune-ia-externe` | `tests/aucune-ia-externe.test.ts` | 2 réussis sur 2, 0 échoué | à compléter |
-| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 6 réussis sur 6, 0 échoué | à compléter |
-| `aucune-sollicitation` | `tests/aucune-sollicitation.test.ts` | 7 réussis sur 7, 0 échoué | à compléter |
-| `moteur-local` | `tests/moteur-local.test.ts` | 10 réussis sur 10, 0 échoué | à compléter |
-| `moteur-local-worker` | `tests/moteur-local-worker.test.ts` | 8 réussis sur 8, 0 échoué | à compléter |
-| `organisation` | `tests/organisation.test.ts` | 11 réussis sur 11, 0 échoué | à compléter |
-| `organisation-rendus` | `tests/organisation-rendus.test.ts` | 10 réussis sur 10, 0 échoué | à compléter |
-| `assistance-intervenant` | `tests/assistance-intervenant.test.ts` | 6 réussis sur 6, 0 échoué | à compléter |
-| `fichier` | `tests/fichier.test.ts` | 15 réussis sur 15, 0 échoué | à compléter |
-| `fichier-client` | `tests/fichier-client.test.ts` | 4 réussis sur 4, 0 échoué | à compléter |
-| `migration-organisation` | `tests/migration-organisation.test.ts` | 12 réussis sur 12, 0 échoué | à compléter |
-| `installation-sur-site` | `tests/installation-sur-site.test.ts` | 3 réussis sur 3, 0 échoué | à compléter |
+| Référence | Commande | Résultat du 30/12/2026 |
+| --- | --- | --- |
+| SQL | `node tests/sql/ia-locale.pglite.mjs` (variable `PGLITE_MODULE` : chemin de PGlite) | 40 réussis sur 40, base complète et base reprise de la production |
+| `aucune-ia-externe` | `tests/aucune-ia-externe.test.ts` | 2 réussis sur 2 |
+| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 9 réussis sur 9 (un test ajouté après ce commit) |
+| `aucune-sollicitation` | `tests/aucune-sollicitation.test.ts` | 8 réussis sur 8 |
+| `moteur-local` | `tests/moteur-local.test.ts` | 13 réussis sur 13 |
+| `moteur-local-worker` | `tests/moteur-local-worker.test.ts` | 15 réussis sur 15 |
+| `organisation` | `tests/organisation.test.ts` | 12 réussis sur 12 |
+| `organisation-rendus` | `tests/organisation-rendus.test.ts` | 11 réussis sur 11 |
+| `assistance-intervenant` | `tests/assistance-intervenant.test.ts` | 7 réussis sur 7 |
+| `fichier` | `tests/fichier.test.ts` | 15 réussis sur 15 |
+| `fichier-client` | `tests/fichier-client.test.ts` | 5 réussis sur 5 |
+| `migration-organisation` | `tests/migration-organisation.test.ts` | 12 réussis sur 12 |
+| `installation-sur-site` | `tests/installation-sur-site.test.ts` | 3 réussis sur 3 |
 
 Les tests se lancent avec `node --import tsx --test tests/<nom>.test.ts`.
 
@@ -73,7 +74,8 @@ Les tests se lancent avec `node --import tsx --test tests/<nom>.test.ts`.
 | Fin automatique | SQL, « expiration automatique » | laisser finir un accord, heure relevée | à compléter |
 | Pas de consultation sans trace | SQL, « trace impossible » ; `fichier`, « trace impossible ou panne » | sans objet | sans objet |
 
-Préalable : un intervenant doit être inscrit dans la base ; aucune commande ne le fait à ce jour (README, section 11).
+Préalable : créer le compte de l'intervenant par `compte.sh assistance` (README, section 11). Une lecture directe refusée par la
+base ne laisse pas de ligne au journal ; une ouverture refusée dans l'application en laisse une.
 
 ## 4. Hors ligne et isolement
 
@@ -81,12 +83,12 @@ Préalable : un intervenant doit être inscrit dans la base ; aucune commande ne
 | --- | --- | --- | --- |
 | Installation sans Internet | `installation-sur-site` : aucun téléchargement chez le client | câble ou route coupés avant `installer.sh`, sortie complète conservée | à compléter |
 | Réseaux internes, un seul port publié | `installation-sur-site` | `verifier.sh`, « Réseau » | à compléter |
-| Chaque service échoue à sortir | contrôle présent dans `verifier.sh`, non exécuté | `verifier.sh`, lignes « aucune sortie vers Internet » | à compléter |
+| Chaque service échoue à sortir | contrôle présent dans `verifier.sh` | `verifier.sh`, lignes « aucune sortie vers Internet » | à compléter |
 | Aucun paquet vers l'extérieur pendant une analyse | sans objet | capture au pare-feu du client pendant dépôt, analyse et question | à compléter |
 | Dépôt, lecture, scan, synthèse, question sans Internet | `moteur-local-worker`, avec un moteur simulé | parcours complet avec le vrai modèle, réseau coupé | à compléter |
 | Chemins d'administration fermés par la façade | `installation-sur-site` : liste ouverte exacte | `verifier.sh`, « Façade » | à compléter |
 | Volume chiffré exigé | `installation-sur-site` | `lsblk -s` du volume ; refus constaté sur un volume non chiffré | à compléter |
-| Durées, mémoire, débit | sans objet | `deploy/sur-site/mesures.json` (absent au 30/12/2026) | à compléter |
+| Durées, mémoire, débit | sans objet | mêmes mesures que `deploy/sur-site/mesures.json`, sur ce serveur | à compléter |
 
 ## 5. Sauvegarde, restauration, mise à jour, retour
 

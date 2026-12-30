@@ -287,7 +287,8 @@ async function main(): Promise<void> {
         throw new Error(`prerender: ${route.path} est rendue en noindex (page introuvable ?) — retirez-la du manifeste ou corrigez-la.`);
       }
       const dup = titles.get(seo.title);
-      if (dup) throw new Error(`prerender: titre dupliqué « ${seo.title} » (${dup} et ${route.path})`);
+      // Pages non indexées (installation sur site) : une même notice peut servir plusieurs adresses.
+      if (dup && !seo.noindex) throw new Error(`prerender: titre dupliqué « ${seo.title} » (${dup} et ${route.path})`);
       titles.set(seo.title, route.path);
       const dupDesc = descriptions.get(seo.description);
       if (dupDesc) warnings.push(`description dupliquée (${dupDesc} et ${route.path})`);

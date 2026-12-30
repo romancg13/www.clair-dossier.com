@@ -35,7 +35,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - Les dossiers et les pièces sont conservés sur les serveurs du client. L’analyse y est faite par un moteur local.
 - Si ce moteur n’est pas disponible, l’application affiche « Analyse locale indisponible ». Rien n’est envoyé ailleurs.
 - Chaque résultat cite ses sources, signale ce qui est incertain et reste à vérifier par une personne.
-- La distribution est installable. Sa mise en service se décide au cas par cas.
+- La distribution a été installée et essayée hors ligne sur un serveur d’essai, avec des données fictives. Sa mise en service chez un client se décide au cas par cas.
 
 ### Droits d’accès
 
@@ -45,11 +45,11 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - Dans « Mon compte », vous invitez des collaborateurs et créez des équipes. Pour chaque dossier, vous accordez les droits un par un : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer.
 - Sans droit accordé, l’accès est refusé. Un retrait vaut dès la requête suivante ; un fichier déjà téléchargé ne peut pas être repris.
 - Si vous nommez un administrateur, il voit l’intitulé de vos dossiers et peut régler tous ces droits, y compris les siens.
-- Votre journal enregistre les changements d’équipe et de droits, les pièces ouvertes ou téléchargées par vos collaborateurs et les gestes de l’assistance, sans le contenu des pièces. Vos propres lectures n’y figurent pas, ni les ajouts et modifications de vos collaborateurs.
+- Votre journal enregistre les changements d’équipe et de droits, les pièces ouvertes ou téléchargées par vos collaborateurs et les gestes de l’assistance, sans le contenu des pièces. Vos propres lectures n’y figurent pas, ni les ajouts et modifications de vos collaborateurs. Dans l’offre hébergée, ClairDossier administre la base qui le contient.
 
 **Installation sur les serveurs du client**
 
-- Les équipes, les droits par dossier et le journal fonctionnent de la même façon.
+- Les équipes et les droits par dossier s’y appliquent aussi. Les pièces ouvertes ou téléchargées par les collaborateurs sont inscrites au journal ; la simple ouverture d’un dossier ne l’est pas.
 - Sans droit accordé, l’accès est refusé.
 - Le client décide qui administre la base de données, le stockage et les sauvegardes.
 
@@ -60,7 +60,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - Par défaut, l’équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces de vos dossiers. Elle voit votre compte et un suivi sans contenu : numéro, statut, dates et nombre de pièces.
 - Pour consulter un dossier, l’assistance doit avoir votre accord : une personne nommée, un motif, des dossiers choisis et une durée de 48 heures au plus. Vous pouvez retirer cet accès à tout moment.
 - Cette personne voit alors le titre, les échéances, les résultats déjà publiés et les pièces, page par page. L’application ne lui remet pas le fichier d’origine et ne lui propose aucun export.
-- Chaque dossier et chaque page de pièce ouverts par l’assistance sont inscrits à votre journal, comme ses tentatives refusées.
+- Chaque dossier et chaque page de pièce ouverts par l’assistance sont inscrits à votre journal, comme les ouvertures refusées dans l’application.
 - Limite à connaître : ClairDossier administre la base de données et le stockage chez son hébergeur. Une intervention technique exceptionnelle reste donc possible hors de l’application, sans cet accord et sans trace dans votre journal. Seule une installation sur vos serveurs l’exclut.
 
 **Installation sur les serveurs du client**

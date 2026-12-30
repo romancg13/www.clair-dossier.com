@@ -1,0 +1,70 @@
+{
+ "date": "2026-12-30",
+ "avertissement": "Petite machine virtuelle partagée : prouve le fonctionnement, ne dimensionne pas un serveur.",
+ "materiel": {
+  "type": "machine virtuelle Lima, Apple Silicon",
+  "architecture": "arm64",
+  "coeurs": 8,
+  "memoire_gio": 8.7,
+  "carte_graphique": null,
+  "systeme": "Ubuntu 26.04",
+  "docker": "29.1.3"
+ },
+ "modele": {
+  "nom": "Ministral 3 3B Instruct",
+  "fichier": "Q4_K_M",
+  "contexte": 16384,
+  "fils": 8
+ },
+ "piece": "contrat scanné de 3 pages et courrier texte, fictifs",
+ "analyse_complete_s": {
+  "hote_tres_charge": [
+   1305,
+   1318.3
+  ],
+  "hote_moins_charge": 914.1
+ },
+ "travaux_hote_moins_charge": [
+  {
+   "travail": "lecture",
+   "secondes": 153
+  },
+  {
+   "travail": "synthese",
+   "secondes": 657
+  },
+  {
+   "travail": "lecture",
+   "secondes": 209
+  }
+ ],
+ "question_assistant_s": {
+  "hote_tres_charge": [
+   42.8,
+   40.8
+  ],
+  "hote_moins_charge": [
+   21.3,
+   17.3
+  ]
+ },
+ "memoire_pic_mio": {
+  "moteur": 4836,
+  "api": 216,
+  "auth": 35,
+  "base": 156,
+  "facade": 47,
+  "fonctions": 92,
+  "ocr": 230,
+  "ordonnanceur": 18,
+  "stockage": 117
+ },
+ "debit_jetons_par_s": null,
+ "non_mesure": [
+  "amd64",
+  "carte graphique",
+  "modèles 8B et 14B",
+  "plusieurs utilisateurs",
+  "gros volumes"
+ ]
+}

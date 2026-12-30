@@ -244,17 +244,6 @@ export function DemoDossier() {
             Aucun dossier client, aucune IA appelée, aucun e-mail envoyé : les étapes du traitement sont simulées (accélérées), jamais une
             véritable analyse. Les documents téléchargeables sont en revanche de vrais fichiers, générés dans votre navigateur par le même
             code que le moteur de production.
-            <span className="mt-1 block">
-              Pour essayer le parcours complet (dépôt d’une pièce fictive, traitement côté serveur, résultats) :{" "}
-              <a className="font-semibold text-navy-900 underline" href="https://clairdossier-recette-20b5a2.vercel.app/connexion" rel="noopener noreferrer">
-                ouvrir la recette
-              </a>
-              {" "}— vous pourrez aussi y{" "}
-              <a className="font-semibold text-navy-900 underline" href="https://clairdossier-recette-20b5a2.vercel.app/connexion#installer" rel="noopener noreferrer">
-                installer l’application
-              </a>
-              .
-            </span>
           </details>
         </div>
 

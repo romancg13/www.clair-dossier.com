@@ -153,7 +153,7 @@ test('journal : français, refus visible, texte d’un tiers échappé, résulta
   assert.match(h, /Consultation du dossier[^]*Refusé[^]*« Litige Alpha » — aucun accord en cours[^]*\(assistance\)/);
   assert.doesNotMatch(h, /<img>/);
   assert.match(rendre(LignesJournal, { lignes: [], noms: new Map() }), /Aucune ligne/);
-  assert.match(rendre(ResultatVerification, { verification: { intact: true, lignes: 12 } }), /role="status"[^>]*>Journal intact : 12 lignes vérifiées/);
+  assert.match(rendre(ResultatVerification, { verification: { intact: true, lignes: 12 } }), /role="status"[^>]*>Aucune rupture détectée : 12 lignes vérifiées/);
   assert.match(rendre(ResultatVerification, { verification: { intact: false, lignes: 2, rupture_au_rang: 3 } }), /role="alert"[^>]*>Altération détectée à la ligne n° 3/);
 });
 

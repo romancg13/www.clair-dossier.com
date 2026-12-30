@@ -81,7 +81,7 @@ export const miseEnDemeure: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Nous avons vu ces erreurs répétées dans des dizaines de dossiers reçus chez ClairDossier. Toutes étaient évitables.",
+        "Ces erreurs affaiblissent une mise en demeure. Toutes sont évitables.",
     },
     {
       type: 'list',
@@ -97,7 +97,7 @@ export const miseEnDemeure: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Voici la structure que nous recommandons. Elle tient sur une page A4, suffit dans 80 % des situations, et a été relue par des avocats partenaires.",
+        "Voici la structure que nous recommandons. Elle tient sur une page A4. Adaptez-la à votre situation ; en cas d'enjeu important, faites-la relire par un avocat.",
     },
     {
       type: 'callout',

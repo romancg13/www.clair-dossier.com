@@ -3,6 +3,7 @@
 // Tout est lu sous RLS (titulaire seulement) ; activé par le build VITE_INTELLIGENCE=1 (migration 20261126120000).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { SUR_SITE } from "../../lib/flags";
 import { supabase } from "../../lib/supabase";
 
 type Echeance = { id: string; title: string; due_date: string; dossier_id: string; done: boolean };
@@ -126,9 +127,10 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
         </section>
       )}
 
-      <details className={carte}>
+      {/* Lues par le seul assistant local : sans objet dans l’offre hébergée, sauf pour effacer celles déjà saisies. */}
+      {(SUR_SITE || prefs.length > 0) && <details className={carte}>
         <summary className="cursor-pointer text-[0.95rem] font-semibold text-navy-900">Mes préférences pour ClairDossier IA{prefs.length ? ` (${prefs.length})` : ""}</summary>
-        <p className="mt-3 text-sm text-slate-500">Une habitude à retenir : un ton, une signature, une règle de travail. Vous seul les voyez.</p>
+        <p className="mt-3 text-sm text-slate-500">{SUR_SITE ? "Une habitude à retenir : un ton, une signature, une règle de travail. Vous seul les voyez." : "L’assistant n’est plus proposé dans l’offre hébergée : ces préférences ne servent plus. Vous pouvez les effacer."}</p>
         <ul className="mt-3 space-y-2">
           {prefs.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
@@ -137,12 +139,12 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
             </li>
           ))}
         </ul>
-        <form onSubmit={retenir} className="mt-3 flex flex-wrap gap-2">
+        {SUR_SITE && <form onSubmit={retenir} className="mt-3 flex flex-wrap gap-2">
           <input aria-label="Nouvelle préférence" maxLength={200} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Ex. : terminer mes courriers par « Cordialement »" className="min-h-11 min-w-0 flex-1 rounded-full border hairline-strong bg-white px-4 text-sm" />
           <button type="submit" className={bouton}>Retenir</button>
-        </form>
+        </form>}
         {err && <p role="alert" className="mt-2 text-sm text-red-700">{err}</p>}
-      </details>
+      </details>}
     </div>
   );
 }

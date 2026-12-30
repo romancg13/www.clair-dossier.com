@@ -74,7 +74,7 @@ function Journal({ compte }: { compte: Compte }) {
   const id = useId();
   return (
     <div className="space-y-4">
-      <p className={aide}>Qui a fait quoi, et quand. Aucune ligne ne peut être modifiée, ni par vous ni par l'assistance.</p>
+      <p className={aide}>Qui a fait quoi, et quand. Aucune ligne ne peut être modifiée dans l'application, ni par vous ni par l'assistance.</p>
       <div>
         <label htmlFor={id} className={etiquette}>
           Afficher
@@ -143,7 +143,7 @@ function Journal({ compte }: { compte: Compte }) {
 export function ResultatVerification({ verification: v }: { verification: Verification }) {
   return v.intact ? (
     <p role="status" className="text-sm font-medium text-navy-900">
-      Journal intact : {v.lignes} ligne{v.lignes > 1 ? 's' : ''} vérifiée{v.lignes > 1 ? 's' : ''}, aucune altération.
+      Aucune rupture détectée : {v.lignes} ligne{v.lignes > 1 ? 's' : ''} vérifiée{v.lignes > 1 ? 's' : ''}. Ce contrôle ne voit pas le retrait des toutes dernières lignes : gardez un export du journal.
     </p>
   ) : (
     <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">

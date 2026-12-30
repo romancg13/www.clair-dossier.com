@@ -89,10 +89,12 @@ Le 30/12/2026, sur les sources officielles :
 
 ## Ce qui n'a pas été vérifié
 
-- **Qualité en français, sur des pièces juridiques** : aucune mesure. Les langues sont celles qu'annonce l'éditeur. Ni les
+- **Qualité en français, sur des pièces juridiques** : un seul contrat et un seul courrier fictifs essayés, avec le 3B. **Son
+  résumé contenait des erreurs de sens** (`docs/sur-site/RECETTE_2026-12-30.md`) : le 3B sert à essayer l'installation, pas à
+  travailler. Les 8B et 14B restent à évaluer sur ce point avant toute livraison. Les langues sont celles qu'annonce l'éditeur. Ni les
   jeux d'évaluation de l'éditeur ni ceux de ClairDossier n'ont été passés sur cette configuration.
-- **Vitesse, mémoire, carte graphique** : aucune mesure ; attendre `mesures.json`.
-- **Fichiers des modèles** : non téléchargés. L'empreinte sera contrôlée sur le fichier réel par `construire-lot.sh`.
+- **Vitesse et mémoire** : 3B seulement, sur une machine virtuelle partagée (`mesures.json`). Carte graphique : aucune mesure.
+- **Fichiers des modèles 8B et 14B** : non téléchargés. Celui du 3B l'a été, empreinte contrôlée par `construire-lot.sh`.
 - **Versions Debian réellement installées** : relevées sur trixie, pas dans une image construite.
 - **Licences des composants contenus dans les images** (extensions de PostgreSQL, bibliothèques CUDA, paquets système) :
   non relevées. L'image CUDA contient des éléments de NVIDIA, dont les conditions de redistribution sont à lire.

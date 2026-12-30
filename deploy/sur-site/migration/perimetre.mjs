@@ -97,7 +97,7 @@ export const NON_REPRISES = [
   { nom: 'public.admin_notes', par: [['target_user_id', 'titulaire']], raison: 'notes internes de l’éditeur' },
   { nom: 'public.admin_notifications', par: [['user_id', 'titulaire']], raison: 'alertes d’exploitation de l’éditeur ; les reprendre pourrait provoquer un envoi' },
   { nom: 'public.device_push_tokens', par: [['user_id', 'comptes']], raison: 'jetons d’appareil liés à l’application hébergée ; recréés à la connexion' },
-  { nom: 'public.mail_connection_tokens', par: [['connection_id', 'connexions']], raison: 'secrets chiffrés avec la clé de l’instance hébergée ; la boîte se relie à nouveau sur site' },
+  { nom: 'public.mail_connection_tokens', par: [['connection_id', 'connexions']], raison: 'secrets chiffrés avec la clé de l’instance hébergée ; il n’y a pas de boîte reliée sur site' },
   { nom: 'public.assistance_acces', par: [['titulaire_id', 'titulaire']], raison: 'accès du support accordés sur l’instance hébergée : aucun ne se prolonge sur site ; leur trace reste dans journal_acces' },
   { nom: 'public.ai_pilot_accounts', par: [['user_id', 'titulaire']], raison: 'ancienne liste pilote de l’analyse externe, fermée' },
   { nom: 'public.ai_budget_alerts', raison: 'alertes de dépense de l’éditeur' },
