@@ -5,7 +5,7 @@ date: 2026-05-02
 author: Rédaction ClairDossier
 category: IA et droit
 readMinutes: 6
-url: https://www.clair-dossier.com/blog/ia-droit
+url: https://www.clair-dossier.com/blog/ia-droit/
 ---
 
 # L'IA dans le droit : assistante de préparation, pas substitut
@@ -42,7 +42,7 @@ Le client raconte. Il est sincère. Mais sa mémoire reconstruit les dates, fusi
 
 ### Donner un conseil juridique au client en direct
 
-Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui donne une consultation juridique. Or la loi du 31 décembre 1971 réserve la consultation juridique aux professionnels habilités (articles 54 et suivants) et sanctionne pénalement son exercice illégal (article 66-2). C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.
+Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui exerce illégalement la profession d'avocat. C'est puni par l'article 4 de la loi du 31 décembre 1971. C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.
 
 C'est pourquoi ClairDossier ne produit aujourd'hui aucune analyse juridique automatisée : la plateforme organise les pièces et les informations que l'utilisateur renseigne lui-même, et laisse l'analyse au professionnel. Ce qui est réellement opérationnel est publié, daté, sur la page « État du produit ».
 
@@ -58,7 +58,7 @@ L'IA peut préparer une trame de plaidoirie, suggérer une stratégie de négoci
 
 Nous avons formalisé cette frontière en interne sous une forme courte : « l'outil prépare, le professionnel décide ». Elle guide la conception de ClairDossier : les fonctions d'assistance envisagées sont pensées pour préparer le travail du professionnel, jamais pour délivrer un conseil juridique au client.
 
-Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Les pièces ne sont lues et analysées automatiquement que si l'utilisateur l'a expressément accepté ; les documents produits sont signalés comme générés par une IA et restent à vérifier.
+Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. L'analyse automatique se fait seulement dans une installation sur les serveurs du client, par un moteur local ; les documents produits sont signalés comme générés par une IA et restent à vérifier.
 
 > « L'IA augmente la capacité de l'avocat. Elle n'augmente pas son habilitation. Cette distinction est la base de toute legaltech éthique. »
 
@@ -85,7 +85,7 @@ L'IA peut aider cette personne. Elle ne peut pas la remplacer. Et toute legaltec
 
 ### Comment savoir si une legaltech utilise l'IA pour donner du conseil direct ?
 
-Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, elle peut relever de la consultation juridique réservée aux professionnels habilités. Signalez-le à votre barreau ; la CNIL n'est compétente que pour ce qui touche aux données personnelles.
+Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, c'est un cas d'exercice illégal. Signalez à votre barreau ou à la CNIL selon la nature du problème.
 
 ### L'avocat doit-il informer son client de l'usage d'IA dans son dossier ?
 
@@ -93,12 +93,12 @@ L'information loyale du client relève des règles déontologiques de la profess
 
 ## Articles liés
 
-- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale)
-- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech)
+- [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
+- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/ia-droit — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/ia-droit/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/ia-droit ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/ia-droit/ ».*

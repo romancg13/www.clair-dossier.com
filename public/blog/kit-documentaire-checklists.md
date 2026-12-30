@@ -5,7 +5,7 @@ date: 2026-10-12
 author: Rédaction ClairDossier
 category: Méthode
 readMinutes: 4
-url: https://www.clair-dossier.com/blog/kit-documentaire-checklists
+url: https://www.clair-dossier.com/blog/kit-documentaire-checklists/
 ---
 
 # Kit documentaire : cinq listes de contrôle pour constituer un dossier complet
@@ -69,7 +69,11 @@ Une liste de contrôle n'est utile que si l'on retrouve les pièces qu'elle cite
 
 ## Suivre ces listes dans ClairDossier
 
-Chaque situation ci-dessus correspond à une catégorie de dossier dans ClairDossier : impayé, dossier administratif, documents comptables, dossier client. Vous y déposez les pièces au fil de l'eau, l'échéance s'affiche sur le dossier, et la transmission reste toujours décidée et effectuée par vous. Le service organise vos documents à partir de ce que vous saisissez ; il ne les lit et ne les analyse automatiquement que si vous l'avez accepté.
+Chaque situation ci-dessus correspond à une catégorie de dossier dans ClairDossier : impayé, dossier administratif, documents comptables, dossier client. Vous y déposez les pièces au fil de l'eau, l'échéance s'affiche sur le dossier, et la transmission reste toujours décidée et effectuée par vous. Le service organise vos documents à partir de ce que vous saisissez ; dans l'offre hébergée, il ne les lit pas automatiquement.
+
+- [Suivi des échéances](https://www.clair-dossier.com/fonctionnalites/calendrier-relances/) — vos dates restent affichées sur le dossier. Aucun rappel n'est envoyé : gardez-en un dans votre agenda.
+- [Récapitulatif](https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/) — vous vérifiez les informations et les pièces avant d'enregistrer le dossier.
+- [Transmission](https://www.clair-dossier.com/fonctionnalites/transmission-validee/) — vous téléchargez les pièces et les envoyez vous-même.
 
 ## À retenir
 
@@ -90,13 +94,13 @@ Non : elles s'utilisent aussi sur papier. ClairDossier permet de les suivre doss
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure)
-- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
+- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/kit-documentaire-checklists — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/kit-documentaire-checklists/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/kit-documentaire-checklists ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/kit-documentaire-checklists/ ».*

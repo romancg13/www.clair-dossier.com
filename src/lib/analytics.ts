@@ -24,6 +24,8 @@
  *   - demo_produit_ouverte / demo_produit_terminee : réservés à la future
  *     démo produit interactive (n'existe pas encore — voir /etat-du-produit).
  */
+import { SUR_SITE } from './flags';
+
 export type AnalyticsEvent =
   | 'demande_demo'
   | 'devis_grand_compte'
@@ -34,13 +36,18 @@ export type AnalyticsEvent =
   | 'demo_produit_ouverte'
   | 'demo_produit_terminee'
   | 'debut_checkout'
+  /**
+   * Clic vers WhatsApp ou l'e-mail depuis /rendez-vous (formulaire inactif en production).
+   * Une intention, pas une demande reçue : ne jamais l'additionner à demande_demo.
+   */
+  | 'clic_rendez_vous'
   /** Clic de l'encart partenaire vers le formulaire ClairNova (campagne DROIT10_2026, src/data/campagnes.ts). */
   | 'clic_clairnova_droit10';
 
 type Env = Record<string, string | undefined>;
 // import.meta.env n'existe que sous Vite : absent des tests Node (module alors inactif).
 const env: Env = (import.meta as unknown as { env?: Env }).env ?? {};
-const DOMAIN = env.VITE_PLAUSIBLE_DOMAIN;
+const DOMAIN = SUR_SITE ? undefined : env.VITE_PLAUSIBLE_DOMAIN;
 const HOST = env.VITE_PLAUSIBLE_HOST ?? 'https://plausible.io';
 
 export const analyticsEnabled = Boolean(DOMAIN);

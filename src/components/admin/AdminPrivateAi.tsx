@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
-import { AI_TERMS_VERSION } from "../dossier/AiPanel";
-import { AiAutoGateControl } from "./AiAutoGateControl";
+import { reference } from "../../lib/organisation";
+import { HistoriqueAccords } from "./HistoriqueAccords";
 import {
   AI_STATE_LABELS,
   adminErrorMessage,
@@ -22,10 +21,11 @@ import {
  * réservé à l'administration (RPC de la migration 20261102120000, is_admin()
  * contrôlé côté base). Le client n'accède jamais à cet écran ni au moteur :
  * il ne voit que les livrables publiés.
- *   - file et états par dossier (RECEIVED … PUBLISHED / FAILED),
+ *   - file et états par dossier (PROCESSING … PUBLISHED / FAILED),
  *   - validation : approuver (publication par le worker), rejeter (motif), relancer,
  *   - mode de relecture par dossier (manuel par défaut / automatique),
- *   - coûts API du mois, incidents.
+ *   - coûts du mois, incidents, historique des anciens accords (lecture seule).
+ * Aucune activation ici : l'analyse n'existe que sur une installation sur site.
  * Si la migration n'est pas appliquée, la section l'indique sans rien casser.
  */
 
@@ -41,8 +41,6 @@ type MonthCost = { extraction_cents: number | string; analysis_cents: number | s
 
 const STATE_TONE: Record<AiState, string> = {
   OFF: "bg-cream-100 text-slate-600",
-  RECEIVED: "bg-cream-100 text-slate-700",
-  QUEUED: "bg-cream-100 text-navy-900",
   PROCESSING: "bg-gold-500/15 text-gold-700",
   QUALITY_CHECK: "bg-gold-500/15 text-gold-700",
   READY_FOR_REVIEW: "bg-navy-900 text-cream-50",
@@ -149,18 +147,13 @@ export function AdminPrivateAi({ emails, onError }: Props) {
           (et la 20261023120000 qui la précède) n'est pas appliquée au projet Supabase.
           Rien n'est traité et rien n'est montré aux clients tant que ce n'est pas fait.
         </p>
-        <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Mise en service reprenable, depuis le poste connecté au compte propriétaire Supabase :{" "}
-          <code className="font-mono text-xs">npm run ia:commission</code> (simulation, état et actions restantes), puis les options
-          indiquées. Checklist unique : <code className="font-mono text-xs">docs/ia/CHECKLIST_PROPRIETAIRE.md</code>.
-        </p>
       </div>
     );
   }
 
   return (
     <div className="mt-8 space-y-6">
-      <AiAutoGateControl />
+      <HistoriqueAccords />
       {health && (
         <div className={`rounded-2xl border px-5 py-4 text-sm ${health.needs_action ? "border-red-200 bg-red-50 text-red-800" : "hairline bg-white text-slate-600"}`}>
           <p className="font-mono text-[0.68rem] uppercase tracking-[0.16em]">
@@ -177,7 +170,7 @@ export function AdminPrivateAi({ emails, onError }: Props) {
         <div>
           <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">ClairDossier Private AI</p>
           <p className="mt-1 text-sm leading-relaxed text-slate-600">
-            Les pièces d'un dossier activé sont lues puis consolidées automatiquement ; par défaut, rien n'est montré au client avant votre validation.
+            Aucune pièce n'est transmise à une IA externe : une nouvelle analyse exige une installation sur les serveurs du client. Les résultats existants restent consultables et peuvent être validés ici.
             Chaque action ci-dessous est journalisée.
           </p>
         </div>
@@ -216,9 +209,8 @@ export function AdminPrivateAi({ emails, onError }: Props) {
                 <li key={key} className="space-y-3 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <Link to={`/compte/dossier/${r.dossier_id}`} className="font-medium text-navy-900 hover:text-gold-700">
-                        {r.title || r.typology || "Dossier"}
-                      </Link>
+                      {/* Ni titre, ni nature, ni lien : le contenu d'un dossier appartient au client. */}
+                      <p className="font-medium text-navy-900">Dossier {reference(r.dossier_id)}</p>
                       <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
                         {emails[r.user_id] ?? r.user_id.slice(0, 8)} · {r.pieces} pièce{r.pieces > 1 ? "s" : ""} · lues {r.extracted + r.unsupported}/{r.pieces}
                         {r.unsupported > 0 ? ` (${r.unsupported} non prise${r.unsupported > 1 ? "s" : ""} en charge)` : ""}
@@ -243,43 +235,13 @@ export function AdminPrivateAi({ emails, onError }: Props) {
                         <option value="auto">automatique (publication immédiate)</option>
                       </select>
                     </label>
-                    {r.enabled_at ? (
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => void run(key, () => supabase.rpc("disable_ai_processing", { p_dossier: r.dossier_id }))}
-                        className="rounded-full border hairline px-3 py-1 font-medium text-navy-900 hover:bg-cream-100 disabled:opacity-50"
-                      >
-                        Désactiver le traitement
-                      </button>
-                    ) : (
-                      !r.closed && (
-                        <span className="flex flex-wrap items-center gap-2">
-                          <input
-                            type="text"
-                            value={note}
-                            onChange={(e) => setNotes((n) => ({ ...n, [key]: e.target.value }))}
-                            placeholder="Référence de l'accord écrit du client (courriel du…, avenant…)"
-                            className="min-w-[18rem] rounded-lg border hairline bg-white px-3 py-1.5 text-xs"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy !== null || note.trim().length < 10}
-                            onClick={() => void run(key, () => supabase.rpc("ai_admin_enable", { p_dossier: r.dossier_id, p_terms_version: AI_TERMS_VERSION, p_consent_reference: note }))}
-                            className="rounded-full border hairline px-3 py-1 font-medium text-navy-900 hover:bg-cream-100 disabled:opacity-50"
-                            title="Réservé aux dossiers pour lesquels le titulaire a donné un accord écrit ; la référence est conservée et journalisée."
-                          >
-                            Activer sur accord écrit
-                          </button>
-                        </span>
-                      )
-                    )}
+                    {r.enabled_at && <span className="text-slate-500">Ancien accord du {fmtDate(r.enabled_at)} : conservé comme preuve, sans effet.</span>}
                   </div>
 
                   {r.pending_revision !== null && (
                     <div className="rounded-xl border hairline bg-cream-50/60 p-4">
                       <p className="text-sm text-navy-900">
-                        Révision {r.pending_revision} à valider — relisez les livrables depuis la fiche du dossier (visibles de l'administration seulement), puis :
+                        Révision {r.pending_revision} en attente de décision. Tant qu'elle n'est pas publiée, le client ne la voit pas.
                       </p>
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <input
@@ -338,9 +300,8 @@ export function AdminPrivateAi({ emails, onError }: Props) {
       </div>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Arrêt d'urgence du moteur : retirer le secret <code className="font-mono">ANTHROPIC_API_KEY</code> côté Supabase (le worker ne réclame plus rien) ou
-        désactiver la tâche pg_cron <code className="font-mono">clairdossier-ai-worker</code>. Les livrables publiés restent dans l'espace du client ; les
-        brouillons rejetés ne lui sont jamais montrés.
+        Pause générale des traitements : section « Supervision ». Les livrables publiés restent dans l'espace du client ; les brouillons rejetés ne lui
+        sont jamais montrés.
       </p>
     </div>
   );

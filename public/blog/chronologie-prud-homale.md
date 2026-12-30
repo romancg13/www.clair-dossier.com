@@ -5,7 +5,7 @@ date: 2026-05-12
 author: Rédaction ClairDossier
 category: Droit social
 readMinutes: 5
-url: https://www.clair-dossier.com/blog/chronologie-prud-homale
+url: https://www.clair-dossier.com/blog/chronologie-prud-homale/
 ---
 
 # Préparer un dossier prud'homal : la chronologie qui fait la différence
@@ -55,7 +55,7 @@ Entre le 3 janvier et le 12 mars, plus de deux mois se sont écoulés : la quest
 
 ## Outil ou méthode
 
-Construire une chronologie est une discipline avant d'être un outil. ClairDossier rassemble les pièces déposées et les dates renseignées par le client sur la page d'avancement du dossier. Si l'utilisateur a accepté l'analyse automatique, la plateforme propose une chronologie de travail à partir des pièces, à vérifier ; elle ne remplace ni la méthode ni l'analyse du professionnel.
+Construire une chronologie est une discipline avant d'être un outil. ClairDossier rassemble les pièces déposées et les dates renseignées par le client sur la page d'avancement du dossier. Dans une installation sur les serveurs du client, un moteur local propose une chronologie de travail à partir des pièces, à vérifier ; elle ne remplace ni la méthode ni l'analyse du professionnel.
 
 > **Note —** Une frise claire en tête du dossier aide chacun à y entrer : c'est souvent la première pièce à préparer.
 
@@ -78,13 +78,13 @@ Un document A4 en orientation paysage, une ligne horizontale avec les dates prin
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat)
-- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/chronologie-prud-homale — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/chronologie-prud-homale/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/chronologie-prud-homale ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/chronologie-prud-homale/ ».*

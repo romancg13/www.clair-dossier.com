@@ -1,9 +1,10 @@
-import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Seo, breadcrumbSchema } from '../lib/seo';
 import { ArrowRightIcon, CheckIcon, WhatsAppIcon } from '../components/icons';
 import { WHATSAPP_DISPLAY, buildWhatsAppUrl } from '../lib/whatsapp';
-import { prospectCaptureEnabled, submitProspect } from '../lib/prospects';
+import { newRequestId, prospectCaptureEnabled, submitProspect } from '../lib/prospects';
+import { DEMO_ERROR_TEXT, checkDemoDraft, montrerChamp, type DemoField } from '../lib/contact-demande';
 import { trackEvent } from '../lib/analytics';
 
 /**
@@ -27,6 +28,17 @@ const SEGMENT_OPTIONS = [
   { value: 'autre', label: 'Autre' },
 ] as const;
 
+/** Ordre d'affichage : le premier champ fautif reçoit le focus. */
+const FIELD_ORDER: DemoField[] = ['name', 'email', 'organization', 'creneaux', 'message', 'consent'];
+/** Champs d'erreur renvoyés par le serveur → champs du formulaire. */
+const SERVER_FIELD: Record<string, DemoField> = {
+  full_name: 'name',
+  email: 'email',
+  organization: 'organization',
+  creneaux: 'creneaux',
+  message: 'message',
+};
+
 const WHATSAPP_RDV_MESSAGE =
   'Bonjour ClairDossier, je souhaite réserver une démonstration (30 min). Mes disponibilités : ';
 
@@ -34,35 +46,63 @@ export function RendezVous() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const mountedAt = useRef(Date.now());
+  // Idempotence : un nouvel essai après une réponse perdue ne crée pas de seconde demande.
+  const requestId = useRef(newRequestId());
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
 
-  const preselected = searchParams.get('segment') ?? '';
-  const defaultSegment = SEGMENT_OPTIONS.some((o) => o.value === preselected)
-    ? preselected
-    : 'autre';
+  const [segment, setSegment] = useState('autre');
+  const [errors, setErrors] = useState<Partial<Record<DemoField, string>>>({});
+
+  // Profil demandé par l'adresse (?segment=…) : appliqué après montage, car le
+  // HTML pré-rendu ne connaît pas l'adresse et le navigateur garderait « Autre ».
+  useEffect(() => {
+    const requested = searchParams.get('segment');
+    if (SEGMENT_OPTIONS.some((o) => o.value === requested)) setSegment(requested as string);
+  }, [searchParams]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (state === 'sending' || state === 'done') return;
-    const data = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    const draft = {
+      name: text('name'),
+      email: text('email'),
+      organization: text('organization'),
+      creneaux: text('creneaux'),
+      message: text('message'),
+      consent: data.get('consent') !== null,
+    };
+    const found = checkDemoDraft(draft);
+    setErrors(found);
+    const firstInvalid = FIELD_ORDER.find((f) => found[f]);
+    if (firstInvalid) {
+      setState('idle');
+      montrerChamp(form, firstInvalid);
+      return;
+    }
     setState('sending');
     const res = await submitProspect({
-      full_name: String(data.get('name') ?? '').trim(),
-      email: String(data.get('email') ?? '').trim(),
-      organization: String(data.get('organization') ?? '').trim() || undefined,
-      segment: String(data.get('segment') ?? 'autre'),
+      full_name: draft.name,
+      email: draft.email,
+      organization: draft.organization || undefined,
+      segment,
       topic: 'rendez-vous',
-      message: String(data.get('message') ?? '').trim() || 'Demande de démonstration (30 min).',
-      creneaux: String(data.get('creneaux') ?? '').trim() || undefined,
+      message: draft.message || 'Demande de démonstration (30 min).',
+      creneaux: draft.creneaux,
       source_page: `${location.pathname}${location.search}`,
       referrer: document.referrer || undefined,
       elapsed_ms: Date.now() - mountedAt.current,
       website: String(data.get('website') ?? ''),
+      request_id: requestId.current,
     });
     if (res.ok) {
       trackEvent('demande_demo', { canal: 'rendez-vous' });
       setState('done');
     } else {
+      const refused = res.fields.map((f) => SERVER_FIELD[f]).filter(Boolean);
+      setErrors(Object.fromEntries(refused.map((f) => [f, DEMO_ERROR_TEXT[f]])));
       setState('error');
     }
   }
@@ -115,6 +155,7 @@ export function RendezVous() {
                 </p>
                 <a
                   href={buildWhatsAppUrl(WHATSAPP_RDV_MESSAGE)}
+                  onClick={() => trackEvent('clic_rendez_vous', { canal: 'whatsapp' })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center gap-3 text-sm font-medium text-navy-900"
@@ -127,7 +168,7 @@ export function RendezVous() {
                 </a>
                 <p className="text-sm text-slate-500">
                   Ou par e-mail :{' '}
-                  <a href="mailto:contact.clairdossier@icloud.com" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  <a href="mailto:contact.clairdossier@icloud.com" onClick={() => trackEvent('clic_rendez_vous', { canal: 'email' })} className="border-b hairline-gold text-navy-900 hover:text-gold-700">
                     contact.clairdossier@icloud.com
                   </a>
                 </p>
@@ -172,16 +213,17 @@ export function RendezVous() {
                             <input type="text" name="website" tabIndex={-1} autoComplete="off" />
                           </label>
                         </div>
-                        <RdvField id="name" label="Nom complet" required placeholder="Nom et prénom" />
-                        <RdvField id="email" type="email" label="Email professionnel" required placeholder="vous@structure.fr" />
-                        <RdvField id="organization" label="Structure" placeholder="Cabinet, entreprise, collectivité…" />
+                        <RdvField id="name" label="Nom complet" required placeholder="Nom et prénom" error={errors.name} />
+                        <RdvField id="email" type="email" label="Email professionnel" required placeholder="vous@structure.fr" error={errors.email} />
+                        <RdvField id="organization" label="Structure" placeholder="Cabinet, entreprise, collectivité…" error={errors.organization} />
                         <label className="block">
                           <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
                             Vous êtes
                           </span>
                           <select
                             name="segment"
-                            defaultValue={defaultSegment}
+                            value={segment}
+                            onChange={(e) => setSegment(e.target.value)}
                             className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                           >
                             {SEGMENT_OPTIONS.map((o) => (
@@ -197,9 +239,12 @@ export function RendezVous() {
                             name="creneaux"
                             required
                             rows={3}
+                            aria-invalid={errors.creneaux ? true : undefined}
+                            aria-describedby={errors.creneaux ? 'creneaux-erreur' : undefined}
                             placeholder="Deux ou trois créneaux qui vous arrangent (jours, heures)."
                             className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                           />
+                          <FieldError id="creneaux" text={errors.creneaux} />
                         </label>
                         <label className="block">
                           <span className="font-mono text-[0.7rem] uppercase tracking-[0.16em] text-slate-500">
@@ -208,10 +253,33 @@ export function RendezVous() {
                           <textarea
                             name="message"
                             rows={3}
+                            aria-invalid={errors.message ? true : undefined}
+                            aria-describedby={errors.message ? 'message-erreur' : undefined}
                             placeholder="Le cas que vous aimeriez voir traité en démonstration."
                             className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
                           />
+                          <FieldError id="message" text={errors.message} />
                         </label>
+                        <div>
+                          <label className="flex items-start gap-3 text-sm">
+                            <input
+                              type="checkbox"
+                              name="consent"
+                              required
+                              aria-invalid={errors.consent ? true : undefined}
+                              aria-describedby={errors.consent ? 'consent-erreur' : undefined}
+                              className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-gold-700 focus:ring-gold-500"
+                            />
+                            <span className="leading-relaxed text-slate-500">
+                              J'accepte que ClairDossier traite ma demande selon la{' '}
+                              <a href="/politique-confidentialite/" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                                politique de confidentialité
+                              </a>
+                              .
+                            </span>
+                          </label>
+                          <FieldError id="consent" text={errors.consent} />
+                        </div>
                         {state === 'error' && (
                           <p role="alert" className="rounded-xl border border-gold-500/40 bg-gold-500/10 px-4 py-3 text-sm text-navy-900">
                             L'enregistrement n'a pas abouti. Réessayez dans un
@@ -228,11 +296,7 @@ export function RendezVous() {
                           <ArrowRightIcon width={14} height={14} strokeWidth={2} />
                         </button>
                         <p className="text-center text-xs text-slate-500">
-                          Demande traitée selon la{' '}
-                          <a href="/politique-confidentialite" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
-                            politique de confidentialité
-                          </a>
-                          . Sans engagement.
+                          Sans engagement.
                         </p>
                       </form>
                     </>
@@ -251,6 +315,7 @@ export function RendezVous() {
                     </p>
                     <a
                       href={buildWhatsAppUrl(WHATSAPP_RDV_MESSAGE)}
+                      onClick={() => trackEvent('clic_rendez_vous', { canal: 'whatsapp' })}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="sheen mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold transition-all duration-200 hover:-translate-y-0.5"
@@ -260,6 +325,7 @@ export function RendezVous() {
                     </a>
                     <a
                       href={`mailto:contact.clairdossier@icloud.com?subject=${encodeURIComponent('Demande de démonstration ClairDossier')}&body=${encodeURIComponent(WHATSAPP_RDV_MESSAGE)}`}
+                      onClick={() => trackEvent('clic_rendez_vous', { canal: 'email' })}
                       className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-navy-900 px-6 py-3.5 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
                     >
                       Proposer mes créneaux par e-mail
@@ -275,18 +341,29 @@ export function RendezVous() {
   );
 }
 
+function FieldError({ id, text }: { id: string; text?: string }) {
+  if (!text) return null;
+  return (
+    <span id={`${id}-erreur`} className="mt-1.5 block text-xs text-red-700">
+      {text}
+    </span>
+  );
+}
+
 function RdvField({
   id,
   label,
   type = 'text',
   required,
   placeholder,
+  error,
 }: {
   id: string;
   label: string;
   type?: string;
   required?: boolean;
   placeholder?: string;
+  error?: string;
 }) {
   return (
     <label className="block">
@@ -300,8 +377,11 @@ function RdvField({
         type={type}
         required={required}
         placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-erreur` : undefined}
         className="mt-2 w-full rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm text-navy-900 placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold-500/20"
       />
+      <FieldError id={id} text={error} />
     </label>
   );
 }

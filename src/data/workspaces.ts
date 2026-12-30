@@ -46,26 +46,26 @@ export const workspaces: Workspace[] = [
   {
     id: "avocat",
     label: "Validation",
-    title: "Une relecture côté support, quand c'est utile.",
+    title: "Une aide côté support, seulement avec votre accord.",
     description:
-      "Un administrateur unique peut, côté support, consulter votre dossier et les pièces déposées pour vous accompagner. Vous gardez la main : rien n'est transmis hors de votre espace sans votre accord.",
+      "Par défaut, l'assistance ne voit pas le contenu de vos dossiers. Si vous avez besoin d'aide, vous ouvrez un accès à une personne nommée, pour des dossiers choisis et une durée limitée.",
     capabilities: [
-      "Consultation du dossier et des pièces par l'administrateur support",
-      "Vue d'ensemble des 5 étapes et des échéances du dossier",
-      "Accès limité à l'administrateur unique, isolé des autres comptes",
-      "Pièces accessibles via des liens privés à durée limitée",
+      "Accès accordé par vous, pour un motif précis",
+      "Consultation du dossier et des pièces, page par page",
+      "Aucun fichier d'origine remis à l'assistance",
+      "Accès retiré quand vous le décidez, consultations inscrites à votre journal",
     ],
     mockup: {
-      kicker: "Support · Relecture du dossier",
-      title: "Aperçu du dossier",
+      kicker: "Assistance · Accès temporaire",
+      title: "Accès accordé par vous",
       rows: [
-        { label: "Profil", value: "Indépendant" },
-        { label: "Nature", value: "renseignée à la création", tone: "navy" },
-        { label: "Pièces", value: "déposées dans l'espace privé" },
-        { label: "Étape en cours", value: "Récapitulatif" },
-        { label: "Accès", value: "administrateur unique", tone: "gold" },
+        { label: "Personne", value: "nommée" },
+        { label: "Dossiers", value: "choisis par vous", tone: "navy" },
+        { label: "Pièces", value: "page par page" },
+        { label: "Durée", value: "48 heures au plus" },
+        { label: "Retrait", value: "à tout moment", tone: "gold" },
       ],
-      footnote: "Accès support réservé à un administrateur unique.",
+      footnote: "Sans accord, l'assistance voit un suivi sans contenu.",
     },
   },
   {
@@ -73,11 +73,11 @@ export const workspaces: Workspace[] = [
     label: "Entreprise",
     title: "Tous vos dossiers, au même endroit.",
     description:
-      "Artisan, indépendant, profession libérale ou PME : retrouvez la liste de vos dossiers et l'avancement de chacun depuis un seul espace. Chaque compte ne voit que ses propres dossiers.",
+      "Artisan, indépendant, profession libérale ou PME : retrouvez la liste de vos dossiers et l'avancement de chacun depuis un seul espace. Pour travailler à plusieurs, vous ouvrez chaque dossier aux collaborateurs de votre choix.",
     capabilities: [
       "Liste de tous vos dossiers avec leur étape en cours",
       "Page détail « Suivi du dossier » pour chaque dossier",
-      "Données isolées par compte : vous ne voyez que les vôtres",
+      "Équipes et droits accordés dossier par dossier, refusés par défaut",
       "Pièces téléchargeables et transmission à votre main, dossier par dossier",
     ],
     mockup: {
@@ -88,10 +88,10 @@ export const workspaces: Workspace[] = [
         { label: "Avancement", value: "étape affichée par dossier" },
         { label: "Pièces", value: "téléchargeables par dossier", tone: "gold" },
         { label: "Échéances", value: "affichées sur chaque dossier" },
-        { label: "Visibilité", value: "limitée à votre compte" },
+        { label: "Visibilité", value: "vous et vos collaborateurs autorisés" },
       ],
       footnote:
-        "Chaque compte est isolé : aucun accès croisé entre utilisateurs.",
+        "Aucun autre client ne voit vos dossiers, sauf accès ouvert par vous.",
     },
   },
 ];

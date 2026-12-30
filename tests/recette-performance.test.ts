@@ -163,7 +163,7 @@ test('attentes fixes : réduites à 1 s en lecture par règles, inchangées dès
   const s = stack();
   const regles = engineDeps(s.store, { ai: null }).config;
   assert.deepEqual([regles.consolidateDelayMs, regles.extractionWaitMs], [1_000, 1_000]);
-  const ia = engineDeps(s.store, { ai: { ...rulesProvider, name: 'anthropic' } }).config;
+  const ia = engineDeps(s.store, { ai: { ...rulesProvider, name: 'local' } }).config;
   assert.deepEqual([ia.consolidateDelayMs, ia.extractionWaitMs], [2_000, 3_000], 'avec modèle : attente de stabilisation du lot conservée (appels payants)');
 });
 

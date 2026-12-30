@@ -4,7 +4,7 @@
  *  - les données de démonstration restent fictives, étiquetées, et ne mettent
  *    en scène que des libellés RÉELS du produit (X.5 « No fake functionality ») ;
  *  - accueil « Ultra-Tech » (02/12/2026) : démo datée de décembre 2026, six
- *    documents et formats = fichiers réellement produits, pilote IA annoncé,
+ *    documents et formats = fichiers réellement produits, condition d'analyse annoncée,
  *    aucune capacité inexistante, un seul H1, deux CTA, SEO dans les cibles.
  * Les tests sur DEMO (demo-dossier.ts) protègent les chapitres de /fonctionnalites.
  */
@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { readFlag } from '../src/lib/flag-parse.ts';
+import { ACCES_IA } from '../src/data/acces-ia.ts';
 import { homeFaq } from '../src/data/faq.ts';
 import { DELIVERABLE_CATALOG, KIND_LABEL } from '../supabase/functions/_shared/analysis-model.ts';
 import {
@@ -152,8 +153,12 @@ test('Ultra-Tech : aucune capacité inexistante ni chiffre inventé', () => {
   // d'observation du défilement (V3 : nearMargin, offsets 'start 90%') contiennent des « % » techniques.
   const visible = homeText().split('\n').filter((l) => !/gradient\(|style=|className=|width:|Margin="|\['start /.test(l)).join('\n');
   assert.doesNotMatch(visible, /\d\s?%|\d+\s?(?:secondes|minutes|heures)\b|\bx\d+\b/i, 'aucune statistique ni promesse de délai');
-  assert.match(src(`${LANDING}/TrustChapter.tsx`), /Anthropic \(États-Unis\)/, 'transfert vers le sous-traitant d’IA dit explicitement');
-  assert.match(src(`${LANDING}/TrustChapter.tsx`), /hors UE/, 'transfert hors UE nommé');
+  // Coupure du 30/12/2026 : plus aucun envoi à une IA externe, donc plus de sous-traitant d'IA annoncé ici.
+  assert.doesNotMatch(homeText(), /Anthropic/i);
+  assert.match(src(`${LANDING}/TrustChapter.tsx`), /Aucune pièce envoyée à une IA externe/);
+  assert.match(src(`${LANDING}/TrustChapter.tsx`), /30 décembre 2026/);
+  // L'accès réel de l'administration à l'offre hébergée n'est pas passé sous silence.
+  assert.match(src(`${LANDING}/TrustChapter.tsx`), /L’administration de ClairDossier peut y accéder/);
 });
 
 /** Texte affiché par les sections (hors métadonnées SEO de HomeCinematic) : sans commentaires (les en-têtes documentent les règles). */
@@ -166,26 +171,22 @@ const homeVisible = () =>
     .join('\n');
 const count = (text: string, needle: string | RegExp) => text.split(needle).length - 1;
 
-test('V2 : la condition du pilote est dite une fois en haut, puis en entier dans la FAQ', () => {
-  const hero = src(`${LANDING}/HeroCinematic.tsx`);
-  // Courte et visible : ouverture progressive + abonnement + acceptation expresse + renvoi CGV, dans le hero.
-  for (const must of ['ouverture progressive', 'sur abonnement', 'acceptation expresse', 'CGV, art.']) {
-    assert.ok(hero.replace(/\s+/g, ' ').includes(must), `hero : ${must}`);
+test('Coupure de l’IA externe : l’accueil dit la condition réelle et ne demande plus aucun accord', () => {
+  const hero = src(`${LANDING}/HeroCinematic.tsx`).replace(/\s+/g, ' ');
+  // Pas de fausse promesse (L.121-3) : la restriction est sur la même ligne que « Compte gratuit », collée aux CTA.
+  assert.match(hero, /Compte gratuit · Sans engagement · Analyse réservée à une installation sur vos serveurs/);
+  for (const must of ['sans nouvelle analyse', 'moteur local', 'au cas par cas', 'CGV, information du 30 décembre 2026']) {
+    assert.ok(hero.includes(must), `hero : ${must}`);
   }
-  // Pas de fausse gratuité (L.121-3) : la restriction est sur la même ligne que « Compte gratuit », collée aux CTA.
-  assert.match(hero.replace(/\s+/g, ' '), /Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive/);
-  // Pas de répétition ailleurs sur la page (FAQ exceptée) : une seule occurrence dans les composants.
   const text = homeVisible().replace(/\s+/g, ' ');
-  assert.equal(count(text, 'sur abonnement'), 1, '« sur abonnement » : une fois (hero)');
-  assert.equal(count(text, 'abonnement actif'), 0, '« abonnement actif » : seulement dans la FAQ');
-  assert.equal(count(text, /ouverture progressive/gi), 1, '« ouverture progressive » : une fois (hero)');
-  assert.equal(count(text, 'acceptation expresse'), 1, '« acceptation expresse » : une fois (hero), la version complète est dans la FAQ');
-  assert.doesNotMatch(src(`${LANDING}/DemoParcours.tsx`), /PILOTE|Ouverture progressive/, 'la démonstration ne répète plus la condition');
-  assert.doesNotMatch(src(`${LANDING}/ProductChapters.tsx`), /const PILOTE\b|Ouverture progressive/);
+  // L'ancien parcours d'accord et le pilote ne sont plus annoncés nulle part, métadonnées comprises.
+  const tout = `${text}\n${src(`${LANDING}/HomeCinematic.tsx`)}\n${ACCES_IA}`;
+  assert.doesNotMatch(tout, /pilote|ouverture progressive|acceptation expresse|abonnement actif|analyse activée/i);
+  assert.equal(count(text, 'installation sur vos serveurs, l’analyse reste sur place'), 1, 'dit dans le chapitre Sécurité');
   // Restrictions qui restent là où la capacité est montrée (L.121-1 : pas d'omission).
   const chapters = src(`${LANDING}/ProductChapters.tsx`).replace(/\s+/g, ' ');
-  assert.match(chapters, /une fois l’analyse activée/, 'automatisation : condition d’activation');
-  assert.match(chapters, /En pilote : réservé à certains comptes/, 'ClairDossier IA : jamais « disponible pour tous »');
+  assert.match(chapters, /Automatisé, avec le moteur local/, 'automatisation : condition');
+  assert.match(chapters, /Réservé à une installation sur les serveurs du client/, 'ClairDossier IA : jamais « disponible pour tous »');
   assert.doesNotMatch(text.toLowerCase(), /disponible pour tous|pour tous les comptes/);
   for (const f of ['HeroCinematic.tsx', 'StoryScene.tsx', 'DemoParcours.tsx', 'ProductChapters.tsx']) {
     const t = src(`${LANDING}/${f}`).replace(/\s+/g, ' ');
@@ -207,7 +208,7 @@ test('V2 : textes simplifiés — parcours, listes courtes, six documents avec l
   );
   for (const s of JOURNEY) assert.ok(s.body.split(/\s+/).length <= 14, `étape courte : ${s.body}`);
   // La lecture des pièces est montrée avec sa condition (L.121-2), sans répéter l'avertissement complet.
-  assert.match(JOURNEY[1].body, /^Une fois l’analyse activée, chaque pièce est lue\./);
+  assert.match(JOURNEY[1].body, /^Sur une installation avec moteur local, chaque pièce est lue\./);
   // « Cinq étapes » désigne le seul parcours de la démonstration, pas la création guidée.
   assert.doesNotMatch(src(`${LANDING}/ProductChapters.tsx`), /Cinq étapes/);
   const chapters = src(`${LANDING}/ProductChapters.tsx`);
@@ -265,7 +266,7 @@ test('Ultra-Tech : un seul H1, deux CTA, ancre de démonstration, tarifs gelés 
   assert.match(final, /Créer mon premier dossier/);
   assert.match(final, /to="\/connexion"/, 'lien de connexion conservé');
   const trust = src(`${LANDING}/TrustChapter.tsx`);
-  for (const lien of ['to="/cgv"', 'to="/politique-confidentialite"', 'to="/securite"']) assert.ok(trust.includes(lien), `lien légal : ${lien}`);
+  for (const lien of ['to="/cgv/"', 'to="/politique-confidentialite/"', 'to="/securite/"']) assert.ok(trust.includes(lien), `lien légal : ${lien}`);
   const home = src(`${LANDING}/HomeCinematic.tsx`);
   assert.match(home, /<PricingCinematic \/>/, 'section tarifs gelée, réutilisée telle quelle');
   assert.doesNotMatch(home, /pricing'/, 'l’accueil n’importe pas pricing.ts directement');
@@ -286,12 +287,14 @@ test('Ultra-Tech : SEO de la page (title, description, JSON-LD, FAQ)', () => {
   const faq = JSON.stringify(homeFaq).toLowerCase();
   assert.ok(!faq.includes('cliquables'), 'le suivi n’a plus d’états cliquables');
   const ia = homeFaq.find((e) => e.id === 'analyse-automatique')?.answer ?? '';
-  for (const must of ['pilote', 'acceptation expresse', 'abonnement actif', 'aucune pièce n\'est lue', 'à vérifier', 'Anthropic']) {
+  for (const must of [
+    'pas dans l\'offre hébergée', '30 décembre 2026', 'aucune pièce n\'est envoyée à une intelligence artificielle externe',
+    'résultats déjà produits restent accessibles', 'serveurs du client', 'moteur local', 'au cas par cas', 'citent leurs sources',
+    'à vérifier', 'pas un conseil juridique', 'article 6 des CGV',
+  ]) {
     assert.ok(ia.includes(must), `mention obligatoire dans la FAQ IA : ${must}`);
   }
-  for (const must of ['hors de l\'Union européenne', 'sans relecture humaine', 'CGV, article 6', 'pas un conseil juridique']) {
-    assert.ok(ia.includes(must), `FAQ IA, version complète : ${must}`);
-  }
+  assert.doesNotMatch(JSON.stringify(homeFaq), /pilote|acceptation|Anthropic/i, 'aucun accord demandé, aucun envoi externe');
   // V2 : réponses courtes (la FAQ IA, seule version complète de la condition, est la plus longue).
   for (const e of homeFaq) assert.ok(e.answer.split(/\s+/).length <= (e.id === 'analyse-automatique' ? 90 : 50), `réponse courte : ${e.id}`);
   assert.ok(!faq.includes('jamais pénalisé'), 'aucune allégation non démontrée');

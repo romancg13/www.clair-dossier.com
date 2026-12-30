@@ -171,6 +171,9 @@ test('analyse partielle signalée ; format non pris en charge signalé plus bas 
   assert.match(partial.items[0].action, /Redéposer/);
   const pending = buildAttention({ analysis: empty(), coverage: { total: 4, extracted: 2, unsupported: 0, failed: 0, pending: 2, complete: false }, today: '2026-11-06' });
   assert.match(pending.items[0].action, /Aucune action/);
+  const enPartie = buildAttention({ analysis: empty(), coverage: { total: 3, extracted: 3, unsupported: 0, failed: 0, pending: 0, complete: false, partielles: 1 }, today: '2026-11-06' });
+  assert.match(enPartie.items[0].title, /1 lue\(s\) en partie/);
+  assert.match(enPartie.items[0].action, /pages signalées/);
   const unsupported = buildAttention({ analysis: empty(), coverage: { ...cov, total: 12, unsupported: 1 }, today: '2026-11-06' });
   assert.equal(unsupported.items[0].level, 'a_confirmer');
   assert.deepEqual(buildAttention({ analysis: empty(), coverage: cov, today: '2026-11-06' }), { items: [], more: [], total: 0 });

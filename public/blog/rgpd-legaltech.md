@@ -5,7 +5,7 @@ date: 2026-04-28
 author: Rédaction ClairDossier
 category: Conformité
 readMinutes: 4
-url: https://www.clair-dossier.com/blog/rgpd-legaltech
+url: https://www.clair-dossier.com/blog/rgpd-legaltech/
 ---
 
 # Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent
@@ -51,7 +51,7 @@ Exemple fictif. Un cabinet d'expertise comptable confie à un prestataire inform
 
 ## Et chez ClairDossier ?
 
-Ce que nous affirmons est détaillé et daté sur notre page Sécurité : pièces stockées dans un espace privé et accessibles par liens temporaires, isolation des comptes appliquée en base, échanges en HTTPS et chiffrement au repos côté hébergeur. Notre registre des sous-traitants y est publié, et les points encore à confirmer y sont signalés comme tels. La plateforme ne lit vos documents que si vous avez accepté l'analyse automatique.
+Ce que nous affirmons est détaillé et daté sur notre page Sécurité : pièces stockées dans un espace privé et accessibles par liens temporaires, isolation des comptes appliquée en base, échanges en HTTPS et chiffrement au repos côté hébergeur. Notre registre des sous-traitants y est publié, et les points encore à confirmer y sont signalés comme tels. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe.
 
 ## À retenir
 
@@ -72,13 +72,13 @@ Demandez-le par écrit. Sans contrat comportant les mentions de l'article 28, la
 
 ## Articles liés
 
-- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents)
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit)
+- [Conservation des documents : combien de temps garder chaque pièce selon sa nature](https://www.clair-dossier.com/blog/conservation-documents/)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [L'IA dans le droit : assistante de préparation, pas substitut](https://www.clair-dossier.com/blog/ia-droit/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/rgpd-legaltech — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/rgpd-legaltech/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/rgpd-legaltech ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/rgpd-legaltech/ ».*

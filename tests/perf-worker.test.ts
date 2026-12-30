@@ -1,6 +1,6 @@
 // Lot WORKER (portage de perf/analyse-v1 sur la base de production) : garde-fous du worker IA, lus dans le source
-// comme les autres tests du worker (le module Deno ne se charge pas sous Node). Chaque test échoue si le correctif
-// disparaît ou change d'ordre. Sans objet sur cette base (absents de main) : moteur souverain, synthèse par lots.
+// comme les autres tests du worker. Chaque test échoue si le correctif disparaît ou change d'ordre. Le comportement du
+// worker réellement exécuté (moteur local, panne, pause, provenance) est prouvé par moteur-local-worker.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,6 +17,18 @@ const body = (name: string) => {
   const next = src.slice(start + 1).search(/\n(async function|function|const|type|Deno\.serve)\b/);
   return src.slice(start, next < 0 ? undefined : start + 1 + next);
 };
+
+const lire = (chemin: string) => readFileSync(new URL(`../supabase/functions/${chemin}`, import.meta.url), 'utf8');
+
+test('aucune IA externe : ni SDK, ni clé, ni hôte, ni ancienne file dans le worker et ses dépendances', () => {
+  const fichiers = ['ai-worker/index.ts', 'ai-worker/deno.json', 'ai-worker/deno.lock', ...['hote', 'moteur', 'schemas', 'lecture', 'synthese'].map((f) => `_shared/inference/${f}.ts`)];
+  for (const f of fichiers) assert.doesNotMatch(lire(f), /anthropic|claude-|openai|mistral|x-api-key/i, f);
+  assert.doesNotMatch(src, /ai_claim_jobs|ai_finish_job|ai_budget_allows|_MODEL_|BUDGET_USD/);
+  // Une seule sortie réseau : le `fetch` limité aux origines connues, donné aussi au client Supabase.
+  assert.equal(src.match(/(?<![\w.])fetch\(/g)?.length, 1);
+  assert.match(src, /const appel = fetchInterne\(\[/);
+  assert.match(src, /global: \{ fetch: appel \}/);
+});
 
 test('pipeline F1 : après une synthèse, une consolidation est remise en file si les pièces ont changé ou si des lectures restent ouvertes', () => {
   const f = body('followUp');
@@ -41,10 +53,11 @@ test('pipeline F1 : après une synthèse, une consolidation est remise en file s
 test('premier résultat plus tôt : sans analyse, synthèse partielle dès 20 pièces lues ; ensuite on attend la fin des lectures', () => {
   assert.match(src, /const EARLY_SYNTHESIS_MIN_PIECES = 20;/);
   const c = body('runConsolidate');
-  assert.match(c, /if \(open > 0 && latest\) return requeue\(job, 60_000\);/);
+  assert.match(c, /if \(open > 0 && latest\) return requeue\(job\);/);
   // Dossier d'essai : jamais d'anticipation (la première analyse livrée clôt l'essai).
-  assert.match(c, /if \(open > 0 && \(ready\.length < EARLY_SYNTHESIS_MIN_PIECES \|\| await trialDossier\(dossier\.id\)\)\) return requeue\(job, EARLY_SYNTHESIS_POLL_MS\);/);
-  assert.match(src, /const EARLY_SYNTHESIS_POLL_MS = 15_000;/);
+  assert.match(c, /if \(open > 0 && \(ready\.length < EARLY_SYNTHESIS_MIN_PIECES \|\| await trialDossier\(dossier\.id\)\)\) return requeue\(job\);/);
+  // Attente d'une minute sans tentative perdue (issue « moteur »).
+  assert.match(body('requeue'), /terminer\(job, 'moteur', motif\)/);
   const t = body('trialDossier');
   assert.match(t, /\.from\('trial_slots'\)\.select\('id', \{ count: 'exact', head: true \}\)\.eq\('dossier_id', dossierId\)/);
   assert.match(t, /if \(error\) return error\.code !== 'PGRST205' && error\.code !== '42P01';/, 'erreur de lecture : prudence (attente)');
@@ -63,28 +76,31 @@ test('pipeline F5 / PERF-DB-05 : lectures ouvertes comptées d’abord, contenu 
   assert.match(body('openReadings'), /select\('id', \{ count: 'exact', head: true \}\)\.eq\('dossier_id', dossierId\)\.eq\('kind', 'extract'\)\.in\('status', \['queued', 'running'\]\)/);
   const p = body('processable');
   assert.match(p, /await Promise\.all\(\[/);
-  assert.ok(p.indexOf('if (!d || d.deleted_at) return null;') < p.indexOf('if (!s?.enabled_at) return null;'));
-  assert.ok(p.indexOf('if (!s?.enabled_at) return null;') < p.indexOf('closed === true ? null : d'));
+  assert.doesNotMatch(p, /enabled_at/, 'accord historique jamais lu : seul le choix fonctionnel compte');
+  assert.match(p, /analyse \? db\.rpc\('analyse_locale_active', \{ p_dossier: dossierId \}\)/);
+  assert.ok(p.indexOf('if (illisible) throw') < p.indexOf('if (!d || d.deleted_at) return null;'), 'lecture en échec : rejouée');
+  assert.ok(p.indexOf('if (!d || d.deleted_at) return null;') < p.indexOf('if (active !== true) return null;'));
+  assert.ok(p.indexOf('if (active !== true) return null;') < p.indexOf('closed === true ? null : d'));
 });
 
 test('empreinte du corpus : calculée sur la requête envoyée avant l’appel, enregistrée, réutilisée sans nouvel appel', () => {
   const c = body('runConsolidate');
-  assert.match(c, /sha256Hex\(new TextEncoder\(\)\.encode\(\[MODEL_CONSOLIDATE, SCHEMA_VERSION, CONSOLIDATE_EFFORT, request\.system, request\.content\]\.join\('\\n'\)\)\)/);
-  assert.ok(c.indexOf('const corpusSha') < c.indexOf('await anthropic.messages.parse('));
-  // Le prompt et l'effort envoyés sont ceux de l'empreinte.
-  assert.match(c, /effort: CONSOLIDATE_EFFORT,/);
-  assert.match(c, /system: request\.system,/);
+  assert.match(c, /sha256Hex\(new TextEncoder\(\)\.encode\(\[MOTEUR!\.modele, SCHEMA_VERSION, SYNTHESE_VERSION, SYNTHESE_SYSTEME, entete, JSON\.stringify\(corpus\)\]\.join\('\\n'\)\)\)/);
+  assert.ok(c.indexOf('const corpusSha') < c.indexOf('await synthetiser('));
+  // Corpus, en-tête et consignes envoyés sont ceux de l'empreinte.
+  assert.match(c, /await synthetiser\(corpus, \{ entete, /);
+  assert.match(lire('_shared/inference/synthese.ts'), /systeme: SYNTHESE_SYSTEME, maxTokens/);
   // Déjà publiée, approuvée ou en relecture : fin sans appel ; enregistrée mais non rendue : rendue telle quelle.
   assert.match(c, /const delivered = latest\.review_status !== 'pending' \|\| \(mode === 'manual' && await inReview\(dossier\.id, latest\.revision\)\);/);
   assert.match(c, /if \(delivered && prev\?\.pieces_sha256 === piecesSha && !upgrade\) return done\(\);/);
   // Révision antérieure à la chaîne d'échéances : mise à niveau depuis les lectures, jamais un nouvel appel.
   // Mode manuel : une révision approuvée ou publiée n'est jamais réécrite sans relecture.
-  assert.match(c, /const upgrade = prev\?\.echeances !== ECHEANCES_VERSION && \(mode === 'auto' \|\| latest\.review_status === 'pending'\);/);
+  assert.match(c, /const upgrade = latest\.lieu_traitement === 'local' && prev\?\.echeances !== ECHEANCES_VERSION && \(mode === 'auto' \|\| latest\.review_status === 'pending'\);/);
   // Chemin payant : alias de la révision précédente repris.
   assert.match(c, /deadlines: carryAliases\(mergeDeadlines\(modelDeadlines, fromPieces, writtenDates\(usable, byDoc\)\), before as/);
   // Révision précédente lue AVANT l'appel payant ; illisible : rejouée, jamais synthétisée sans ses alias.
-  assert.match(c, /if \(beforeError\) return requeue\(job, 60_000,/);
-  assert.ok(c.indexOf('if (beforeError)') < c.indexOf('anthropic.messages.parse'), 'lecture des alias avant la dépense');
+  assert.match(c, /if \(beforeError\) throw new Error\(/);
+  assert.ok(c.indexOf('if (beforeError)') < c.indexOf('await synthetiser('), 'lecture des alias avant la dépense');
   assert.match(c, /const proposed = old\.model_deadlines \?\? old\.deadlines \?\? \[\];/);
   assert.match(c, /latest\.review_status !== 'rejected'/);
   assert.match(c, /corpus_sha256: corpusSha/);
@@ -92,17 +108,21 @@ test('empreinte du corpus : calculée sur la requête envoyée avant l’appel, 
 
 test('fiabilité F3 : date du jour dans le CONTENU des lectures et des synthèses, hors de l’empreinte', () => {
   assert.match(src, /const dateDuJour = \(\) => `Date du jour : \$\{new Intl\.DateTimeFormat\('fr-CA', \{ timeZone: 'Europe\/Paris' \}\)\.format\(new Date\(\)\)\}\.`;/);
-  const systeme = src.slice(at('const CONSOLIDATE_SYSTEM'), at('const CONSOLIDATE_EFFORT'));
-  assert.doesNotMatch(systeme, /dateDuJour/, 'jamais dans le prompt système de la synthèse');
-  const systemeLecture = body('runExtract').match(/system: `[^`]*`/)?.[0] ?? '';
-  assert.ok(systemeLecture.length > 0);
-  assert.doesNotMatch(systemeLecture, /dateDuJour/, 'jamais dans le prompt système de la lecture');
-  const d = body('documentContent');
-  assert.equal(d.split('dateDuJour()').length, 4, 'PDF, image et texte');
+  // Consignes fixes (jamais de date), date dans le contenu envoyé.
+  const lecture = lire('_shared/inference/lecture.ts'), synthese = lire('_shared/inference/synthese.ts');
+  for (const consigne of [lecture.match(/const SYSTEME = `[^`]*`/), synthese.match(/const SYNTHESE_SYSTEME = `[^`]*`/), synthese.match(/const REUNION_SYSTEME = `[^`]*`/)]) {
+    assert.ok(consigne);
+    assert.doesNotMatch(consigne[0], /dateDuJour/);
+  }
+  assert.match(lecture, /contenu: `\$\{o\.dateDuJour\} /);
+  assert.equal(synthese.match(/contenu: `\$\{o\.dateDuJour\}\\n/g)?.length, 2, 'synthèse et réunion');
+  assert.match(body('runExtract'), /dateDuJour: dateDuJour\(\)/);
   const c = body('runConsolidate');
-  const envoi = c.indexOf("content: `${dateDuJour()} Pièces en attente de lecture : ${cov.pending}.\\n${request.content}`");
-  assert.ok(c.indexOf('const corpusSha') < envoi, 'date ajoutée après l’empreinte');
-  assert.ok(envoi > c.indexOf('await anthropic.messages.parse('), 'date dans le message envoyé');
+  const envoi = c.indexOf('dateDuJour: `${dateDuJour()} Pièces en attente de lecture : ${cov.pending}.`');
+  assert.ok(envoi > c.indexOf('await synthetiser('), 'date dans le message envoyé');
+  const empreinte = c.slice(c.indexOf('const entete ='), c.indexOf('const piecesSha'));
+  assert.ok(empreinte.length > 0);
+  assert.doesNotMatch(empreinte, /dateDuJour|balise:|randomUUID/, 'ni la date ni la balise dans l’empreinte');
 });
 
 test('PERF-DB-04 : quota de pages vérifié AVANT le téléchargement, après les refus de taille et de chemin', () => {
@@ -112,14 +132,17 @@ test('PERF-DB-04 : quota de pages vérifié AVANT le téléchargement, après le
   assert.ok(pre < r.indexOf('.download(doc.file_path)'));
   assert.match(r, /if \(q1\.data === false\) return finish\(job, false, 'BUDGET: pages IA incluses dans l’offre épuisées pour ce mois — traitement suspendu, documents et résultats conservés'\);/);
   // Contrôle au nombre réel de pages conservé.
-  assert.match(r, /db\.rpc\('ai_quota_allows_pages', \{ p_user: doc\.user_id, p_pages: prepared\.pages \?\? 1 \}\)/);
+  assert.match(r, /db\.rpc\('ai_quota_allows_pages', \{ p_user: doc\.user_id, p_pages: piece\.pages \?\? 1 \}\)/);
 });
 
 test('quotas F6 : une pièce déjà lue (même contenu, même schéma) n’est ni relue ni recomptée', () => {
   const r = body('runExtract');
   assert.doesNotMatch(r, /\.neq\('document_id', doc\.id\)/);
-  assert.ok(r.indexOf('if (source.document_id === doc.id) return finish(job, true);') < r.indexOf(".from('ai_extractions').upsert({\n      dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: source.model"));
-  assert.ok(r.indexOf('if (source.document_id === doc.id) return finish(job, true);') < r.indexOf('await anthropic.messages.parse('));
+  const propre = r.indexOf('if (source?.document_id === doc.id) return finish(job, true);');
+  // Réutilisation limitée au même dossier et aux lectures locales.
+  assert.match(r, /\.eq\('dossier_id', doc\.dossier_id\)\.eq\('lieu_traitement', 'local'\)\.eq\('content_sha256', sha\)/);
+  assert.ok(propre > 0 && propre < r.indexOf(".from('ai_extractions').upsert({\n      dossier_id: doc.dossier_id, user_id: doc.user_id, document_id: doc.id, status: 'ok', model: source.model"));
+  assert.ok(propre < r.indexOf('await documentContent(') && propre < r.indexOf('await lirePiece('));
 });
 
 test('fiabilité F1/F2 : échéances dédoublonnées par clé, échéances IA périmées purgées sans toucher aux lignes de l’utilisateur', () => {
@@ -144,14 +167,16 @@ test('relecture : une pièce retirée ou déposée en pause refait les rendus d�
   const c = body('runConsolidate');
   assert.match(c, /const piecesSha = await sha256Hex\(new TextEncoder\(\)\.encode\(live\.map\(\(p\) => p\.id\)\.join\(\)\)\);/);
   assert.match(c, /pieces_sha256: piecesSha, echeances: ECHEANCES_VERSION \};/, 'empreinte des pièces enregistrée avec la révision');
-  const branche = c.slice(c.indexOf('const delivered ='), c.indexOf('await anthropic.messages.parse('));
+  const fin = c.indexOf('const { data: before, error: beforeError }');
+  assert.ok(fin > 0 && fin < c.indexOf('appelsDe(job)'));
+  const branche = c.slice(c.indexOf('const delivered ='), fin);
   // Révision déjà livrée : rendu seul (publiée → visible, sinon en attente), jamais deliver().
   assert.match(branche, /if \(delivered\) await render\(dossier, latest\.revision, data, covRow, live, latest\.review_status === 'published' \? 'approved' : 'pending'\);\n\s*\/\/[^\n]*\n\s*else await deliver\(/);
   assert.match(branche, /const covRow = \{ \.\.\.\(kept\.coverage as CoverageInfo\), \.\.\.cov,/, 'couverture recalculée');
   assert.ok(branche.indexOf('await render(') < branche.indexOf('.update(upgrade ? { coverage: covRow, data } : { coverage: covRow })'), 'empreinte mise à jour APRÈS le rendu');
   // Publiée : la table des échéances est mise à niveau avant le rendu (qui la relit).
   assert.ok(branche.indexOf("if (upgrade && latest.review_status === 'published') await upsertDeadlines(") < branche.indexOf('await render('));
-  assert.doesNotMatch(branche, /messages\.parse/);
+  assert.doesNotMatch(branche, /synthetiser|appelsDe/);
 });
 
 test('relecture : une révision n’est « rendue » qu’une fois son événement de relecture inscrit (rendu complet)', () => {
@@ -224,7 +249,7 @@ test('révision antérieure à la chaîne (cd47944) publiée ou rendue en relect
   assert.match(pb, /const analysis = await chainDeadlines\(d\.id, a\.coverage as \{ echeances\?: string \} \| null, a\.data as AnalysisData\);/);
   assert.ok(pb.indexOf('await chainDeadlines(') < pb.indexOf('await upsertDeadlines('));
   // Analyse refaite enregistrée avec la publication : boîte d'attention, assistant et rendus suivants lisent les mêmes clés que les lignes.
-  assert.match(pb, /const chained = analysis !== a\.data;/);
+  assert.match(pb, /const chained = analysis !== a\.data && a\.lieu_traitement === 'local';/);
   assert.match(pb, /review_status: 'published', published_at: new Date\(\)\.toISOString\(\), \.\.\.\(chained \? \{ data: analysis, coverage: \{ \.\.\.\(a\.coverage as object \| null\), echeances: ECHEANCES_VERSION \} \} : \{\}\)/);
   const rr = body('runRender');
   assert.match(rr, /status === 'pending' \? await chainDeadlines\(dossier\.id, last\.coverage as \{ echeances\?: string \} \| null, last\.data as AnalysisData\) : last\.data as AnalysisData/);
@@ -237,7 +262,7 @@ test('synthèse : une lecture en échec (pièces, états, lectures, révision pr
   assert.match(c, /if \(statesError\) throw new Error\(`[^`]*\(\$\{statesError\.code\}\)`\);/);
   assert.match(c, /if \(textsError\) throw new Error\(`[^`]*\(\$\{textsError\.code\}\)`\);/);
   assert.ok(c.indexOf('if (textsError)') < c.indexOf("note: 'aucune pièce exploitable'"));
-  assert.ok(c.indexOf('if (textsError)') < c.indexOf('await anthropic.messages.parse('));
+  assert.ok(c.indexOf('if (textsError)') < c.indexOf('await synthetiser('));
   assert.match(body('loadPieces'), /if \(error\) throw new Error\(`pièces illisibles \(\$\{error\.code\}\)`\);/);
   // Relance après une synthèse close : comportement inchangé (liste vide = pièces changées = nouvelle consolidation).
   assert.match(body('followUp'), /loadPieces\(dossierId\)\.catch\(\(\) => \[\] as PieceRef\[\]\)/);

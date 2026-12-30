@@ -38,8 +38,19 @@ test('llms.txt et Markdown de l’accueil : aucune fonction non livrée présent
   }
 });
 
-test('llms.txt : règle de lecture des pièces reprise des CGV (art. 6)', () => {
-  assert.match(llms, /aucune lecture[^.]*automatique|acceptation expresse/i);
+test('llms.txt et Markdown de l’accueil : aucune pièce envoyée à une IA externe, aucun accord demandé', () => {
+  for (const file of GEO_FILES) {
+    const body = read(file);
+    assert.match(body, /30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe/, file);
+    assert.match(body, /moteur local/, file);
+    assert.doesNotMatch(body, /Anthropic|acceptation expresse|pilote|ouverture progressive/i, file);
+  }
+});
+
+test('llms.txt : droits par dossier, assistance sur accord et limite de l’offre hébergée', () => {
+  assert.match(llms, /droits accordés dossier par dossier[^\n]*refusés par défaut/);
+  assert.match(llms, /une personne nommée doit avoir l'accord du client[^\n]*48 heures au plus/);
+  assert.match(llms, /intervention technique exceptionnelle reste possible hors de l'application/);
 });
 
 test('llms.txt : la validation par un professionnel du droit, si elle est mentionnée, est annoncée comme prévue', () => {

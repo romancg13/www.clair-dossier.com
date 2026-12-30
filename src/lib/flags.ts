@@ -33,3 +33,14 @@ export const HOME_CINEMATIC: boolean =
  */
 export const CINEMATICS: boolean =
   typeof __CINEMATICS__ === 'boolean' ? __CINEMATICS__ : readFlag(undefined, true);
+
+/**
+ * Installation sur les serveurs du client : `VITE_INSTALLATION=sur_site` au build
+ * (deploy/sur-site/application/Dockerfile). Sans vitrine, tarif, paiement, inscription ni mesure
+ * d'audience. `env?.` : import.meta.env n'existe pas hors Vite (tests node:test).
+ */
+export const SUR_SITE: boolean = import.meta.env?.VITE_INSTALLATION === 'sur_site';
+
+/** Pages d'une installation sur site : les mêmes que sa façade (deploy/sur-site/facade/Caddyfile). */
+export const PAGE_SUR_SITE =
+  /^\/(connexion|compte(\/dossier\/[^/]+)?|dossier\/nouveau|securite|mentions-legales|cgv|politique-confidentialite|cookies)\/?$/;

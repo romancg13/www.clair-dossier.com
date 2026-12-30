@@ -49,7 +49,7 @@ export const statuses: CaseStatus[] = [
     label: "Validé",
     short: "Validé",
     description:
-      "Le dossier est complet et structuré, prêt à être partagé ou suivi dans la durée. Les pièces sont réunies dans un espace privé, accessibles via des liens signés temporaires.",
+      "Le dossier est complet et structuré, prêt à être partagé ou suivi dans la durée. Les pièces sont réunies dans un espace privé, et le droit d’accès est vérifié à chaque ouverture.",
     who: "plateforme",
     next: "archive",
   },

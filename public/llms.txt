@@ -2,7 +2,7 @@
 
 > ClairDossier organise vos documents administratifs et juridiques pour vous faire gagner du temps : un espace privé en ligne où créer un dossier en 5 étapes, déposer ses pièces, suivre l'avancement et les échéances, puis transmettre soi-même le dossier validé. Pour les TPE/PME, artisans, indépendants, professions libérales, cabinets d'avocats et experts-comptables. ClairDossier n'est ni un cabinet d'avocats, ni un service de conseil juridique.
 
-Mis à jour le 2 décembre 2026. Les informations ci-dessous reprennent les pages publiques du site ; en cas d'écart, la page citée fait foi.
+Mis à jour le 30 décembre 2026. Les informations ci-dessous reprennent les pages publiques du site ; en cas d'écart, la page citée fait foi.
 
 Édité par Roman Gomes, entrepreneur individuel (SIREN 105 490 734), siège Château-Gombert, 13013 Marseille, France. Service en ligne, utilisable partout en France. Site : https://www.clair-dossier.com — contact : contact.clairdossier@icloud.com — téléphone et WhatsApp : 07 82 98 36 44.
 
@@ -13,17 +13,18 @@ Mis à jour le 2 décembre 2026. Les informations ci-dessous reprennent les page
 - Dépôt de pièces (contrats, courriers, factures, devis) dans un espace privé, rangées par catégorie d'après leur nom de fichier ; téléchargement pièce par pièce ou en .zip.
 - Suivi de chaque dossier en 4 états (dossier créé, traitement en cours, documents disponibles, dossier clôturé), avec pièces et échéances renseignées sur la même page.
 - Liste de tous les dossiers du compte dans « Mon compte ».
+- Travail à plusieurs : collaborateurs et équipes invités dans « Mon compte », droits accordés dossier par dossier (consulter, ajouter, modifier, télécharger, partager, supprimer, gérer), refusés par défaut.
 - Récapitulatif avant validation ; le dossier validé est enregistré dans le compte, jamais envoyé automatiquement : l'utilisateur le transmet lui-même, au destinataire de son choix.
 - Cas d'usage publiés : factures et impayés (devis, facture, relances), justificatifs comptables, dossiers clients d'un cabinet, pièces d'une affaire immobilière, dossiers administratifs d'une TPE/PME.
 
 Ce qui est partiel ou prévu est publié, daté, sur https://www.clair-dossier.com/etat-du-produit/ (par exemple : aucun rappel d'échéance n'est envoyé automatiquement aujourd'hui).
 
-## Analyse automatique des documents (IA) — en ouverture progressive
+## Analyse automatique des documents (IA)
 
-- Disponible compte par compte (phase pilote), pas encore sur tous les comptes. Elle demande un abonnement actif et l'acceptation expresse du titulaire du compte, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue (CGV, article 6).
-- Une fois acceptée, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
+- Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse n'est lancée ; les dossiers et les résultats déjà produits restent accessibles (information placée avant le texte des CGV, article 6).
+- L'analyse se fait seulement dans une installation sur les serveurs du client, par un moteur local. Distribution installable, mise en service au cas par cas.
+- Dans une telle installation, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
 - Ces documents sont générés par intelligence artificielle, signalés comme tels, sans relecture humaine préalable : ils citent les pièces sur lesquelles ils reposent, signalent les informations incertaines et doivent être vérifiés par l'utilisateur. Ce ne sont ni un conseil juridique, ni un acte juridique.
-- L'analyse est confiée au sous-traitant Anthropic (traitement aux États-Unis), dans la limite du volume inclus dans l'offre souscrite.
 
 ## Tarifs
 
@@ -37,19 +38,21 @@ Prix nets : TVA non applicable, article 293 B du CGI. Compte gratuit ; abonnemen
 - Business / PME Premium : 299 €/mois — dossiers illimités, support entreprise, 1 utilisateur
 - Business / PME personnalisée : sur devis — dossiers illimités, utilisateurs sur devis (volumétrie, intégrations ou conformité spécifiques)
 
-Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis illimité). « Dossiers illimités » porte sur le nombre de dossiers, pas sur l'analyse automatique, qui reste limitée au volume inclus dans l'offre souscrite (CGV, article 6).
+Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis illimité). « Dossiers illimités » porte sur le nombre de dossiers, pas sur l'analyse automatique, que l'offre hébergée ne lance plus.
 
 ## Ce que ClairDossier ne fait pas
 
 - Pas de conseil juridique : les documents produits ne sont ni un conseil ni un acte juridique, et les contenus du journal sont pédagogiques, sans conseil personnalisé.
 - Pas d'envoi automatique d'un dossier à un tiers, ni par e-mail, ni par WhatsApp.
-- Pas de lecture des pièces sans acceptation expresse de l'analyse automatique.
+- Pas d'envoi de pièces à une intelligence artificielle externe, et pas d'analyse automatique dans l'offre hébergée.
 
 ## Sécurité et données
 
-- Données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
+- Offre hébergée : données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, jamais ouvertes par une adresse publique ; chaque compte isolé (Row Level Security), sauf accès ouvert par le client à un collaborateur.
 - Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.
-- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Anthropic (analyse automatique, si acceptée), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
+- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
+- Assistance : par défaut, l'équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces d'un dossier, seulement un suivi sans contenu (numéro, statut, dates, nombre de pièces). Pour consulter, une personne nommée doit avoir l'accord du client : motif, dossiers choisis, 48 heures au plus, révocable, inscrit au journal du client.
+- Limite de l'offre hébergée : ClairDossier administre la base et le stockage chez l'hébergeur ; une intervention technique exceptionnelle reste possible hors de l'application. Seule une installation sur les serveurs du client l'exclut.
 - Accès, export et suppression des données sur demande, réponse sous 30 jours.
 - Détails : https://www.clair-dossier.com/securite/ et https://www.clair-dossier.com/politique-confidentialite/
 
@@ -63,23 +66,23 @@ Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis
 - [parcours cabinets d'avocats](https://www.clair-dossier.com/cabinets-avocats/)
 - [parcours experts-comptables](https://www.clair-dossier.com/experts-comptables/)
 - [parcours artisans du BTP (chantiers, factures, impayés)](https://www.clair-dossier.com/artisans-btp/)
-- [parcours professionnels de l'immobilier](https://www.clair-dossier.com/professionnels-immobilier/)
+- [parcours immobilier : agences, syndics et gestionnaires](https://www.clair-dossier.com/professionnels-immobilier/)
 - [structures à fort volume documentaire](https://www.clair-dossier.com/grands-comptes/)
 - [ClairDossier à Marseille](https://www.clair-dossier.com/marseille/)
 - [démonstration de 30 minutes sur rendez-vous](https://www.clair-dossier.com/rendez-vous/)
 - [contact (e-mail, téléphone, WhatsApp)](https://www.clair-dossier.com/contact/)
-- [conditions générales de vente (article 6 : traitement des dossiers et analyse automatique)](https://www.clair-dossier.com/cgv/)
+- [conditions générales de vente (article 6 : traitement des dossiers, précédé d'une information datée sur l'analyse automatique)](https://www.clair-dossier.com/cgv/)
 - https://www.clair-dossier.com/mentions-legales/ · https://www.clair-dossier.com/politique-confidentialite/ · https://www.clair-dossier.com/cookies/
 
 Espaces privés (non indexés) : /compte, /dossier/, /connexion, /inscription, /admin.
 
 ## Articles du journal (sources citables)
 
-Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées dans les articles révisés.
+Publiés sous le nom collectif « Rédaction ClairDossier », sources officielles citées.
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/) — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible.
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/) — Rassembler, nommer, dater, vérifier : transformer des pièces éparpillées en dossier lisible, avec un modèle de tableau de suivi à télécharger (https://www.clair-dossier.com/modeles/modele-suivi-dossier.csv).
 - [Kit documentaire : cinq listes de contrôle pour constituer un dossier complet](https://www.clair-dossier.com/blog/kit-documentaire-checklists/) — Facture impayée, dossier administratif, pièces comptables, dossier client, échéances.
-- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/)
+- [Préparer son rendez-vous avocat : la checklist en 8 étapes](https://www.clair-dossier.com/blog/preparer-rendez-vous-avocat/) — Documents à apporter, chronologie, questions, aides possibles.
 - [Préparer un dossier prud'homal : la chronologie qui fait la différence](https://www.clair-dossier.com/blog/chronologie-prud-homale/)
 - [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
 - [Médiation ou contentieux : trois critères pour choisir](https://www.clair-dossier.com/blog/mediation-contentieux/)

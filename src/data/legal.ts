@@ -123,7 +123,7 @@ const cgv: LegalPage = {
   title: "Conditions générales de vente",
   metaDescription:
     "Conditions générales de vente du service ClairDossier — souscription, tarifs, durée, résiliation, responsabilité, propriété intellectuelle.",
-  lastUpdate: "2026-11-28",
+  lastUpdate: "2026-12-30",
   intro:
     "Les présentes conditions générales de vente (« CGV ») régissent l'accès au service ClairDossier et son utilisation par tout client souscrivant à une offre. La création de compte est gratuite ; seul l'abonnement est payant. Toute souscription emporte acceptation pleine et entière des présentes CGV.",
   sections: [
@@ -193,6 +193,22 @@ const cgv: LegalPage = {
         },
       ],
     },
+    // Information datée, ajoutée AVANT l'article 6 : elle décrit l'état du Service, sans modifier le contrat.
+    // Le texte de l'article 6 est figé (tests/coupure-ia-textes.test.ts) ; projet de révision : docs/juridique/.
+    {
+      id: "information-analyse",
+      title: "Information du 30 décembre 2026 sur l'analyse automatique",
+      blocks: [
+        {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, aucune pièce n'est transmise à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse automatique n'est lancée et aucune acceptation n'est demandée ; les dossiers, les pièces et les documents de travail déjà produits restent accessibles. L'analyse par un moteur local n'est proposée que pour une installation sur les serveurs du Client, au cas par cas.",
+        },
+        {
+          type: "p",
+          text: "Cette information décrit le fonctionnement actuel du Service. Elle ne modifie pas les présentes CGV : l'article 6 est reproduit ci-dessous dans son texte antérieur, dont la révision est en préparation.",
+        },
+      ],
+    },
     {
       id: "ia",
       title: "Article 6 — Traitement des dossiers",
@@ -253,10 +269,24 @@ const politiqueConfidentialite: LegalPage = {
   title: "Politique de confidentialité",
   metaDescription:
     "Politique de confidentialité ClairDossier — données collectées, finalités, base légale, durées de conservation, vos droits RGPD.",
-  lastUpdate: "2026-11-28",
+  lastUpdate: "2026-12-30",
   intro:
     "ClairDossier traite des données personnelles dans le strict respect du Règlement général sur la protection des données (RGPD) et de la loi française Informatique et Libertés. Cette politique décrit les données collectées, leurs finalités, et les droits dont vous disposez.",
   sections: [
+    {
+      id: "information-analyse",
+      title: "Information du 30 décembre 2026 sur l'analyse automatique",
+      blocks: [
+        {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, aucune pièce n'est transmise à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse automatique n'est lancée et aucun accord n'est demandé pour cela ; vos dossiers, vos pièces et les documents de travail déjà produits restent accessibles. Dans une installation sur les serveurs du client, proposée au cas par cas, l'analyse est faite par un moteur local, sur ces serveurs.",
+        },
+        {
+          type: "p",
+          text: "Avant cette date, les comptes qui l'avaient accepté ont pu faire analyser des pièces par Anthropic, aux États-Unis. La trace de ces acceptations est conservée comme preuve. Les passages ci-dessous qui mentionnent Anthropic ou l'acceptation de l'analyse décrivent ces traitements passés ; ils sont conservés pour votre information.",
+        },
+      ],
+    },
     {
       id: "responsable",
       title: "Responsable du traitement",
@@ -293,6 +323,10 @@ const politiqueConfidentialite: LegalPage = {
       title: "Finalités du traitement",
       blocks: [
         {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, la finalité « lire et analyser automatiquement les pièces » n'est plus mise en œuvre dans l'offre hébergée, assistant compris. Les autres finalités sont inchangées.",
+        },
+        {
           type: "list",
           items: [
             "Fournir le Service ClairDossier (gestion du compte, création et suivi des dossiers, dépôt des pièces).",
@@ -321,6 +355,10 @@ const politiqueConfidentialite: LegalPage = {
       id: "destinataires",
       title: "Destinataires des données",
       blocks: [
+        {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, Anthropic ne reçoit plus aucune donnée. Sa mention ci-dessous concerne les transmissions antérieures et les engagements de conservation annoncés à ce moment-là.",
+        },
         {
           type: "p",
           text: "Vos données sont accessibles aux équipes ClairDossier strictement habilitées dans le cadre de leurs missions. Sont également destinataires, pour les seules opérations nécessaires :",
@@ -353,6 +391,10 @@ const politiqueConfidentialite: LegalPage = {
       title: "Durée de conservation",
       blocks: [
         {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, aucune nouvelle analyse n'est produite dans l'offre hébergée. Les durées ci-dessous restent applicables aux documents déjà produits.",
+        },
+        {
           type: "list",
           items: [
             "Données de compte : pendant toute la durée du contrat, puis 12 mois après résiliation.",
@@ -368,6 +410,10 @@ const politiqueConfidentialite: LegalPage = {
       id: "vos-droits",
       title: "Vos droits",
       blocks: [
+        {
+          type: "p",
+          text: "Depuis le 30 décembre 2026, il n'y a plus d'analyse automatique à désactiver dans l'offre hébergée. Vos autres droits, y compris l'effacement des documents déjà produits, s'exercent comme indiqué ci-dessous.",
+        },
         {
           type: "p",
           text: "Vous disposez des droits suivants sur vos données, exerçables sur demande :",
@@ -393,6 +439,10 @@ const politiqueConfidentialite: LegalPage = {
       id: "securite",
       title: "Sécurité",
       blocks: [
+        {
+          type: "p",
+          text: "Précision du 30 décembre 2026 : dans l'offre hébergée, l'application ne montre par défaut à l'équipe ClairDossier ni le titre, ni les réponses, ni les pièces d'un dossier, mais un suivi sans contenu (numéro, statut, dates, nombre de pièces). Pour l'assistance, une personne nommée ne consulte un dossier qu'avec l'accord du client, pour un motif, des dossiers et une durée limités ; cet accord peut être retiré à tout moment. Un journal des accès, propre à chaque client, conserve le nom de la personne, l'action, la date et la référence du dossier ou de la pièce, jamais son contenu. ClairDossier administre toutefois la base de données et le stockage chez son hébergeur : une intervention technique exceptionnelle reste possible hors de l'application et ne figurerait pas dans ce journal. Détail sur la page Sécurité du site, rubrique « Assistance ».",
+        },
         {
           type: "p",
           text: "Vos données sont protégées par un chiffrement en transit (HTTPS) et au repos assuré par notre hébergeur. Les pièces sont conservées dans un espace de stockage privé, accessible uniquement par authentification. Les données sont isolées par utilisateur : chaque client n'accède qu'aux siennes. L'accès aux données côté support est strictement limité à un administrateur habilité.",

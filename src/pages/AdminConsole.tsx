@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Seo } from "../lib/seo";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
-import { signDocument } from "../lib/document-links";
 import {
   checkSuperAdmin,
-  confirmIrreversible,
   hasAdminNotes,
   hasAuditLogs,
-  hasDossierTrash,
   logAudit,
   fetchAdminEntitlements,
   hasAutomationEngine,
@@ -26,7 +23,16 @@ import { AdminRevenue } from "../components/admin/AdminRevenue";
 import { AdminCampaign } from "../components/admin/AdminCampaign";
 import { AdminPrivateAi } from "../components/admin/AdminPrivateAi";
 import { AdminSupervision } from "../components/admin/AdminSupervision";
-import { CATEGORY_LABELS, effectiveCategory, formatBytes, hasDocExtras, isGenericTitle } from "../lib/dossier-workspace";
+import { AssistanceIntervenant } from "../components/assistance/AssistanceIntervenant";
+import {
+  COLONNES_REPLI,
+  STATUS_LABELS,
+  chargerSuivi,
+  dossiersValides,
+  intakeBucket,
+  type ActionSuivi,
+  type SuiviDossier,
+} from "../components/admin/suivi";
 
 /**
  * Console d'administration (/admin) — réservée à l'admin global.
@@ -36,6 +42,9 @@ import { CATEGORY_LABELS, effectiveCategory, formatBytes, hasDocExtras, isGeneri
  * SECURITY DEFINER). Un utilisateur normal qui atteindrait cette route ne
  * lirait rien : toutes les listes reviendraient vides et toute écriture
  * serait refusée par PostgreSQL. Aucune élévation de privilège côté client.
+ *
+ * Aucun contenu de dossier n'est lu ici : ni titre, ni pièce, ni analyse (voir suivi.ts).
+ * Le seul chemin vers un dossier est l'onglet Assistance, sur accord du client.
  */
 
 type ProfileRow = {
@@ -45,31 +54,6 @@ type ProfileRow = {
   company_type: string | null;
   phone: string | null;
   created_at: string;
-};
-
-type DossierRow = {
-  id: string;
-  user_id: string;
-  typology: string;
-  title: string | null;
-  status: string;
-  created_at: string;
-  deleted_at?: string | null;
-  deleted_by?: string | null;
-  delete_reason?: string | null;
-};
-
-type DocRow = {
-  id: string;
-  dossier_id: string;
-  user_id: string;
-  file_name: string;
-  file_path: string;
-  kind: string;
-  size_bytes: number | null;
-  created_at: string;
-  category?: string | null;
-  deleted_at?: string | null;
 };
 
 type AuditRow = {
@@ -83,20 +67,12 @@ type AuditRow = {
 
 type NoteRow = { id: string; target_user_id: string; body: string; created_at: string };
 
-const STATUS_LABELS: Record<string, string> = {
-  brouillon: "Brouillon",
-  complete: "Complété",
-  transmis: "Transmis",
-  "en-cours": "En cours",
-  valide: "Validé",
-  archive: "Archivé",
-};
-
 const SECTIONS = [
   { id: "dashboard", label: "Tableau de bord" },
   { id: "nouveaux", label: "Nouveaux dossiers" },
   { id: "clients", label: "Clients" },
   { id: "dossiers", label: "Dossiers" },
+  { id: "assistance", label: "Assistance" },
   { id: "corbeille", label: "Corbeille" },
   { id: "activite", label: "Activité" },
   { id: "notifications", label: "Notifications" },
@@ -145,17 +121,17 @@ export function AdminConsole() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Capacités (migrations appliquées ou non).
-  const [caps, setCaps] = useState({ trash: false, audit: false, notes: false, docExtras: false });
+  const [caps, setCaps] = useState({ audit: false, notes: false });
   const [capsReady, setCapsReady] = useState(false);
   const [automation, setAutomation] = useState(false);
   const [entitlements, setEntitlements] = useState<AdminEntitlementRow[] | null>(null);
-  const [newCount, setNewCount] = useState(0);
 
   // Données.
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
-  const [dossiers, setDossiers] = useState<DossierRow[]>([]);
-  const [docs, setDocs] = useState<DocRow[]>([]);
+  const [dossiers, setDossiers] = useState<SuiviDossier[]>([]);
+  // Fonctions de suivi absentes de la base : états et dates en lecture seule, pas d'assistance.
+  const [lectureSeule, setLectureSeule] = useState(true);
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [notes, setNotes] = useState<NoteRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -176,16 +152,14 @@ export function AdminConsole() {
         return;
       }
       setAllowed(true);
-      const [sa, trash, auditOk, notesOk, extras] = await Promise.all([
+      const [sa, auditOk, notesOk] = await Promise.all([
         checkSuperAdmin(),
-        hasDossierTrash(),
         hasAuditLogs(),
         hasAdminNotes(),
-        hasDocExtras(),
       ]);
       if (!active) return;
       setSuperAdmin(sa);
-      setCaps({ trash, audit: auditOk, notes: notesOk, docExtras: extras });
+      setCaps({ audit: auditOk, notes: notesOk });
       setCapsReady(true);
     })();
     return () => {
@@ -200,7 +174,7 @@ export function AdminConsole() {
     if (!allowed || !capsReady) return;
     let active = true;
     (async () => {
-      await reloadAll(caps.trash, caps.audit, caps.notes, caps.docExtras, (fn) => active && fn());
+      await reloadAll(caps.audit, caps.notes, (fn) => active && fn());
       if (active) setLoading(false);
       void logAudit("admin_console_ouverte", "console");
     })();
@@ -211,19 +185,17 @@ export function AdminConsole() {
   }, [allowed, capsReady]);
 
   async function reloadAll(
-    trash: boolean,
     auditOk: boolean,
     notesOk: boolean,
-    extras: boolean,
     guard: (fn: () => void) => void = (fn) => fn(),
   ) {
-    const dossierCols = `id,user_id,typology,title,status,created_at${trash ? ",deleted_at,deleted_by,delete_reason" : ""}`;
-    const docCols = `id,dossier_id,user_id,file_name,file_path,kind,size_bytes,created_at${extras ? ",category,deleted_at" : ""}`;
-    const [p, em, d, dc, au, no] = await Promise.all([
+    const [p, em, suivi, au, no] = await Promise.all([
       supabase.from("profiles").select("id,full_name,company_name,company_type,phone,created_at"),
       supabase.rpc("admin_user_emails"),
-      supabase.from("dossiers").select(dossierCols).order("created_at", { ascending: false }),
-      supabase.from("dossier_documents").select(docCols).order("created_at", { ascending: false }),
+      chargerSuivi({
+        suivi: () => supabase.rpc("admin_dossiers_suivi"),
+        repli: () => supabase.from("dossiers").select(COLONNES_REPLI).order("created_at", { ascending: false }),
+      }),
       auditOk
         ? supabase
             .from("audit_logs")
@@ -241,46 +213,29 @@ export function AdminConsole() {
     ]);
     const ents = await fetchAdminEntitlements();
     const automationOk = await hasAutomationEngine();
-    let unseen = 0;
-    if (automationOk) {
-      const { count } = await supabase
-        .from("dossiers")
-        .select("id", { count: "exact", head: true })
-        .not("submitted_at", "is", null)
-        .is("admin_seen_at", null)
-        .is("deleted_at", null)
-        .not("status", "in", "(en-cours,valide,archive)");
-      unseen = count ?? 0;
-    }
     guard(() => {
-      setNewCount(unseen);
       setEntitlements(ents);
       setAutomation(automationOk);
       setProfiles((p.data as ProfileRow[] | null) ?? []);
       const map: Record<string, string> = {};
       for (const e of (em.data as { id: string; email: string }[] | null) ?? []) map[e.id] = e.email;
       setEmails(map);
-      setDossiers((d.data as unknown as DossierRow[] | null) ?? []);
-      setDocs((dc.data as unknown as DocRow[] | null) ?? []);
+      setDossiers(suivi.dossiers);
+      setLectureSeule(suivi.lectureSeule);
+      if (suivi.erreur) setError("Le suivi des dossiers est momentanément indisponible.");
       setAudit((au.data as AuditRow[] | null) ?? []);
       setNotes((no.data as NoteRow[] | null) ?? []);
     });
   }
 
   async function refresh() {
-    await reloadAll(caps.trash, caps.audit, caps.notes, caps.docExtras);
+    await reloadAll(caps.audit, caps.notes);
   }
 
   const activeDossiers = dossiers.filter((d) => !d.deleted_at);
-  const [trashFilter, setTrashFilter] = useState("");
-  const trashedDossiers = dossiers.filter((d) => {
-    if (!d.deleted_at) return false;
-    const q = trashFilter.trim().toLowerCase();
-    return !q || [emails[d.user_id], d.title, d.typology].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
-  });
-  const activeDocs = docs.filter((d) => !d.deleted_at);
-  const trashedDocs = docs.filter((d) => Boolean(d.deleted_at));
-  const storageBytes = activeDocs.reduce((s, d) => s + (d.size_bytes ?? 0), 0);
+  const trashedDossiers = dossiers.filter((d) => d.deleted_at);
+  const newCount = automation ? dossiersValides(dossiers).filter((d) => intakeBucket(d) === "nouveau").length : 0;
+  const pieces = lectureSeule ? "—" : activeDossiers.reduce((n, d) => n + (d.pieces ?? 0), 0);
 
   const q = query.trim().toLowerCase();
   const matchProfile = (p: ProfileRow) =>
@@ -288,176 +243,26 @@ export function AdminConsole() {
     [p.full_name, p.company_name, emails[p.id], p.id, p.phone]
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(q));
-  const matchDossier = (d: DossierRow) =>
+  const matchDossier = (d: SuiviDossier) =>
     !q ||
-    [d.title, d.typology, d.id, emails[d.user_id]]
+    [d.reference, d.id, emails[d.user_id]]
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(q));
-  const matchDoc = (d: DocRow) =>
-    !q || [d.file_name, d.id, emails[d.user_id]].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
 
-  const diagnostics = useMemo(() => {
-    const dossierIds = new Set(dossiers.map((d) => d.id));
-    const profileIds = new Set(profiles.map((p) => p.id));
-    return {
-      docsSansDossier: activeDocs.filter((d) => !dossierIds.has(d.dossier_id)),
-      dossiersSansProfil: activeDossiers.filter((d) => !profileIds.has(d.user_id)),
-      dossiersSansTitre: activeDossiers.filter((d) => !d.title?.trim()),
-      titresGeneriques: activeDossiers.filter((d) => d.title?.trim() && isGenericTitle(d.title)),
-      docsNonClasses: caps.docExtras
-        ? activeDocs.filter((d) => d.kind !== "deliverable" && effectiveCategory(d.file_name, d.category) === "autres")
-        : [],
-    };
-  }, [dossiers, profiles, activeDocs, activeDossiers, caps.docExtras]);
+  const profileIds = new Set(profiles.map((p) => p.id));
+  const dossiersSansProfil = activeDossiers.filter((d) => !profileIds.has(d.user_id));
 
-  /* ── Actions dossiers ─────────────────────────────────────────────────── */
+  /* ── Suivi ─────────────────────────────────────────────────────────────── */
 
-  async function trashDossier(d: DossierRow) {
-    const reason = window.prompt(
-      `Mettre le dossier « ${d.title || d.typology} » à la corbeille ?\nMotif (visible dans l'audit) :`,
-      "Créé par erreur",
-    );
-    if (reason === null) return;
-    // .select() : sans lui, un refus RLS (session expirée, droits retirés)
-    // renverrait 0 ligne SANS erreur et on annoncerait un faux succès. Le champ
-    // deleted_at est re-lu car le déclencheur le réserve au super admin.
-    const { data: rows, error: e } = await supabase
-      .from("dossiers")
-      .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id, delete_reason: reason || null })
-      .eq("id", d.id)
-      .select("id,deleted_at");
-    if (e || !(rows as { deleted_at: string | null }[] | null)?.[0]?.deleted_at) {
-      setError("Mise à la corbeille refusée par le serveur (action réservée au super administrateur) : rien n'a été modifié.");
-      return;
+  async function suivre(d: SuiviDossier, changement: ActionSuivi, action: string, meta?: Record<string, string>): Promise<boolean> {
+    const { error: e } = await supabase.rpc("admin_dossier_suivre", { p_dossier: d.id, ...changement });
+    if (e) {
+      setError("Modification refusée par le serveur : rien n'a été modifié.");
+      return false;
     }
-    setNotice(`Dossier « ${d.title || d.typology} » placé dans la corbeille.`);
-    void logAudit("dossier_corbeille", "dossier", d.id, d.user_id, { motif: reason || "" });
+    void logAudit(action, "dossier", d.id, d.user_id, meta);
     await refresh();
-  }
-
-  async function restoreDossier(d: DossierRow) {
-    const { data: rows, error: e } = await supabase
-      .from("dossiers")
-      .update({ deleted_at: null, deleted_by: null, delete_reason: null })
-      .eq("id", d.id)
-      .select("id,deleted_at");
-    const restored = (rows as { deleted_at: string | null }[] | null)?.[0];
-    if (e || !restored || restored.deleted_at !== null) {
-      setError("Restauration refusée par le serveur (action réservée au super administrateur).");
-      return;
-    }
-    setNotice(`Dossier « ${d.title || d.typology} » restauré.`);
-    void logAudit("dossier_restaure", "dossier", d.id, d.user_id);
-    await refresh();
-  }
-
-  async function hardDeleteDossier(d: DossierRow) {
-    const docCount = docs.filter((x) => x.dossier_id === d.id).length;
-    if (
-      !confirmIrreversible(
-        `Supprimer DÉFINITIVEMENT le dossier « ${d.title || d.typology} » (client ${emails[d.user_id] ?? d.user_id.slice(0, 8)}) et ses ${docCount} document(s) ?`,
-      )
-    )
-      return;
-    // Ordre sûr : la ligne dossier d'abord (le refus éventuel n'a alors rien
-    // détruit), les fichiers ensuite. Chemins capturés AVANT la cascade.
-    const paths = docs.filter((x) => x.dossier_id === d.id).map((x) => x.file_path);
-    const { data: rows, error: e } = await supabase.from("dossiers").delete().eq("id", d.id).select("id");
-    if (e || !rows?.length) {
-      setError("Suppression définitive refusée par le serveur (action réservée au super administrateur) : rien n'a été supprimé.");
-      return;
-    }
-    let storageWarning: string | null = null;
-    if (paths.length) {
-      const { error: sErr } = await supabase.storage.from("documents").remove(paths);
-      if (sErr) storageWarning = `${paths.length} fichier(s) restent à purger du stockage (chemins dans l'audit).`;
-    }
-    setNotice(
-      storageWarning
-        ? `Dossier supprimé définitivement. ${storageWarning}`
-        : "Dossier supprimé définitivement (fichiers inclus).",
-    );
-    void logAudit("dossier_suppression_definitive", "dossier", d.id, d.user_id, {
-      documents: String(docCount),
-      ...(storageWarning ? { fichiers_a_purger: paths.join(" ") } : {}),
-    });
-    await refresh();
-  }
-
-  async function changeStatus(d: DossierRow, status: string) {
-    const { data: rows, error: e } = await supabase.from("dossiers").update({ status }).eq("id", d.id).select("id");
-    if (e || !rows?.length) {
-      setError("Changement de statut refusé par le serveur : rien n'a été modifié.");
-      return;
-    }
-    void logAudit("dossier_statut", "dossier", d.id, d.user_id, { statut: status });
-    await refresh();
-  }
-
-  /* ── Actions documents (corbeille admin) ──────────────────────────────── */
-
-  async function trashDoc(doc: DocRow) {
-    if (!window.confirm(`Mettre « ${doc.file_name} » à la corbeille ?`)) return;
-    const { data: rows, error: e } = await supabase
-      .from("dossier_documents")
-      .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id })
-      .eq("id", doc.id)
-      .select("id");
-    if (e || !rows?.length) {
-      setError("Action refusée par le serveur : rien n'a été modifié.");
-      return;
-    }
-    void logAudit("document_corbeille", "document", doc.id, doc.user_id);
-    await refresh();
-  }
-
-  async function restoreDoc(doc: DocRow) {
-    const { data: rows, error: e } = await supabase
-      .from("dossier_documents")
-      .update({ deleted_at: null, deleted_by: null })
-      .eq("id", doc.id)
-      .select("id");
-    if (e || !rows?.length) {
-      setError("Restauration refusée par le serveur.");
-      return;
-    }
-    void logAudit("document_restaure", "document", doc.id, doc.user_id);
-    await refresh();
-  }
-
-  async function hardDeleteDoc(doc: DocRow) {
-    if (!confirmIrreversible(`Supprimer DÉFINITIVEMENT « ${doc.file_name} » ?`)) return;
-    // Ligne d'abord (un refus n'a rien détruit), fichier ensuite.
-    const { data: rows, error: e } = await supabase.from("dossier_documents").delete().eq("id", doc.id).select("id");
-    if (e || !rows?.length) {
-      setError("Suppression refusée par le serveur (action réservée au super administrateur).");
-      return;
-    }
-    const { error: sErr } = await supabase.storage.from("documents").remove([doc.file_path]);
-    void logAudit("document_suppression_definitive", "document", doc.id, doc.user_id, {
-      ...(sErr ? { fichier_a_purger: doc.file_path } : {}),
-    });
-    if (sErr) setNotice("Document supprimé ; le fichier reste à purger du stockage (chemin dans l'audit).");
-    await refresh();
-  }
-
-  async function openDoc(doc: DocRow) {
-    // Onglet ouvert pendant le clic (sinon bloqué après l'attente réseau), lien signé frais.
-    const w = window.open("about:blank", "_blank");
-    const state = await signDocument(doc.file_path, 600);
-    if (state.status === "ok") {
-      if (w) {
-        w.opener = null;
-        w.location.href = state.url;
-      } else window.open(state.url, "_blank", "noopener");
-      return;
-    }
-    w?.close();
-    setError(
-      state.status === "missing"
-        ? `Fichier à réimporter : « ${doc.file_name} » est absent du stockage. Réimportez-le depuis la fiche du dossier.`
-        : "Lien momentanément indisponible pour ce fichier. Réessayez dans un instant.",
-    );
+    return true;
   }
 
   /* ── Clients ──────────────────────────────────────────────────────────── */
@@ -513,11 +318,9 @@ export function AdminConsole() {
               <h1 className="mt-2 font-display text-3xl font-semibold text-navy-900">
                 {superAdmin ? "Super admin" : "Support"} · ClairDossier
               </h1>
-              {!caps.trash && (
+              {!caps.audit && (
                 <p className="mt-2 max-w-xl text-xs leading-relaxed text-slate-500">
-                  Mode lecture étendu : appliquez les migrations « gestion documentaire » et
-                  « super admin » (dossier supabase/migrations) pour activer corbeille,
-                  corrections, notes internes et journal d'audit.
+                  Le journal d'audit s'active après application de la migration « super admin » (dossier supabase/migrations).
                 </p>
               )}
             </div>
@@ -560,7 +363,7 @@ export function AdminConsole() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un client, un e-mail, un dossier, un document…"
+              placeholder="Rechercher un client, un e-mail, une référence de dossier…"
               className="w-full max-w-xl rounded-full border hairline-strong bg-white px-5 py-3 text-sm text-navy-900 placeholder:text-slate-500"
             />
           </div>
@@ -568,7 +371,7 @@ export function AdminConsole() {
           {/* Navigation sections (aria-pressed : boutons de section, pas de
               role="tab" sans tabpanel associé) */}
           <div className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b hairline">
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => s.id !== "assistance" || !lectureSeule).map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -582,9 +385,7 @@ export function AdminConsole() {
               >
                 {s.label}
                 {s.id === "nouveaux" && newCount > 0 ? ` (${newCount})` : ""}
-                {s.id === "corbeille" && trashedDossiers.length + trashedDocs.length > 0
-                  ? ` (${trashedDossiers.length + trashedDocs.length})`
-                  : ""}
+                {s.id === "corbeille" && trashedDossiers.length > 0 ? ` (${trashedDossiers.length})` : ""}
               </button>
             ))}
           </div>
@@ -623,26 +424,12 @@ export function AdminConsole() {
                       Base de données : {profiles.length + dossiers.length > 0 || emails ? "opérationnelle" : "à vérifier"} · Stripe : voir dashboard
                     </span>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <Stat label="Clients" value={profiles.length} />
                     <Stat label="Dossiers actifs" value={activeDossiers.length} />
-                    <Stat label="Documents" value={activeDocs.length} />
-                    <Stat label="Stockage" value={formatBytes(storageBytes) || "0"} />
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <Stat label="Corbeille dossiers" value={trashedDossiers.length} warn={trashedDossiers.length > 0} />
-                    <Stat label="Corbeille documents" value={trashedDocs.length} warn={trashedDocs.length > 0} />
-                    <Stat
-                      label="Anomalies détectées"
-                      value={
-                        diagnostics.docsSansDossier.length +
-                        diagnostics.dossiersSansProfil.length +
-                        diagnostics.dossiersSansTitre.length
-                      }
-                      warn={
-                        diagnostics.docsSansDossier.length + diagnostics.dossiersSansProfil.length > 0
-                      }
-                    />
+                    <Stat label="Pièces" value={pieces} />
+                    <Stat label="Corbeille dossiers" value={trashedDossiers.length} />
+                    <Stat label="Dossiers sans profil" value={dossiersSansProfil.length} warn={dossiersSansProfil.length > 0} />
                     <Stat label="Actions admin (100 dern.)" value={caps.audit ? audit.length : "—"} />
                   </div>
                   <AdminCampaign />
@@ -653,12 +440,7 @@ export function AdminConsole() {
                     <ul className="mt-4 space-y-2">
                       {activeDossiers.slice(0, 8).map((d) => (
                         <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <Link
-                            to={`/compte/dossier/${d.id}`}
-                            className="min-w-0 flex-1 truncate font-medium text-navy-900 hover:text-gold-700"
-                          >
-                            {d.title || d.typology}
-                          </Link>
+                          <span className="min-w-0 flex-1 font-medium text-navy-900">{d.reference}</span>
                           <span className="font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
                             {emails[d.user_id] ?? "—"} · {fmt(d.created_at)} ·{" "}
                             {STATUS_LABELS[d.status] ?? d.status}
@@ -673,10 +455,12 @@ export function AdminConsole() {
               {section === "nouveaux" &&
                 (automation ? (
                   <NewDossiersSection
+                    dossiers={dossiers}
+                    lectureSeule={lectureSeule}
+                    suivre={suivre}
                     userId={user?.id}
                     emails={emails}
                     names={Object.fromEntries(profiles.map((pr) => [pr.id, pr.full_name || pr.company_name || ""]))}
-                    onCount={setNewCount}
                     onViewClient={(uid) => {
                       setSection("clients");
                       setClientOpen(uid);
@@ -712,6 +496,7 @@ export function AdminConsole() {
                 ))}
 
               {section === "demandes" && <AdminRequests onError={setError} />}
+              {section === "assistance" && !lectureSeule && <AssistanceIntervenant dossiers={dossiers} />}
               {section === "ia" && <AdminPrivateAi emails={emails} onError={setError} />}
               {section === "supervision" && <AdminSupervision emails={emails} onError={setError} />}
 
@@ -766,7 +551,7 @@ export function AdminConsole() {
                               onNotice={setNotice}
                             />
                             <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-slate-500">
-                              Dossiers (vue client via l'espace normal)
+                              Dossiers (suivi sans contenu)
                             </p>
                             <ul className="mt-2 space-y-1.5">
                               {clientDossiers.length === 0 && (
@@ -774,12 +559,7 @@ export function AdminConsole() {
                               )}
                               {clientDossiers.map((d) => (
                                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                  <Link
-                                    to={`/compte/dossier/${d.id}`}
-                                    className="min-w-0 flex-1 truncate text-navy-900 hover:text-gold-700"
-                                  >
-                                    {d.title || d.typology}
-                                  </Link>
+                                  <span className="min-w-0 flex-1 text-navy-900">{d.reference}</span>
                                   <span className="font-mono text-[0.62rem] text-slate-500">
                                     {STATUS_LABELS[d.status] ?? d.status}
                                   </span>
@@ -836,15 +616,10 @@ export function AdminConsole() {
                     <Card key={d.id} className="!p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <Link
-                            to={`/compte/dossier/${d.id}`}
-                            className="block truncate font-medium text-navy-900 hover:text-gold-700"
-                          >
-                            {d.title || d.typology}
-                          </Link>
+                          <p className="font-medium text-navy-900">{d.reference}</p>
                           <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
                             {emails[d.user_id] ?? d.user_id.slice(0, 8)} · {fmt(d.created_at)} ·{" "}
-                            {docs.filter((x) => x.dossier_id === d.id && !x.deleted_at).length} doc.
+                            {d.pieces === null ? "nombre de pièces inconnu" : `${d.pieces} pièce${d.pieces > 1 ? "s" : ""}`}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -854,7 +629,9 @@ export function AdminConsole() {
                           <select
                             id={`st-${d.id}`}
                             value={d.status}
-                            onChange={(e) => changeStatus(d, e.target.value)}
+                            // Brouillon : seul le client le valide.
+                            disabled={lectureSeule || !d.submitted_at}
+                            onChange={(e) => void suivre(d, { p_status: e.target.value }, "dossier_statut", { ancien: d.status, nouveau: e.target.value })}
                             className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900"
                           >
                             {Object.entries(STATUS_LABELS).map(([v, l]) => (
@@ -863,15 +640,6 @@ export function AdminConsole() {
                               </option>
                             ))}
                           </select>
-                          {caps.trash && (
-                            <button
-                              type="button"
-                              onClick={() => trashDossier(d)}
-                              className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-100"
-                            >
-                              Corbeille
-                            </button>
-                          )}
                         </div>
                       </div>
                     </Card>
@@ -880,86 +648,24 @@ export function AdminConsole() {
               )}
 
               {section === "corbeille" && (
-                <div className="mt-8 space-y-6">
-                  {!caps.trash && (
-                    <Card>
-                      <p className="text-sm text-slate-500">
-                        La corbeille s'active après application des migrations (voir TODO_ADMIN.md).
-                      </p>
-                    </Card>
-                  )}
-                  {caps.trash && (
-                    <Card>
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                          Dossiers ({trashedDossiers.length})
-                        </p>
-                        <input
-                          type="search"
-                          value={trashFilter}
-                          onChange={(e) => setTrashFilter(e.target.value)}
-                          placeholder="Filtrer : client ou titre"
-                          aria-label="Filtrer la corbeille par client ou titre"
-                          className="min-h-[40px] rounded-lg border hairline bg-white px-3 text-sm text-navy-900 focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-500/20"
-                        />
-                      </div>
-                      <ul className="mt-3 space-y-2">
-                        {trashedDossiers.length === 0 && (
-                          <li className="text-sm text-slate-500">Aucun dossier dans la corbeille.</li>
-                        )}
-                        {trashedDossiers.map((d) => (
-                          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm">
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-navy-900">{d.title || d.typology}</p>
-                              <p className="mt-0.5 font-mono text-[0.62rem] text-slate-500">
-                                {emails[d.user_id] ?? "—"} · supprimé le {d.deleted_at ? fmt(d.deleted_at) : "—"}
-                                {d.deleted_by ? (d.deleted_by === d.user_id ? " par le client" : " par l'administration") : ""}
-                                {d.delete_reason ? ` · ${d.delete_reason}` : ""}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <button type="button" onClick={() => restoreDossier(d)} className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700">
-                                Restaurer
-                              </button>
-                              {superAdmin && (
-                                <button type="button" onClick={() => hardDeleteDossier(d)} className="text-xs font-medium text-red-600 hover:text-red-700">
-                                  Supprimer définitivement
-                                </button>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </Card>
-                  )}
-                  {caps.docExtras && (
-                    <Card>
-                      <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                        Documents ({trashedDocs.length})
-                      </p>
-                      <ul className="mt-3 space-y-2">
-                        {trashedDocs.length === 0 && (
-                          <li className="text-sm text-slate-500">Aucun document dans la corbeille.</li>
-                        )}
-                        {trashedDocs.map((doc) => (
-                          <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm">
-                            <span className="min-w-0 flex-1 truncate text-navy-900">{doc.file_name}</span>
-                            <div className="flex items-center gap-3">
-                              <button type="button" onClick={() => restoreDoc(doc)} className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700">
-                                Restaurer
-                              </button>
-                              {superAdmin && (
-                                <button type="button" onClick={() => hardDeleteDoc(doc)} className="text-xs font-medium text-red-600 hover:text-red-700">
-                                  Supprimer définitivement
-                                </button>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </Card>
-                  )}
-                </div>
+                <Card className="mt-8">
+                  <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
+                    Dossiers dans la corbeille ({trashedDossiers.length})
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    Le client restaure un dossier depuis son compte. L'effacement définitif d'un dossier validé se demande à l'équipe.
+                  </p>
+                  <ul className="mt-3 space-y-2">
+                    {trashedDossiers.filter(matchDossier).map((d) => (
+                      <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm">
+                        <span className="text-navy-900">{d.reference}</span>
+                        <span className="font-mono text-[0.62rem] text-slate-500">
+                          {emails[d.user_id] ?? "—"} · mis à la corbeille le {d.deleted_at ? fmt(d.deleted_at) : "—"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
               )}
 
               {section === "activite" && (
@@ -1031,91 +737,22 @@ export function AdminConsole() {
               )}
 
               {section === "diagnostic" && (
-                <div className="mt-8 space-y-4">
-                  {[
-                    {
-                      label: "Documents rattachés à un dossier introuvable",
-                      items: diagnostics.docsSansDossier.map((d) => `${d.file_name} (${d.id.slice(0, 8)})`),
-                      grave: true,
-                    },
-                    {
-                      label: "Dossiers dont le propriétaire n'a pas de profil",
-                      items: diagnostics.dossiersSansProfil.map((d) => `${d.title || d.typology} (${d.id.slice(0, 8)})`),
-                      grave: true,
-                    },
-                    {
-                      label: "Titres génériques (à renommer avec le client)",
-                      items: diagnostics.titresGeneriques.map((d) => `${d.title} (${emails[d.user_id] ?? d.id.slice(0, 8)})`),
-                      grave: false,
-                    },
-                    {
-                      label: "Dossiers sans titre",
-                      items: diagnostics.dossiersSansTitre.map((d) => `${d.typology} (${d.id.slice(0, 8)})`),
-                      grave: false,
-                    },
-                    {
-                      label: "Pièces non classées (« Autres »)",
-                      items: diagnostics.docsNonClasses.slice(0, 20).map((d) => d.file_name),
-                      grave: false,
-                    },
-                  ].map((diag) => (
-                    <Card key={diag.label}>
-                      <p className={`text-sm font-medium ${diag.grave && diag.items.length ? "text-red-600" : "text-navy-900"}`}>
-                        {diag.label} — {diag.items.length}
-                      </p>
-                      {diag.items.length > 0 && (
-                        <ul className="mt-2 space-y-1 text-sm text-slate-500">
-                          {diag.items.slice(0, 10).map((i) => (
-                            <li key={i} className="truncate">
-                              {i}
-                            </li>
-                          ))}
-                          {diag.items.length > 10 && <li>… et {diag.items.length - 10} de plus.</li>}
-                        </ul>
-                      )}
-                    </Card>
-                  ))}
-                  <p className="text-xs leading-relaxed text-slate-500">
-                    Aucune correction automatique : chaque anomalie se corrige depuis la fiche
-                    concernée (aucun cas ambigu n'est modifié sans votre décision). La comparaison
-                    Storage ↔ base fichier par fichier et la synchronisation Stripe nécessitent un
-                    accès serveur — voir TODO_ADMIN.md.
+                <Card className="mt-8">
+                  <p className={`text-sm font-medium ${dossiersSansProfil.length ? "text-red-600" : "text-navy-900"}`}>
+                    Dossiers dont le propriétaire n'a pas de profil — {dossiersSansProfil.length}
                   </p>
-                </div>
-              )}
-
-              {/* Documents en recherche globale */}
-              {q && section !== "corbeille" && (
-                <Card className="mt-6">
-                  <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
-                    Documents correspondants
+                  {dossiersSansProfil.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm text-slate-500">
+                      {dossiersSansProfil.slice(0, 10).map((d) => (
+                        <li key={d.id}>{d.reference}</li>
+                      ))}
+                      {dossiersSansProfil.length > 10 && <li>… et {dossiersSansProfil.length - 10} de plus.</li>}
+                    </ul>
+                  )}
+                  <p className="mt-4 text-xs leading-relaxed text-slate-500">
+                    Aucune correction automatique. Titres et classement des pièces ne sont plus contrôlés ici : ils
+                    appartiennent au client. Les volumes de stockage se lisent dans l'onglet Supervision.
                   </p>
-                  <ul className="mt-3 space-y-2">
-                    {activeDocs.filter(matchDoc).slice(0, 15).map((doc) => (
-                      <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border hairline bg-cream-50 px-4 py-3 text-sm">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-navy-900">{doc.file_name}</p>
-                          <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
-                            {caps.docExtras ? `${CATEGORY_LABELS[effectiveCategory(doc.file_name, doc.category)]} · ` : ""}
-                            {emails[doc.user_id] ?? "—"} · {fmt(doc.created_at)} · {formatBytes(doc.size_bytes)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <button type="button" onClick={() => openDoc(doc)} className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700">
-                            Visualiser
-                          </button>
-                          <Link to={`/compte/dossier/${doc.dossier_id}`} className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700">
-                            Ouvrir le dossier
-                          </Link>
-                          {caps.docExtras && (
-                            <button type="button" onClick={() => trashDoc(doc)} className="text-xs font-medium text-slate-500 hover:text-navy-900">
-                              Corbeille
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
                 </Card>
               )}
             </>

@@ -4,7 +4,7 @@ import { MemoryKv } from '../../recette/server/kv.ts';
 import { RecetteStore, type DossierRec } from '../../recette/server/store.ts';
 import { engineDeps, sha256 } from '../../recette/server/engine-deps.ts';
 import { drain } from '../../supabase/functions/_shared/engine/runner.ts';
-import type { ModelProvider } from '../../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../../supabase/functions/_shared/engine/ports.ts';
 import type { EngineConfig } from '../../supabase/functions/_shared/engine/ports.ts';
 
 const PIECES = new URL('../../recette/fixtures/pieces/', import.meta.url);

@@ -1,5 +1,14 @@
 # Moteur IA — checklist unique du propriétaire
 
+> **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
+> hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
+> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+>
+> **Liste abandonnée pour l'offre hébergée.** Les points 3 (fournisseur, clé, budget), 4 (recette) et 5 (textes
+> `ia-2026-11`) ne sont plus à faire. Ne pas lancer `npm run ia:commission`. Vos décisions actuelles sont dans
+> `docs/juridique/PROJET_CGV_ARTICLE_6.md`, § 3, et `docs/juridique/ANALYSE_RGPD.md`, § 8.
+
 Tout le reste est déjà prêt (code publié, scripts, tests, surveillance). Chaque point ci-dessous exige
 **votre** compte, **votre** décision ou **votre** dépense : rien n'a été fait à votre place. Après chaque
 point, relancez la même commande : elle reprend où elle s'était arrêtée et affiche ce qui reste.

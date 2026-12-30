@@ -1,5 +1,7 @@
 # Migrations du 25/11/2026 — procédure pour la production
 
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+
 La fusion de la PR #70 ne touche pas la base : le site fonctionne contre le schéma actuel (vérifié par relecture).
 Les migrations ci-dessous sont à appliquer **par le propriétaire**, à la main, une à la fois, **après un export de la base**
 (Supabase → Database → Backups, ou `pg_dump`). Projet : `buzgokfmxpmyceppvjpp` → SQL Editor → coller le fichier → Run.

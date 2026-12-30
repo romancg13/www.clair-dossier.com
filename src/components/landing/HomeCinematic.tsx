@@ -13,13 +13,13 @@ import { ACCES_IA } from '../../data/acces-ia';
 
 /**
  * Accueil « ClairDossier Ultra-Tech » — vendre le temps gagné :
- *   1. Hero : promesse, deux CTA, mention courte du pilote, aperçu des six documents,
+ *   1. Hero : promesse, deux CTA, condition de l'analyse, aperçu des six documents,
  *      couche 3D d'origine (HeroScene) en amélioration progressive (V3)
  *   2. Séquence cinématique (V3, StoryScene) : documents dispersés → traitement →
  *      organisation → analyse → dossier actualisé → résultats disponibles
  *   3. Démonstration du parcours (#demonstration) : cinq étapes, dossier fictif
  *   4. Automatisation : ce qui est fait pour vous / ce qui attend votre accord
- *   5. ClairDossier IA : capacités réelles, limites, pilote
+ *   5. ClairDossier IA : capacités réelles, limites, condition
  *   6. Sécurité (le suivi est montré par la démonstration : plus de chapitre séparé)
  *   7. Tarifs (composant gelé, tests/paiements-geles.test.ts), FAQ, bandeau ClairNova, appel final (signature)
  *
@@ -40,10 +40,10 @@ const softwareSchema = {
     '@type': 'Offer',
     price: '19',
     priceCurrency: 'EUR',
-    description: 'Création de compte gratuite, abonnement à partir de 19 €/mois HT.',
+    description: 'Création de compte gratuite, abonnement à partir de 19 €/mois, prix net.',
   },
   description:
-    'Espace privé qui centralise et organise les documents d’un dossier administratif ou juridique, ses échéances et ses résultats. Analyse automatique en ouverture progressive, sur acceptation expresse.',
+    'Espace privé qui centralise et organise les documents d’un dossier administratif ou juridique, ses échéances et ses résultats. Analyse automatique par un moteur local, dans une installation sur les serveurs du client.',
 };
 
 const HOME_FAQ_IDS = ['analyse-automatique', 'refus-avocat', 'donnees-securisees', 'export-possible', 'obligation-avocat'];
@@ -61,7 +61,7 @@ const faqSchema = {
 
 const HOME_TITLE = 'ClairDossier — Gestion administrative et juridique par IA';
 const HOME_DESCRIPTION =
-  'Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive.';
+  'Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs.';
 
 export function HomeCinematic() {
   return (

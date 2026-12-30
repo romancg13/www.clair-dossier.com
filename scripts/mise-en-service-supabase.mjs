@@ -12,10 +12,9 @@
  *   5. Fonctions Edge (via CLI officielle) :  … --apply --deploy-functions
  *   6. Secrets manquants (saisie masquée) :   … --apply --secrets
  *
- *   Moteur IA SEUL (aucune autre migration, aucune autre fonction, aucun
- *   réglage d'authentification — jamais d'objet de paiement) :
- *     node scripts/mise-en-service-supabase.mjs --ia-seulement            (simulation)
- *     … --ia-seulement --apply --deploy-functions --secrets
+ *   ANALYSE DES PIÈCES : ce script n'installe AUCUN moteur d'IA. Il ne demande aucune clé
+ *   d'IA, ne déploie pas ai-worker, ne crée aucune tâche planifiée et n'applique aucune
+ *   migration du moteur. L'analyse s'installe sur les serveurs du client (deploy/sur-site).
  *
  * Garanties :
  *   - AUCUNE valeur secrète affichée ni journalisée (jeton lu de l'environnement,
@@ -39,7 +38,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { approbationsManquantes, charger, empreinte, enregistrer, marquer, valide } from './lib/ia-etat.mjs';
 import readline from 'node:readline';
 
 const REF = 'buzgokfmxpmyceppvjpp';
@@ -53,14 +51,16 @@ const SUPABASE_URL = `https://${REF}.supabase.co`;
 const APPLY = process.argv.includes('--apply');
 const DEPLOY_FUNCTIONS = process.argv.includes('--deploy-functions');
 const SECRETS = process.argv.includes('--secrets');
-// Périmètre strict du moteur IA : jamais Stripe, abonnements, auth ni autre fonction.
-const IA_ONLY = process.argv.includes('--ia-seulement');
-const IA_MIGRATIONS = ['20261023120000_moteur_documentaire_ia.sql', '20261102120000_ia_console_privee.sql', '20261104120000_ia_budget_global.sql'];
-const IA_SECRETS = ['ANTHROPIC_API_KEY', 'AI_WORKER_TOKEN', 'AI_BUDGET_CENTS_PER_USER_MONTH', 'AI_BUDGET_CENTS_GLOBAL_MONTH', 'AI_MODEL_EXTRACT', 'AI_MODEL_CONSOLIDATE', 'RESEND_API_KEY'];
-const APPROUVER = process.argv.includes('--approuver');
+// Migrations du moteur : elles planifiaient l'appel d'une IA externe. Jamais appliquées ici.
+const MIGRATIONS_MOTEUR = ['20261023120000_moteur_documentaire_ia.sql', '20261102120000_ia_console_privee.sql', '20261104120000_ia_budget_global.sql'];
+
+if (process.argv.includes('--ia-seulement')) {
+  console.error('Mise en service d’une IA externe : FERMÉE. Aucune donnée d’un client ne part vers une IA externe ; l’analyse s’installe sur les serveurs du client (deploy/sur-site).');
+  process.exit(1);
+}
 
 const TOKEN = supabaseToken()?.token ?? '';
-if (!TOKEN && !IA_ONLY) {
+if (!TOKEN) {
   console.error(
     'SUPABASE_ACCESS_TOKEN absent.\n' +
       '  0. le plus simple : `supabase login` (session réutilisée automatiquement), sinon :\n' +
@@ -147,6 +147,10 @@ const MARKERS = {
   '20261102120000_ia_console_privee.sql': "select to_regprocedure('public.ai_admin_overview()')",
   '20261103120000_campagne_clics.sql': "select to_regclass('public.campaign_clicks')",
   '20261104120000_ia_budget_global.sql': "select to_regprocedure('public.ai_global_month_cost_cents()')",
+  '20261230100000_coupure_ia_externe.sql': "select to_regclass('public.installation')",
+  '20261230110000_equipes_droits_journal.sql': "select to_regclass('public.dossier_droits')",
+  '20261230120000_assistance_controlee.sql': "select to_regclass('public.assistance_acces')",
+  '20261230130000_recherche_locale.sql': "select to_regclass('public.piece_textes')",
 };
 // Socle qui DOIT déjà exister (sinon : mauvais projet → arrêt).
 const SOCLE = [
@@ -214,7 +218,6 @@ async function stepMigrations() {
   console.log('\n── 2. Migrations (uniquement les manquantes, dans l’ordre) ──');
   const files = readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
-    .filter((f) => !IA_ONLY || IA_MIGRATIONS.includes(f))
     .sort();
   for (const f of SOCLE) {
     if (!(await probe(MARKERS[f]))) {
@@ -233,7 +236,9 @@ async function stepMigrations() {
     }
     const present = await probe(marker);
     console.log(`  ${present ? '✔ appliquée ' : '· manquante '} ${f}`);
-    if (!present) missing.push(f);
+    if (present) continue;
+    if (MIGRATIONS_MOTEUR.includes(f)) warn(`${f} : jamais appliquée par ce script (moteur d’analyse).`);
+    else missing.push(f);
   }
   if (!missing.length) {
     ok('Toutes les migrations sont appliquées.');
@@ -281,9 +286,17 @@ async function stepOverrideJgomes() {
   else ko(`Droit effectif inattendu : ${JSON.stringify(eff?.[0])}`);
 }
 
-const EDGE_FUNCTIONS = IA_ONLY
-  ? ['ai-worker']
-  : ['notify-lead', 'stripe-webhook', 'admin-users', 'delete-account', 'submit-prospect', 'ai-worker'];
+/** Preuve que la coupure des envois vers une IA externe est en place (lecture seule). */
+async function stepCoupure() {
+  console.log('\n── 3 bis. Aucun envoi vers une IA externe ──');
+  if (await probe("select to_regprocedure('public.installation_sur_site()')")) ok('Coupure installée (20261230100000).');
+  else ko('Coupure absente : appliquer 20261230100000_coupure_ia_externe.sql.');
+  const cron = await probe("select to_regclass('cron.job')");
+  if (cron && (await probe("select exists (select 1 from cron.job where jobname = 'clairdossier-ai-worker')"))) ok('Tâche clairdossier-ai-worker présente : mise en forme et publication seulement, la base refuse toute analyse.');
+  else warn('Tâche clairdossier-ai-worker absente : une publication en échec ne serait pas reprise automatiquement.');
+}
+
+const EDGE_FUNCTIONS = ['notify-lead', 'stripe-webhook', 'admin-users', 'delete-account', 'submit-prospect'];
 
 async function stepFunctions() {
   console.log('\n── 4. Fonctions Edge ──');
@@ -296,12 +309,12 @@ async function stepFunctions() {
   }
   const toDeploy = EDGE_FUNCTIONS.filter((s) => !bySlug.get(s));
   // notify-lead : redéployer aussi si déjà présente (version enrichie e-mail+SMS dans le dépôt).
-  if (!IA_ONLY && bySlug.get('notify-lead')) warn('notify-lead : déjà déployée — le dépôt contient une version plus riche, redéploiement inclus.');
+  if (bySlug.get('notify-lead')) warn('notify-lead : déjà déployée — le dépôt contient une version plus riche, redéploiement inclus.');
   if (!DEPLOY_FUNCTIONS) {
-    warn(`Déploiement non demandé (--deploy-functions). À déployer/mettre à jour : ${[...new Set([...(IA_ONLY ? [] : ['notify-lead']), ...toDeploy])].join(', ')}`);
+    warn(`Déploiement non demandé (--deploy-functions). À déployer/mettre à jour : ${[...new Set(['notify-lead', ...toDeploy])].join(', ')}`);
     return;
   }
-  for (const slug of new Set([...(IA_ONLY ? [] : ['notify-lead']), ...toDeploy])) {
+  for (const slug of new Set(['notify-lead', ...toDeploy])) {
     // --use-api : empaquetage côté Supabase, sans Docker local.
     const cli = process.env.SUPABASE_BIN ? [process.env.SUPABASE_BIN, []] : ['npx', ['-y', 'supabase@3.0.0']];
     // CLI v3 (version épinglée et vérifiée) : la cible se passe par --remote=<ref>.
@@ -322,12 +335,6 @@ const EXPECTED_SECRETS = [
   ['RESEND_API_KEY', 'e-mail admin (déjà utilisé par notify-lead historiquement)'],
   ['STRIPE_SECRET_KEY', 'clé restreinte lecture Subscriptions/Customers/Prices/Products'],
   ['STRIPE_WEBHOOK_SECRET', 'whsec_… de l’endpoint créé au dashboard Stripe'],
-  ['ANTHROPIC_API_KEY', 'moteur documentaire IA (ai-worker) — sans elle le worker répond 503 et ne réclame rien'],
-  ['AI_WORKER_TOKEN', 'jeton d’appel du worker — GÉNÉRÉ automatiquement (jamais affiché) et copié dans Vault'],
-  ['AI_BUDGET_CENTS_PER_USER_MONTH', 'plafond mensuel par compte, en centimes (décision du propriétaire, aucun défaut)'],
-  ['AI_BUDGET_CENTS_GLOBAL_MONTH', 'plafond mensuel tous comptes, en centimes (décision du propriétaire, aucun défaut)'],
-  ['AI_MODEL_EXTRACT', 'modèle d’extraction retenu (ex. claude-sonnet-5-5) — à défaut claude-opus-5-5'],
-  ['AI_MODEL_CONSOLIDATE', 'modèle de consolidation retenu — à défaut claude-opus-5-5'],
   ['ADMIN_NOTIFICATION_EMAIL', 'facultatif — défaut : prestige.seller@icloud.com'],
   ['ADMIN_NOTIFICATION_PHONE', 'facultatif — SMS admin (+33…)'],
   ['TWILIO_ACCOUNT_SID', 'facultatif — SMS'],
@@ -358,13 +365,15 @@ async function stepSecrets() {
   console.log('\n── 5. Secrets serveur (présence seulement, jamais les valeurs) ──');
   const existing = new Set(((await api('/secrets')) ?? []).map((s) => s.name));
   const missing = [];
-  for (const [name, why] of EXPECTED_SECRETS.filter(([n]) => !IA_ONLY || IA_SECRETS.includes(n))) {
+  for (const [name, why] of EXPECTED_SECRETS) {
     if (existing.has(name)) ok(`${name} : présent.`);
     else {
       console.log(`  · absent   ${name} — ${why}`);
       missing.push(name);
     }
   }
+  // Une clé restée en place n'est lue par aucune fonction ; la retirer reste une décision du propriétaire.
+  for (const nom of [...existing].filter((n) => /^(ANTHROPIC|OPENAI|MISTRAL|GEMINI)_/.test(n))) warn(`${nom} : encore présent, sans effet — à retirer dans le tableau de bord Supabase.`);
   if (!missing.length || !SECRETS) {
     if (missing.length) warn(`Pour les saisir (masqué) : relancer avec --apply --secrets.`);
     return;
@@ -374,19 +383,7 @@ async function stepSecrets() {
     return;
   }
   const toSet = [];
-  if (IA_ONLY && missing.includes('AI_WORKER_TOKEN')) {
-    // Généré DANS Postgres (jamais dans le texte d'une requête ni à l'écran),
-    // puis relu pour le poser à l'identique en secret de la fonction.
-    await sqlWrite(`do $$ begin
-      if not exists (select 1 from vault.secrets where name = 'clairdossier_ai_worker_token') then
-        perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'clairdossier_ai_worker_token', 'Appel pg_cron -> ai-worker (ClairDossier)');
-      end if; end $$`);
-    const lu = await sqlRead(`select decrypted_secret as v from vault.decrypted_secrets where name = 'clairdossier_ai_worker_token' limit 1`);
-    if (!lu?.[0]?.v) throw new Error('Vault : jeton du worker introuvable après création.');
-    toSet.push({ name: 'AI_WORKER_TOKEN', value: lu[0].v });
-    ok('AI_WORKER_TOKEN créé dans Vault et posé en secret de fonction (valeur jamais affichée).');
-  }
-  for (const name of missing.filter((n) => !(IA_ONLY && n === 'AI_WORKER_TOKEN'))) {
+  for (const name of missing) {
     const v = await promptHidden(`  ${name} (entrée = ignorer) : `);
     if (v) toSet.push({ name, value: v });
   }
@@ -421,164 +418,15 @@ Reste à faire À LA MAIN (non pilotable par l'API) :
   5. Test réel : valider un dossier de test → notification visible dans /admin → e-mail reçu.`);
 }
 
-console.log(`Mise en service Supabase — projet ${REF} ${APPLY ? '— MODE APPLICATION' : '— SIMULATION (aucune modification)'}${IA_ONLY ? ' — PÉRIMÈTRE MOTEUR IA SEUL' : ''}`);
-/* ── Moteur IA : mise en service reprenable (npm run ia:commission) ─────────── */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function probeSafe(sql) {
-  try {
-    return await probe(sql);
-  } catch {
-    return false;
-  }
-}
-
-async function runIa() {
-  const root = join(here, '..');
-  const emp = empreinte(root);
-  let etat = charger(root);
-  const besoins = [];
-  console.log(`\nPlan : contrôles → migrations IA (${IA_MIGRATIONS.length}) → fonction ai-worker → secrets IA → planificateur → recette → approbations.`);
-  console.log('Hors périmètre, jamais touchés : Stripe, abonnements, tarifs, authentification, autres fonctions et migrations.\n');
-
-  console.log('── 0. Contrôles préalables ──');
-  const gel = spawnSync(process.execPath, ['--import', 'tsx', '--test', 'tests/paiements-geles.test.ts'], { cwd: root, encoding: 'utf8' });
-  if (gel.status !== 0) {
-    ko('Gel des paiements rompu (fichier ou lien de paiement modifié) — ARRÊT, rien n’est installé.');
-    enregistrer(root, { ...etat, statut: 'INCIDENT', empreinte: emp });
-    return;
-  }
-  ok('Paiements : fichiers et liens Stripe identiques à la référence gelée.');
-  const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-  console.log(`  · code ${head}, empreinte IA ${emp}`);
-  if (etat.empreinte && etat.empreinte !== emp) warn('Code IA modifié depuis le dernier passage : infrastructure et recette seront revérifiées.');
-  etat = { ...etat, empreinte: emp, commit: head };
-
-  console.log('\n── 1. Accès au projet de production ──');
-  let acces = false;
-  if (!TOKEN) besoins.push('acces');
-  else {
-    const res = await fetch(API, { headers: { Authorization: `Bearer ${TOKEN}` } });
-    acces = res.ok;
-    if (acces) ok(`Projet ${REF} accessible avec la session courante.`);
-    else {
-      ko(`Projet ${REF} inaccessible (HTTP ${res.status}) : la session Supabase de cette machine n’est pas celle du propriétaire.`);
-      besoins.push('acces');
-    }
-  }
-
-  if (acces) {
-    console.log('\n── 2. Migrations IA ──');
-    await stepMigrations();
-    const migOk = (await Promise.all(IA_MIGRATIONS.map((f) => probeSafe(MARKERS[f])))).every(Boolean);
-    etat = marquer(etat, 'migrations', migOk, emp, migOk ? 'sondes des 3 migrations IA présentes' : 'migration(s) IA manquante(s)');
-    if (!migOk) besoins.push('migrations');
-
-    await stepFunctions();
-    const fn = ((await api('/functions')) ?? []).find((f) => f.slug === 'ai-worker');
-    etat = marquer(etat, 'worker', Boolean(fn), emp, fn ? `ai-worker version ${fn.version}` : 'ai-worker absent');
-    if (!fn) besoins.push('worker');
-
-    await stepSecrets();
-    const presents = new Set(((await api('/secrets')) ?? []).map((x) => x.name));
-    const manquants = ['ANTHROPIC_API_KEY', 'AI_WORKER_TOKEN', 'AI_BUDGET_CENTS_PER_USER_MONTH', 'AI_BUDGET_CENTS_GLOBAL_MONTH'].filter((n) => !presents.has(n));
-    etat = marquer(etat, 'secrets', !manquants.length, emp, manquants.length ? `manquants : ${manquants.join(', ')}` : 'secrets IA présents');
-    if (manquants.length) besoins.push(`secrets:${manquants.join(',')}`);
-    if (presents.has('AI_ENGINE_PAUSED')) etat = { ...etat, pause: true };
-    else etat = { ...etat, pause: false };
-
-    console.log('\n── 3. Planificateur (pg_cron → ai-worker) ──');
-    let cron = await probeSafe("select exists (select 1 from cron.job where jobname = 'clairdossier-ai-worker')");
-    if (!cron && APPLY && migOk) {
-      await sqlWrite('create extension if not exists pg_cron');
-      const sql = readFileSync(join(MIGRATIONS_DIR, '20261102120000_ia_console_privee.sql'), 'utf8');
-      await sqlWrite(sql.slice(sql.indexOf('-- ── 7. Horloge')));
-      cron = await probeSafe("select exists (select 1 from cron.job where jobname = 'clairdossier-ai-worker')");
-    }
-    const vault = await probeSafe("select exists (select 1 from vault.secrets where name = 'clairdossier_ai_worker_token')");
-    const sched = cron && vault;
-    if (sched) ok('Tâche clairdossier-ai-worker planifiée (chaque minute) avec jeton Vault.');
-    else warn(`Planificateur incomplet (cron ${cron ? 'ok' : 'absent'}, jeton Vault ${vault ? 'ok' : 'absent'}) — relancer avec --apply.`);
-    etat = marquer(etat, 'planificateur', sched, emp, `cron=${cron} vault=${vault}`);
-    if (!sched) besoins.push('planificateur');
-
-    console.log('\n── 4. Recette réelle (dossier pilote fictif) ──');
-    const pilote = process.env.IA_DOSSIER_PILOTE ?? etat.pilote ?? '';
-    if (!UUID.test(pilote)) {
-      warn('Aucun dossier pilote : IA_DOSSIER_PILOTE=<uuid> npm run ia:commission (dossier de TEST, pièces fictives).');
-      if (!valide(etat, 'recette', emp)) besoins.push('recette');
-    } else {
-      etat = { ...etat, pilote };
-      const pub = await probeSafe(`select exists (select 1 from public.ai_analyses where dossier_id = '${pilote}' and review_status = 'published' and (coverage->>'complete')::boolean)`);
-      const docs = await sqlRead(`select count(*)::int as n from public.dossier_documents where dossier_id = '${pilote}' and generated_by = 'ai' and deleted_at is null`).catch(() => [{ n: 0 }]);
-      const n = docs?.[0]?.n ?? 0;
-      const recette = pub && n >= 13;
-      etat = marquer(etat, 'recette', recette, emp, `analyse publiée=${pub}, livrables IA=${n}/13`);
-      if (recette) ok(`Recette réussie sur ${pilote} : analyse complète publiée, ${n} fichiers livrés.`);
-      else {
-        warn(`Recette incomplète (analyse publiée=${pub}, ${n}/13 fichiers) — déposer les pièces de test et attendre le traitement.`);
-        besoins.push('recette');
-      }
-    }
-  }
-
-  if (APPROUVER) {
-    console.log('\n── 5. Approbations du propriétaire ──');
-    const qui = spawnSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8' }).stdout.trim() || 'inconnu';
-    for (const [id, libelle] of approbationsManquantes(etat)) {
-      const rep = await promptHidden(`  ${libelle}\n  Tapez « J'APPROUVE ${id} » pour l'enregistrer (entrée = passer) : `);
-      if (rep === `J'APPROUVE ${id}`) {
-        etat = { ...etat, approbations: [...(etat.approbations ?? []), { id, par: qui, le: new Date().toISOString(), commit: head }] };
-        ok(`${id} approuvé par ${qui}.`);
-      }
-    }
-  }
-
-  const infra = ['migrations', 'worker', 'secrets', 'planificateur'].every((id) => valide(etat, id, emp));
-  const recette = valide(etat, 'recette', emp);
-  const manquantes = approbationsManquantes(etat);
-  const panneau = readFileSync(join(root, '.github', 'workflows', 'deploy.yml'), 'utf8').includes("VITE_AI_ENGINE: '1'");
-  const statut = etat.pause ? 'SUSPENDU'
-    : !infra ? 'CONFIGURATION_REQUISE'
-    : !recette ? 'INFRA_PRETE'
-    : manquantes.length || !panneau ? 'VALIDATION_REQUISE'
-    : 'ACTIF';
-  etat = { ...etat, statut, besoins };
-  enregistrer(root, etat);
-
-  console.log(`\n══ STATUT : ${statut} ══`);
-  if (statut !== 'ACTIF') {
-    console.log('Actions restantes (détail : docs/ia/CHECKLIST_PROPRIETAIRE.md) :');
-    const libelles = {
-      acces: 'Se connecter avec le compte PROPRIÉTAIRE du projet Supabase : npx -y supabase login',
-      migrations: 'Appliquer les migrations IA : npm run ia:commission -- --apply',
-      worker: 'Déployer ai-worker : npm run ia:commission -- --apply --deploy-functions',
-      planificateur: 'Planifier le worker : npm run ia:commission -- --apply',
-      recette: 'Recette réelle sur un dossier de test : IA_DOSSIER_PILOTE=<uuid> npm run ia:commission',
-    };
-    for (const b of besoins) {
-      if (b.startsWith('secrets:')) console.log(`  • Poser les secrets (saisie masquée) : npm run ia:commission -- --apply --secrets  [${b.slice(8)}]`);
-      else console.log(`  • ${libelles[b] ?? b}`);
-    }
-    for (const [id, l] of manquantes) console.log(`  • Approbation « ${id} » : ${l} → npm run ia:commission -- --approuver`);
-    if (!manquantes.length && !panneau) console.log("  • Publier les textes approuvés puis activer le panneau : VITE_AI_ENGINE: '1' dans .github/workflows/deploy.yml (PR).");
-    if (etat.pause) console.log('  • Moteur en arrêt d’urgence (secret AI_ENGINE_PAUSED présent) : le retirer pour reprendre.');
-  }
-  console.log(`État enregistré : .ia-commission/etat.json — relancer la même commande pour reprendre.`);
-  if (statut !== 'ACTIF' && exitCode === 0) exitCode = 3;
-}
-
-if (IA_ONLY) {
-  await runIa().catch((e) => ko(e instanceof Error ? e.message : String(e)));
-  process.exit(exitCode);
-}
+console.log(`Mise en service Supabase — projet ${REF} ${APPLY ? '— MODE APPLICATION' : '— SIMULATION (aucune modification)'}`);
 try {
-  if (!IA_ONLY) await stepAuthConfig();
+  await stepAuthConfig();
   await stepMigrations();
-  if (!IA_ONLY) await stepOverrideJgomes();
+  await stepOverrideJgomes();
+  await stepCoupure();
   await stepFunctions();
   await stepSecrets();
-  if (!IA_ONLY) await stepPostChecks();
+  await stepPostChecks();
 } catch (e) {
   ko(e instanceof Error ? e.message : String(e));
 }

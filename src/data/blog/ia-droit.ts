@@ -69,7 +69,7 @@ export const iaDroit: BlogPostInput = {
     },
     {
       type: 'p',
-      text: "Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui donne une consultation juridique. Or la loi du 31 décembre 1971 réserve la consultation juridique aux professionnels habilités (articles 54 et suivants) et sanctionne pénalement son exercice illégal (article 66-2). C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.",
+      text: "Une IA qui dit à un client « vous avez des chances de gagner ce dossier prud'homal », c'est une IA qui exerce illégalement la profession d'avocat. C'est puni par l'article 4 de la loi du 31 décembre 1971. C'est aussi une mise en danger du client : un conseil juridique sans validation professionnelle peut orienter une décision majeure sur des bases erronées.",
     },
     {
       type: 'p',
@@ -98,7 +98,7 @@ export const iaDroit: BlogPostInput = {
     },
     {
       type: 'p',
-      text: "Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Les pièces ne sont lues et analysées automatiquement que si l'utilisateur l'a expressément accepté ; les documents produits sont signalés comme générés par une IA et restent à vérifier.",
+      text: "Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. L'analyse automatique se fait seulement dans une installation sur les serveurs du client, par un moteur local ; les documents produits sont signalés comme générés par une IA et restent à vérifier.",
     },
     {
       type: 'quote',
@@ -132,7 +132,7 @@ export const iaDroit: BlogPostInput = {
   faq: [
     {
       q: "Comment savoir si une legaltech utilise l'IA pour donner du conseil direct ?",
-      a: "Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, elle peut relever de la consultation juridique réservée aux professionnels habilités. Signalez-le à votre barreau ; la CNIL n'est compétente que pour ce qui touche aux données personnelles.",
+      a: "Lisez ses CGU et sa page d'aide. Si elle décrit des fonctionnalités où le client reçoit une analyse juridique sans intervention d'un professionnel habilité, c'est un cas d'exercice illégal. Signalez à votre barreau ou à la CNIL selon la nature du problème.",
     },
     {
       q: "L'avocat doit-il informer son client de l'usage d'IA dans son dossier ?",

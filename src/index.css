@@ -118,6 +118,11 @@ body {
   font-feature-settings: "liga", "kern";
 }
 
+/* Texte agrandi : un mot plus large que l'écran passe à la ligne au lieu d'être rogné. */
+h1, h2, h3, p {
+  overflow-wrap: break-word;
+}
+
 h1, h2, h3, h4, h5, h6 {
   color: inherit;
   font-weight: 600;

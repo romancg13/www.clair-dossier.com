@@ -46,36 +46,52 @@ export function docxToText(bytes: Uint8Array): string {
   return decodeXml(
     strFromU8(xml)
       .replace(/<w:tab\/>/g, '\t')
-      .replace(/<w:br[^>]*\/>/g, '\n')
+      .replace(/<w:br[^<>]*\/>/g, '\n')
       .replace(/<\/w:p>/g, '\n')
-      .replace(/<[^>]+>/g, ''),
+      .replace(/<[^<>]+>/g, ''),
   )
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/** Éléments <nom …>…</nom>, en un seul passage : un fichier malformé ne peut pas bloquer la lecture. */
+function balises(xml: string, nom: string): { attrs: string; contenu: string }[] {
+  const out: { attrs: string; contenu: string }[] = [];
+  const debut = `<${nom}`;
+  const fin = `</${nom}>`;
+  for (let i = xml.indexOf(debut); i >= 0; i = xml.indexOf(debut, i)) {
+    const a = i + debut.length;
+    i = a;
+    if (!/[\s/>]/.test(xml[a] ?? '')) continue;
+    const g = xml.indexOf('>', a);
+    if (g < 0) break;
+    const vide = xml[g - 1] === '/';
+    const f = vide ? g : xml.indexOf(fin, g);
+    if (f < 0) break;
+    out.push({ attrs: xml.slice(a, vide ? g - 1 : g), contenu: vide ? '' : xml.slice(g + 1, f) });
+    i = f;
+  }
+  return out;
 }
 
 /** Texte d'un XLSX : une section par feuille, cellules séparées par « ; ». */
 export function xlsxToText(bytes: Uint8Array): string {
   const files = unzipBounded(bytes, (n) => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
   const shared = files['xl/sharedStrings.xml']
-    ? [...strFromU8(files['xl/sharedStrings.xml']).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
-        decodeXml([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join('')),
-      )
+    ? balises(strFromU8(files['xl/sharedStrings.xml']), 'si').map((m) => decodeXml(balises(m.contenu, 't').map((t) => t.contenu).join('')))
     : [];
-  const names = files['xl/workbook.xml'] ? [...strFromU8(files['xl/workbook.xml']).matchAll(/<sheet [^>]*name="([^"]*)"/g)].map((m) => decodeXml(m[1])) : [];
+  const names = files['xl/workbook.xml'] ? [...strFromU8(files['xl/workbook.xml']).matchAll(/<sheet [^<>]*name="([^"]*)"/g)].map((m) => decodeXml(m[1])) : [];
   const sheets = Object.keys(files)
     .filter((n) => n.startsWith('xl/worksheets/'))
     .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]));
   return sheets
     .map((path, i) => {
-      const rows = [...strFromU8(files[path]).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((row) =>
-        [...row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)]
-          .map((c) => {
-            const attrs = c[1];
-            const inner = c[2] ?? '';
+      const rows = balises(strFromU8(files[path]), 'row').map((row) =>
+        balises(row.contenu, 'c')
+          .map(({ attrs, contenu: inner }) => {
             const type = attrs.match(/\bt="([^"]+)"/)?.[1];
-            if (type === 'inlineStr') return decodeXml([...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(''));
-            const v = inner.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? '';
+            if (type === 'inlineStr') return decodeXml(balises(inner, 't').map((t) => t.contenu).join(''));
+            const v = balises(inner, 'v')[0]?.contenu ?? '';
             return type === 's' ? (shared[Number(v)] ?? '') : decodeXml(v);
           })
           .join(';'),

@@ -12,6 +12,9 @@ import {
 import { Disclosure, revealHashTarget } from "../components/security/Disclosure";
 import { SecurityIndicators } from "../components/security/SecurityIndicators";
 import {
+  ANCIEN_SOUS_TRAITANT_IA,
+  CONFIDENTIALITE,
+  COUPURE_IA,
   TRUST_UPDATED,
   openTodos,
   retentionRows,
@@ -25,6 +28,9 @@ import {
  * Structure (chantier 9+10, 2026-09-18) :
  *   1. quatre cartes (#conformite) : deux phrases chacune, détails repliables
  *      reprenant toutes les informations utiles de l'ancienne page ;
+ *   1 bis. « La confidentialité de vos données » (#confidentialite) : stockage et
+ *      analyse, droits d'accès, assistance, pour l'offre hébergée et l'installation
+ *      sur les serveurs du client (textes : CONFIDENTIALITE, src/data/trust.ts) ;
  *   2. « Indicateurs techniques observables » (#indicateurs) : uniquement ce
  *      qui se constate automatiquement, daté, avec « À revérifier » /
  *      « Information indisponible » — jamais de badge ni de garantie ;
@@ -88,14 +94,15 @@ const CARDS: Card[] = [
     title: "Accès",
     lead: [
       "Votre espace n'est accessible qu'avec un compte dont l'adresse e-mail a été confirmée.",
-      "Chaque compte ne voit que ses propres dossiers, et seul un administrateur identifié peut les consulter pour le support.",
+      "Vous choisissez qui accède à chaque dossier ; l'assistance ne le consulte qu'avec votre accord, pour une durée limitée.",
     ],
     details: (
       <Bullets
         items={[
           "Connexion par compte personnel, confirmé par e-mail avant la première connexion.",
           "Isolation entre comptes appliquée par la base de données elle-même (Row Level Security), y compris pour le stockage des pièces : c'est une propriété du système, pas une consigne d'usage.",
-          "Accès support limité à un administrateur unique et identifié ; aucun autre accès interne n'existe.",
+          "Collaborateurs : droits accordés dossier par dossier, refusés par défaut, revérifiés par la base à chaque requête.",
+          "Équipe ClairDossier : un suivi sans contenu par défaut. Limite de l'offre hébergée : elle administre la base et le stockage chez l'hébergeur ; un accès technique exceptionnel, hors de l'application, ne peut pas être exclu.",
           "Chemin d'une demande : votre navigateur → connexion chiffrée (HTTPS) → authentification → application, cloisonnée par compte → stockage privé des pièces.",
         ]}
       />
@@ -106,8 +113,8 @@ const CARDS: Card[] = [
     Icon: EncryptionIcon,
     title: "Protection des documents",
     lead: [
-      "Vos pièces sont conservées dans un stockage privé, chiffré au repos par l'hébergeur, et ne s'ouvrent que par des liens signés et temporaires.",
-      "Le service ne lit et n'analyse automatiquement leur contenu que si vous l'avez expressément accepté pour votre compte ; vous pouvez désactiver l'analyse à tout moment.",
+      "Vos pièces sont conservées dans un stockage privé, chiffré au repos par l'hébergeur, et ne s'ouvrent jamais par une adresse publique.",
+      `Depuis le ${COUPURE_IA}, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique.`,
     ],
     details: (
       <>
@@ -115,10 +122,10 @@ const CARDS: Card[] = [
           items={[
             "Échanges entre votre navigateur et l'application chiffrés (HTTPS).",
             "Un espace privé par dossier : vos pièces restent consultables et téléchargeables depuis la liste de vos dossiers et la page d'avancement.",
-            "Liens de téléchargement signés et temporaires.",
+            "Droit vérifié à chaque ouverture d'une pièce, pour vous comme pour vos collaborateurs.",
             <>
-              Aucune lecture, extraction ou analyse automatique des documents déposés sans votre acceptation expresse — engagement
-              contractuel (<Link to="/cgv" className={linkClass}>CGV</Link>, article 6).
+              Aucune nouvelle analyse automatique des pièces dans l'offre hébergée depuis le {COUPURE_IA} (information placée avant
+              l'article 6 des <Link to="/cgv/" className={linkClass}>CGV</Link>).
             </>,
             "Valider un dossier l'enregistre dans votre compte : rien n'est envoyé à un tiers par e-mail ou WhatsApp. Vous transmettez vous-même vos pièces, au destinataire de votre choix.",
           ]}
@@ -128,10 +135,11 @@ const CARDS: Card[] = [
           <p className="mt-2">
             Rien ne sort de votre espace sans votre action : vous choisissez le destinataire et le
             canal. Pour des échanges couverts par le secret professionnel, le professionnel
-            destinataire, choisi par vous, reste responsable de son propre cadre déontologique. L'analyse
-            automatique, si vous l'acceptez, est confiée à un sous-traitant d'intelligence artificielle
-            (Anthropic, États-Unis) : si vos pièces sont couvertes par un secret professionnel, il vous
-            appartient d'apprécier si vous pouvez l'activer.
+            destinataire, choisi par vous, reste responsable de son propre cadre déontologique. Dans
+            l'offre hébergée, vos pièces sont conservées chez un prestataire et ClairDossier administre
+            cette infrastructure : un accès technique exceptionnel ne peut pas être exclu. Si vos pièces
+            sont couvertes par un secret professionnel, il vous appartient d'apprécier si vous pouvez les
+            y déposer.
           </p>
         </div>
       </>
@@ -189,12 +197,13 @@ const CARDS: Card[] = [
               </article>
             ))}
           </div>
+          <p className="mt-3">{ANCIEN_SOUS_TRAITANT_IA}</p>
         </div>
         <div id="conservation" className="scroll-mt-24">
           <SubHeading>Durées de conservation</SubHeading>
           <p className="mt-2">
             Reprises de la{" "}
-            <Link to="/politique-confidentialite" className={linkClass}>
+            <Link to="/politique-confidentialite/" className={linkClass}>
               politique de confidentialité
             </Link>
             , le document qui fait foi.
@@ -253,7 +262,7 @@ const CARDS: Card[] = [
             Exercer un droit par e-mail
             <ArrowRightIcon width={14} height={14} strokeWidth={2} />
           </a>
-          <Link to="/contact" className={`text-sm font-medium ${linkClass}`}>
+          <Link to="/contact/" className={`text-sm font-medium ${linkClass}`}>
             Autres moyens de contact
           </Link>
         </div>
@@ -264,50 +273,52 @@ const CARDS: Card[] = [
 
 const ENGAGEMENTS: { text: string; source: ReactNode }[] = [
   {
-    text: "Aucune lecture, extraction ou analyse automatique de vos pièces sans votre acceptation expresse.",
-    source: <><Link to="/cgv" className={linkClass}>CGV</Link>, article 6</>,
+    text: `Aucune lecture, extraction ou analyse automatique de vos pièces sans votre acceptation expresse. Depuis le ${COUPURE_IA}, l'offre hébergée n'en lance plus aucune.`,
+    source: <><Link to="/cgv/" className={linkClass}>CGV</Link>, article 6 et information qui le précède</>,
   },
   {
     text: "Aucune transmission de vos dossiers à des tiers par le service : c'est vous qui transmettez.",
-    source: <><Link to="/cgv" className={linkClass}>CGV</Link>, article 6</>,
+    source: <><Link to="/cgv/" className={linkClass}>CGV</Link>, article 6</>,
   },
   {
     text: "Aucune cession de vos données à des fins commerciales.",
-    source: <Link to="/politique-confidentialite" className={linkClass}>Politique de confidentialité</Link>,
+    source: <Link to="/politique-confidentialite/" className={linkClass}>Politique de confidentialité</Link>,
   },
   {
     text: "Réponse aux demandes d'exercice de vos droits sous 30 jours.",
-    source: <Link to="/politique-confidentialite" className={linkClass}>Politique de confidentialité</Link>,
+    source: <Link to="/politique-confidentialite/" className={linkClass}>Politique de confidentialité</Link>,
   },
   {
     text: "Accord de traitement des données (DPA) fourni sur demande aux clients professionnels.",
-    source: <><Link to="/cgv" className={linkClass}>CGV</Link>, article 7</>,
+    source: <><Link to="/cgv/" className={linkClass}>CGV</Link>, article 7</>,
   },
 ];
 
 const DOCUMENTS = [
-  { to: "/politique-confidentialite", label: "Politique de confidentialité" },
-  { to: "/cgv", label: "Conditions générales de vente" },
-  { to: "/cookies", label: "Cookies" },
-  { to: "/mentions-legales", label: "Mentions légales" },
-  { to: "/etat-du-produit", label: "État du produit" },
+  { to: "/politique-confidentialite/", label: "Politique de confidentialité" },
+  { to: "/cgv/", label: "Conditions générales de vente" },
+  { to: "/cookies/", label: "Cookies" },
+  { to: "/mentions-legales/", label: "Mentions légales" },
+  { to: "/etat-du-produit/", label: "État du produit" },
 ];
 
 // Synthèse en tête : le détail de chaque point reste plus bas (ancres).
 const SUMMARY = [
-  { href: "#acces", label: "Accès", text: "un compte confirmé par e-mail ; chaque compte ne voit que ses dossiers." },
+  { href: "#acces", label: "Accès", text: "un compte confirmé par e-mail ; des droits par dossier, refusés par défaut." },
   {
     href: "#protection-documents",
     label: "Documents",
-    text: "stockage privé, liens signés temporaires ; aucune lecture automatique de vos pièces sans votre acceptation expresse (CGV, art. 6).",
+    text: "stockage privé, aucune adresse publique ; aucune pièce envoyée à une intelligence artificielle externe.",
   },
   { href: "#sous-traitants", label: "Données", text: `ni vendues ni cédées ; ${subprocessors.length} prestataires techniques nommés.` },
+  { href: "#assistance", label: "Assistance", text: "seulement avec votre accord, pour une durée limitée ; la limite de l'offre hébergée est expliquée." },
   { href: "#exercice-droits", label: "Vos droits", text: "accès, export et suppression sur demande, sous 30 jours." },
   { href: "#journal", label: "À confirmer", text: "ce qui n'est pas encore vérifié est marqué comme tel." },
 ];
 
 const JUMP_LINKS = [
   { href: "#conformite", label: "L'essentiel" },
+  { href: "#confidentialite", label: "Confidentialité" },
   { href: "#indicateurs", label: "Indicateurs observables" },
   { href: "#engagements", label: "Engagements" },
   { href: "#sous-traitants", label: "Sous-traitants" },
@@ -405,6 +416,37 @@ export function Security() {
                 </p>
                 <div className="mt-5">
                   <Disclosure summary={`En détail — ${c.title.toLowerCase()}`}>{c.details}</Disclosure>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* La confidentialité de vos données */}
+      <section id="confidentialite" aria-labelledby="confidentialite-titre" className="scroll-mt-24 border-t hairline bg-cream-50">
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12">
+          <h2
+            id="confidentialite-titre"
+            className="font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl"
+          >
+            La confidentialité de vos données
+          </h2>
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-500">
+            Deux situations : l'offre hébergée, celle de ce site, et l'installation sur les serveurs du
+            client, étudiée au cas par cas.
+          </p>
+          <div className="mt-8 divide-y divide-navy-900/10 border-y hairline">
+            {CONFIDENTIALITE.map((r) => (
+              <article key={r.id} id={r.id} className="scroll-mt-24 py-8 lg:grid lg:grid-cols-[0.6fr_1fr_1fr] lg:gap-10">
+                <h3 className="font-display text-2xl font-semibold leading-tight text-navy-900">{r.title}</h3>
+                <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-500 lg:mt-0">
+                  <h4 className="font-medium text-navy-900">Offre hébergée</h4>
+                  <Bullets items={r.hebergee} />
+                </div>
+                <div className="mt-6 space-y-3 text-sm leading-relaxed text-slate-500 lg:mt-0">
+                  <h4 className="font-medium text-navy-900">Installation sur vos serveurs</h4>
+                  <Bullets items={r.surSite} />
                 </div>
               </article>
             ))}
@@ -550,7 +592,7 @@ export function Security() {
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-500">
                 Écrivez-nous : le DPA vous est envoyé par e-mail, sans qualification
-                préalable, sous 24 h ouvrées. Le téléchargement direct depuis cette page
+                préalable. Le téléchargement direct depuis cette page
                 est en préparation. <TodoBadge />
               </p>
             </div>

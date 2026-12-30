@@ -1,0 +1,69 @@
+# PROPOSITION — fichier inactif tant qu'il reste dans docs/seo/.
+#
+# Contrôle SEO à chaque demande de fusion vers main : mêmes étapes que
+# .github/workflows/pr-checks.yml, la commande `npm run controle:seo` en plus
+# (elle contient le build), et le bilan conservé en artefact.
+#
+# Aucun secret, aucun déploiement, aucune requête vers le site en ligne :
+# le contrôle lit le build produit par la tâche elle-même.
+#
+# Pour l'activer — décision du propriétaire, à faire dans une demande de fusion :
+#   - soit copier ce fichier en .github/workflows/controle-seo.yml : il s'exécute
+#     alors à côté de pr-checks.yml (typage et tests passent deux fois) ;
+#   - soit garder un seul fichier : dans pr-checks.yml, remplacer l'étape
+#     « Build » par les étapes « Python », « Contrôle SEO » et « Bilan » ci-dessous.
+#
+# État : jamais exécuté en intégration continue. Les commandes de chaque étape
+# ont été exécutées en local (Node 22, Python 3.13), avec VITE_BASE_PATH=/.
+name: Contrôle SEO (site)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  controle-seo:
+    runs-on: ubuntu-latest
+    steps:
+      # Historique complet : les dates <lastmod> du sitemap se lisent dans le journal Git.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Inclut le gel des paiements (tests/paiements-geles.test.ts).
+      - name: Tests
+        run: node --import tsx --test tests/*.test.ts
+
+      # Build de production, puis contrôle des pages, des liens et des redirections.
+      # Échoue (code 1) à la première erreur ; les alertes ne bloquent pas.
+      - name: Contrôle SEO
+        run: npm run controle:seo
+        env:
+          VITE_BASE_PATH: /
+
+      - name: Bilan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-seo
+          path: rapports-seo/
+          if-no-files-found: warn
+          retention-days: 30

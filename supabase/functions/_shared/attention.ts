@@ -272,8 +272,8 @@ export function buildAttention(input: AttentionInput): AttentionResult {
   });
 
   if (!c.complete) {
-    const todo = c.failed ? 'Redéposer les pièces en échec dans un format lisible (PDF, photo nette).' : c.pending ? (input.paused ? 'Lecture suspendue : vos pièces sont conservées.' : 'Aucune action de votre part : la lecture se poursuit.') : 'Vérifier les pièces non exploitées.';
-    const parts = [c.pending ? `${c.pending} en attente` : '', c.failed ? `${c.failed} en échec` : '', c.unsupported ? `${c.unsupported} non prise(s) en charge` : ''].filter(Boolean).join(', ');
+    const todo = c.failed ? 'Redéposer les pièces en échec dans un format lisible (PDF, photo nette).' : c.pending ? (input.paused ? 'Lecture suspendue : vos pièces sont conservées.' : 'Aucune action de votre part : la lecture se poursuit.') : c.unsupported || !c.partielles ? 'Vérifier les pièces non exploitées.' : 'Relire directement les pages signalées dans les points d’attention.';
+    const parts = [c.pending ? `${c.pending} en attente` : '', c.failed ? `${c.failed} en échec` : '', c.unsupported ? `${c.unsupported} non prise(s) en charge` : '', c.partielles ? `${c.partielles} lue(s) en partie` : ''].filter(Boolean).join(', ');
     items.push({ id: 'analyse_partielle', level: 'important', category: 'analyse_partielle', nature: 'missing', title: `Analyse partielle : ${c.extracted}/${c.total} pièces exploitées${parts ? ` (${parts})` : ''}`, source: 'Couverture documentaire de la dernière analyse', evidence: [], consequence: 'Les conclusions ne tiennent pas compte des pièces non lues et peuvent changer.', action: todo });
   } else if (c.unsupported > 0) {
     items.push({ id: 'analyse_partielle', level: 'a_confirmer', category: 'analyse_partielle', nature: 'missing', title: `${plural(c.unsupported, 'pièce')} dans un format non pris en charge`, source: 'Couverture documentaire de la dernière analyse', evidence: [], consequence: 'Le contenu de ces pièces n’a pas été lu.', action: 'Redéposer ces pièces en PDF ou en image (JPG, PNG) si elles comptent pour le dossier.' });

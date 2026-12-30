@@ -57,7 +57,7 @@ export function Marseille() {
         ]}
       />
 
-      <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20 lg:px-12">
+      <div className="mx-auto max-w-7xl px-5 pb-16 pt-8 sm:px-8 sm:py-20 lg:px-12">
         {/* En-tête */}
         <div className="max-w-3xl">
           <p className="rise-in font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
@@ -66,14 +66,14 @@ export function Marseille() {
           <h1 className="rise-in mt-4 font-display text-4xl font-semibold leading-[1.05] text-navy-900 sm:text-5xl" style={{ '--rise-delay': '0.05s' } as CSSProperties}>
             ClairDossier à Marseille — des dossiers professionnels clairs, structurés et suivis
           </h1>
-          <p className="rise-in mt-6 text-lg leading-relaxed text-slate-500" style={{ '--rise-delay': '0.1s' } as CSSProperties}>
+          <p className="rise-in mt-4 text-lg leading-relaxed sm:mt-6 text-slate-500" style={{ '--rise-delay': '0.1s' } as CSSProperties}>
             ClairDossier est conçu et édité à Marseille, à Château-Gombert (13ᵉ arrondissement). L'outil aide
             les entreprises et les indépendants — de Marseille et de la métropole
             Aix-Marseille-Provence comme de toute la France — à réunir leurs pièces, structurer
             leurs dossiers administratifs ou juridiques et suivre leurs échéances, sans jamais rien
             transmettre sans validation.
           </p>
-          <div className="rise-in mt-8 flex flex-wrap items-center gap-3" style={{ '--rise-delay': '0.15s' } as CSSProperties}>
+          <div className="rise-in mt-5 flex flex-wrap items-center gap-3 sm:mt-8" style={{ '--rise-delay': '0.15s' } as CSSProperties}>
             <Link
               to="/inscription"
               className="sheen rounded-full bg-gold-500 px-6 py-3 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5"
@@ -81,7 +81,7 @@ export function Marseille() {
               Commencer
             </Link>
             <Link
-              to="/rendez-vous"
+              to="/rendez-vous/"
               className="rounded-full border hairline-strong bg-white px-6 py-3 text-sm font-medium text-navy-900 transition-colors hover:bg-cream-100"
             >
               Demander une démonstration
@@ -126,11 +126,11 @@ export function Marseille() {
             <p className="mt-5 text-sm leading-relaxed text-slate-500">
               ClairDossier est un outil documentaire : il ne remplace pas un avocat et ne délivre
               aucune consultation juridique. Pour l'étendue exacte du service,{' '}
-              <Link to="/etat-du-produit" className="font-medium text-navy-900 underline decoration-gold-500/60 underline-offset-2 hover:text-gold-700">
+              <Link to="/etat-du-produit/" className="font-medium text-navy-900 underline decoration-gold-500/60 underline-offset-2 hover:text-gold-700">
                 consultez l'état du produit
               </Link>
               {' '}et{' '}
-              <Link to="/securite" className="font-medium text-navy-900 underline decoration-gold-500/60 underline-offset-2 hover:text-gold-700">
+              <Link to="/securite/" className="font-medium text-navy-900 underline decoration-gold-500/60 underline-offset-2 hover:text-gold-700">
                 le centre de confiance
               </Link>
               .
@@ -159,13 +159,13 @@ export function Marseille() {
             <p className="mt-5 text-sm leading-relaxed text-silver-200/80">
               Service en ligne : l'accompagnement se fait à distance, pour Marseille comme pour
               toute la France. Siège publié dans les{' '}
-              <Link to="/mentions-legales" className="underline decoration-gold-400/50 underline-offset-2 transition-colors hover:text-cream-50">
+              <Link to="/mentions-legales/" className="underline decoration-gold-400/50 underline-offset-2 transition-colors hover:text-cream-50">
                 mentions légales
               </Link>
               .
             </p>
             <Link
-              to="/contact"
+              to="/contact/"
               className="group mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-gold-400 transition-colors hover:text-cream-50"
             >
               Page contact et démonstration
@@ -181,11 +181,11 @@ export function Marseille() {
           </h2>
           <div className="mt-6 flex flex-wrap gap-3">
             {[
-              { to: '/fonctionnalites', label: 'Fonctionnalités' },
-              { to: '/tarifs', label: 'Tarifs' },
-              { to: '/cabinets-avocats', label: "Cabinets d'avocats" },
-              { to: '/experts-comptables', label: 'Experts-comptables' },
-              { to: '/blog', label: 'Journal' },
+              { to: '/fonctionnalites/', label: 'Fonctionnalités' },
+              { to: '/tarifs/', label: 'Tarifs' },
+              { to: '/cabinets-avocats/', label: "Cabinets d'avocats" },
+              { to: '/experts-comptables/', label: 'Experts-comptables' },
+              { to: '/blog/', label: 'Journal' },
             ].map((l) => (
               <Link
                 key={l.to}

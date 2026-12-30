@@ -69,6 +69,8 @@ case "${VITE_SUPABASE_URL:-}" in https://buzgokfmxpmyceppvjpp.supabase.co) ;; *)
 
 # 3. Contrôles CI (production) puis build.
 if [ "$MODE" = --production ]; then
+  etape "Base de production (coupure des envois externes)"
+  node scripts/verifier-coupure.mjs
   etape "Contrôles CI (npm ci, typecheck, tests)"
   npm ci --no-audit --no-fund
   npm run typecheck

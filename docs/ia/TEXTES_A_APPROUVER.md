@@ -1,5 +1,13 @@
 # Textes à approuver avant toute activation client — version ia-2026-11
 
+> **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
+> hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
+> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+>
+> **Ces textes sont abandonnés : ne pas les approuver ni les publier.** Projets qui les remplacent :
+> `docs/juridique/PROJET_CGV_ARTICLE_6.md` et `docs/juridique/PROJET_CONFIDENTIALITE.md`.
+
 **Statut : PROPOSITION, non publiée, non validée.** Ces textes ne s'appliquent qu'après votre approbation
 écrite (`npm run ia:commission -- --approuver`), leur publication sur le site et l'activation du panneau.
 Ils ne remplacent pas l'avis d'un professionnel du droit ; les mentions « À CONFIRMER » dépendent de vos

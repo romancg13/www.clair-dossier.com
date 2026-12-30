@@ -3,6 +3,7 @@
  * partagé) et redirection `?next=` limitée au site.
  */
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { blankDraft, listDrafts, loadDraft, removeDraft, saveDraft, setDraftOwner, type KeyValueStore } from '../src/lib/drafts.ts';
@@ -78,4 +79,12 @@ test('next : tout ce qui sort du site retombe sur /compte', () => {
     assert.equal(safeNextPath(p), '/compte', JSON.stringify(p));
   }
   assert.equal(safeNextPath('//evil.example', '/'), '/');
+});
+
+// Une simple faute de frappe et un code périmé reçoivent la même réponse de Supabase
+// (« Token has expired or is invalid ») : le message doit couvrir les deux cas.
+test('inscription : un code refusé n’est jamais présenté comme seulement expiré', () => {
+  const auth = readFileSync(new URL('../src/lib/auth.tsx', import.meta.url), 'utf8');
+  const [, message] = /'token has expired'[^\n]*\n\s*return '([^']+)'/.exec(auth) ?? [];
+  assert.match(message ?? '', /incorrect ou expiré/);
 });

@@ -3,7 +3,7 @@
 // Pile en mémoire (MemoryKv), aucun réseau.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import crypto, { createHash } from 'node:crypto';
+import crypto from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { MemoryKv } from '../recette/server/kv.ts';
 import { RecetteStore } from '../recette/server/store.ts';
@@ -54,141 +54,28 @@ async function avecLimites<T>(patch: Record<string, number>, fn: () => Promise<T
   }
 }
 
-/* ── OAuth : outils ─────────────────────────────────────────────────────── */
+/* ── C02, C14, B1 : l'accès par une application externe est fermé ────────── */
 
-const decode = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-
-/** Corps envoyé par un navigateur : champs du formulaire dans l'ordre du document, puis le seul bouton cliqué. */
-function soumission(page: string, clique: 'autoriser' | 'refuser') {
-  const form = page.slice(page.indexOf('<form'), page.indexOf('</form>'));
-  const body = new URLSearchParams();
-  for (const m of form.matchAll(/<(input|button)\b([^>]*)>/g)) {
-    const name = decode(/name="([^"]*)"/.exec(m[2])![1]);
-    const value = decode(/value="([^"]*)"/.exec(m[2])![1]);
-    if (m[1] === 'button' && value !== clique) continue;
-    body.append(name, value);
-  }
-  return body;
-}
-
-const VERIFIER = 'v'.repeat(50);
-const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
-
-function oauth(raw: (p: string, init?: RequestInit) => Promise<Response>) {
-  const enregistrer = async (redirect: string, nom = 'Claude Code') => (await (await raw('/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: nom, redirect_uris: [redirect] }) })).json()) as { client_id: string };
-  const page = (cookie: string, clientId: string, redirect: string, extra: Record<string, string> = {}) =>
-    raw(`/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirect, code_challenge: CHALLENGE, code_challenge_method: 'S256', state: 'etat-1', ...extra })}`, { headers: { cookie } });
-  const poster = (cookie: string, body: URLSearchParams) => raw('/oauth/authorize', { method: 'POST', body: body.toString(), headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' } });
-  /** Consentement complet (« Autoriser » cliqué) puis échange du code. */
-  const jetons = async (cookie: string, clientId: string, redirect: string) => {
-    const p = await (await page(cookie, clientId, redirect)).text();
-    const loc = new URL((await poster(cookie, soumission(p, 'autoriser'))).headers.get('location')!);
-    const code = loc.searchParams.get('code');
-    assert.ok(code, 'code émis après « Autoriser »');
-    const r = await raw('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirect, code_verifier: VERIFIER }).toString() });
-    assert.equal(r.status, 200);
-    return (await r.json()) as { access_token: string; refresh_token: string };
-  };
-  const mcp = (t: string) => raw('/mcp', { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lister_dossiers', arguments: {} } }) });
-  const rafraichir = (clientId: string, refresh: string) => raw('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId }).toString() });
-  return { enregistrer, page, poster, jetons, mcp, rafraichir };
-}
-
-/* ── C02 ────────────────────────────────────────────────────────────────── */
-
-test('C02 consentement : « decision=autoriser » glissé dans l’adresse ne l’emporte pas sur « Refuser »', async () => {
-  const { e, raw } = env();
-  const victime = client(e);
-  await victime.call('POST', '/api/demo/demarrer', { scenario: 'a' });
-  const o = oauth(raw);
-  const redirect = 'https://attaquant.example/cb';
-  const { client_id } = await o.enregistrer(redirect, 'Claude');
-
-  const page = await (await o.page(victime.cookie, client_id, redirect, { decision: 'autoriser' })).text();
-  assert.doesNotMatch(page, /type="hidden" name="decision"/, 'aucun champ « decision » recopié depuis l’adresse');
-  assert.equal((page.match(/name="csrf"/g) ?? []).length, 1, 'un seul jeton csrf dans le formulaire');
-
-  // La victime clique « Refuser » : le navigateur envoie les champs dans l'ordre du document.
-  const refus = await o.poster(victime.cookie, soumission(page, 'refuser'));
-  assert.equal(refus.status, 302);
-  const loc = new URL(refus.headers.get('location')!);
-  assert.equal(loc.searchParams.get('code'), null, 'aucun code émis après un refus');
-  assert.equal(loc.searchParams.get('error'), 'access_denied');
-  assert.equal(loc.searchParams.get('state'), 'etat-1');
-
-  // Corps forgé avec deux décisions : jamais de code.
-  const forge = soumission(page, 'refuser');
-  forge.delete('decision');
-  forge.append('decision', 'autoriser');
-  forge.append('decision', 'refuser');
-  const r2 = await o.poster(victime.cookie, forge);
-  assert.equal(new URL(r2.headers.get('location') ?? 'https://x.invalid/').searchParams.get('code'), null, 'deux décisions : aucun code');
-
-  // Parcours normal inchangé : « Autoriser » donne un code échangeable, et l'accès fonctionne.
-  const t = await o.jetons(victime.cookie, client_id, redirect);
-  assert.equal((await o.mcp(t.access_token)).status, 200);
-});
-
-/* ── C14 ────────────────────────────────────────────────────────────────── */
-
-test('C14 retrait durable : après une nouvelle autorisation du même client, les anciens jetons restent refusés', async () => {
-  const { e, raw } = env();
-  const a = client(e);
-  await a.call('POST', '/api/demo/demarrer', { scenario: 'a' });
-  const o = oauth(raw);
-  const redirect = 'http://localhost:51000/callback';
-  const { client_id } = await o.enregistrer('http://localhost:33418/callback');
-
-  const ancien = await o.jetons(a.cookie, client_id, redirect);
-  assert.equal((await o.mcp(ancien.access_token)).status, 200);
-  const conns = (await (await a.call('GET', '/api/connexions')).json()).connexions;
-  assert.equal(conns.length, 1);
-  assert.equal((await a.call('DELETE', `/api/connexions/${client_id}`)).status, 200);
-  assert.equal((await o.mcp(ancien.access_token)).status, 401, 'refusé juste après le retrait');
-
-  // La cliente reconnecte plus tard le même connecteur (même client_id).
-  const nouveau = await o.jetons(a.cookie, client_id, redirect);
-  assert.equal((await o.mcp(nouveau.access_token)).status, 200, 'nouvel accès valide');
-  assert.equal((await o.mcp(ancien.access_token)).status, 401, 'ancien jeton d’accès toujours refusé');
-  assert.equal((await o.rafraichir(client_id, ancien.refresh_token)).status, 400, 'ancien jeton de rafraîchissement toujours refusé');
-  // Rotation normale du nouveau jeton de rafraîchissement : inchangée.
-  const r = await o.rafraichir(client_id, nouveau.refresh_token);
-  assert.equal(r.status, 200);
-  assert.equal((await o.mcp(((await r.json()) as { access_token: string }).access_token)).status, 200);
-  assert.equal((await (await a.call('GET', '/api/connexions')).json()).connexions.length, 1);
-});
-
-/* ── B1 ────────────────────────────────────────────────────────────────── */
-
-test('B1 resource (RFC 8707) : autorisation refusée pour un autre serveur, jeton d’un autre public refusé sur /mcp', async () => {
+test('anciennes autorisations OAuth : jeton d’accès et de rafraîchissement encore valides refusés, connexion visible et retirable', async () => {
   const { e, store, raw } = env();
   const a = client(e);
   await a.call('POST', '/api/demo/demarrer', { scenario: 'a' });
-  const o = oauth(raw);
-  const redirect = 'http://localhost:51000/callback';
-  const { client_id } = await o.enregistrer(redirect);
-
-  const autre = await o.page(a.cookie, client_id, redirect, { resource: 'https://autre-serveur.example/mcp' });
-  assert.equal(autre.status, 302, 'pas de page de consentement pour un autre serveur');
-  const loc = new URL(autre.headers.get('location')!);
-  assert.equal(loc.origin + loc.pathname, 'http://localhost:51000/callback');
-  assert.equal(loc.searchParams.get('error'), 'invalid_target');
-  assert.equal(loc.searchParams.get('code'), null);
-  assert.equal(loc.searchParams.get('state'), 'etat-1');
-
-  // La bonne ressource (avec ou sans barre finale) reste acceptée.
-  for (const resource of [`${SITE}/mcp`, `${SITE}/mcp/`]) assert.equal((await o.page(a.cookie, client_id, redirect, { resource })).status, 200);
-
-  // Jeton d'accès émis pour un autre public (par exemple avant ce correctif) : refusé par /mcp.
   const me = (await (await a.call('GET', '/api/moi')).json()).user;
-  const t = 'jeton-de-test-autre-public';
-  await store.kv.putJson(`oauth/grants/${sha(t)}.json`, { user_id: me.id, client_id, scope: 'dossiers:lecture', exp: Date.now() + 3_600_000, kind: 'access', resource: 'https://autre-serveur.example/mcp' });
-  await store.kv.putJson(`oauth/links/${me.id}/${client_id}.json`, { client_id, since: new Date().toISOString() });
-  assert.equal((await o.mcp(t)).status, 401);
-  // Même jeton pour le bon public : accepté (le contrôle porte bien sur la ressource).
-  const t2 = 'jeton-de-test-bon-public';
-  await store.kv.putJson(`oauth/grants/${sha(t2)}.json`, { user_id: me.id, client_id, scope: 'dossiers:lecture', exp: Date.now() + 3_600_000, kind: 'access', resource: `${SITE}/mcp` });
-  assert.equal((await o.mcp(t2)).status, 200);
+  const client_id = 'cd_ancienne';
+  const accord = { user_id: me.id, client_id, scope: 'dossiers:lecture', exp: Date.now() + 3_600_000, resource: `${SITE}/mcp`, gen: 'g1' };
+  await store.kv.putJson(`oauth/grants/${sha('acces')}.json`, { ...accord, kind: 'access' });
+  await store.kv.putJson(`oauth/grants/${sha('rafraichissement')}.json`, { ...accord, kind: 'refresh' });
+  await store.kv.putJson(`oauth/links/${me.id}/${client_id}.json`, { client_id, since: new Date().toISOString(), gen: 'g1' });
+
+  const outil = await raw('/mcp', { method: 'POST', headers: { authorization: 'Bearer acces', 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lister_dossiers', arguments: {} } }) });
+  assert.equal(outil.status, 410);
+  assert.deepEqual(Object.keys(await outil.json()), ['error', 'message'], 'aucune donnée de dossier');
+  const r = await raw('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: 'rafraichissement', client_id }).toString() });
+  assert.equal(r.status, 410);
+
+  assert.deepEqual((await (await a.call('GET', '/api/connexions')).json()).connexions.map((c: { client_id: string }) => c.client_id), [client_id]);
+  assert.equal((await a.call('DELETE', `/api/connexions/${client_id}`)).status, 200);
+  assert.equal((await (await a.call('GET', '/api/connexions')).json()).connexions.length, 0);
 });
 
 /* ── B2 ────────────────────────────────────────────────────────────────── */
@@ -340,23 +227,25 @@ test('C15 stockage : volume total de pièces plafonné par compte, refus avant t
   await settle();
 });
 
-test('C15 diagnostic IA : réservé à l’administration, jamais anonyme', async () => {
-  const saved = { VERCEL_ENV: process.env.VERCEL_ENV, RECETTE_AI: process.env.RECETTE_AI };
-  process.env.VERCEL_ENV = 'preview';
-  delete process.env.RECETTE_AI; // aucun appel au modèle possible pendant le test
+test('C15 diagnostic IA : route supprimée, même pour l’administration et même avec une clé d’IA configurée', async () => {
+  const saved = { VERCEL_ENV: process.env.VERCEL_ENV, RECETTE_AI: process.env.RECETTE_AI, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
+  Object.assign(process.env, { VERCEL_ENV: 'preview', RECETTE_AI: 'direct', ANTHROPIC_API_KEY: 'cle-fictive' });
+  const reseau = mock.method(globalThis, 'fetch', async () => { throw new Error('appel réseau interdit'); });
   try {
-    const { e, raw } = env({ adminPassword: 'mot-de-passe-admin-de-test-0123' });
-    assert.notEqual((await raw('/api/diag/ia')).status, 200, 'visiteur anonyme refusé');
-    const visiteur = client(e);
-    await visiteur.call('POST', '/api/demo/demarrer', { scenario: 'a' });
-    assert.equal((await visiteur.call('GET', '/api/diag/ia')).status, 404, 'compte client : introuvable');
+    const { e } = env({ adminPassword: 'mot-de-passe-admin-de-test-0123' });
     await ensureAdmin(e);
     const adm = client(e);
     assert.equal((await adm.call('POST', '/api/auth/connexion', { email: 'admin@recette.clair-dossier.example', password: 'mot-de-passe-admin-de-test-0123' })).status, 200);
-    const r = await adm.call('GET', '/api/diag/ia');
-    assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), { disponible: false });
+    assert.equal((await adm.call('GET', '/api/diag/ia')).status, 404);
+    // Environnement réel de la recette, ancienne clé présente : aucun fournisseur, aucun appel.
+    const { apiEnv } = await import('../recette/server/runtime.ts');
+    const reel = await apiEnv(SITE, () => undefined);
+    assert.equal((await reel.deps()).ai, null);
+    assert.equal(reel.aiLabel, 'règles déterministes');
+    assert.deepEqual(await reel.aiHealth!(), { configure: false });
+    assert.equal(reseau.mock.callCount(), 0);
   } finally {
+    reseau.mock.restore();
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }

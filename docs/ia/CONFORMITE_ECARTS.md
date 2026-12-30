@@ -1,5 +1,23 @@
 # Écarts entre les textes publiés et le produit — PROJET — non validé juridiquement
 
+> **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
+> hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
+> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+>
+> | Écart | Situation |
+> |---|---|
+> | E1, E2 (Anthropic) | Sans objet pour l'avenir ; valables pour les données déjà transmises |
+> | E6 (base légale de l'analyse) | Non tranché pour le passé ; à décider avec l'avocat |
+> | E9 (CGV, article 6) | Article inchangé, précédé d'une information datée ; projet de rédaction prêt |
+> | E11 (accord de traitement) | Toujours ouvert |
+> | E15 (hébergement) | Vercel d'après les textes publiés |
+> | E16 (signalement de l'IA) | Toujours valable pour les résultats existants et le moteur local |
+> | Nouveau : accès de l'administration | Lecture possible, non enregistrée : écrit sur la page Sécurité et dans la politique |
+> | Nouveau : tarifs « 1 utilisateur » | En contradiction avec les équipes de l'installation sur site ; textes gelés, décision attendue |
+>
+> Suite : `docs/juridique/ANALYSE_RGPD.md`, § 8.
+
 **Document de travail du 28/11/2026. Aucun texte publié n'a été modifié : ce document propose. Les textes de
 remplacement sont des projets à faire relire avant toute mise en ligne.**
 

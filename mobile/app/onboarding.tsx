@@ -3,8 +3,7 @@
  *
  * Contenu strictement aligné sur ce que le produit fait RÉELLEMENT
  * (voir /etat-du-produit) : centraliser, structurer, suivre les échéances,
- * transmettre sur décision. Aucune promesse d'analyse automatique des pièces :
- * ClairDossier s'engage contractuellement à ne pas lire vos documents.
+ * transmettre sur décision. Aucune promesse d'analyse automatique des pièces.
  */
 import { useRef, useState } from 'react';
 import { Dimensions, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';

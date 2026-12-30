@@ -14,7 +14,7 @@ export const TRUST = [
   {
     Icon: HostingFranceIcon,
     title: "Données hébergées dans l'UE",
-    body: "Vos comptes, dossiers et pièces sont hébergés chez Supabase, dans l'Union européenne (Francfort). Aucune lecture automatique de vos pièces sans votre acceptation expresse.",
+    body: "Vos comptes, dossiers et pièces sont hébergés chez Supabase, dans l'Union européenne (Francfort). Aucune pièce n'est envoyée à une intelligence artificielle externe.",
   },
   {
     Icon: EncryptionIcon,
@@ -34,12 +34,12 @@ export const TRUST = [
   {
     Icon: BackupIcon,
     title: "Stockage privé des pièces",
-    body: "Vos documents sont déposés dans un espace privé. Le téléchargement passe par des liens signés temporaires.",
+    body: "Vos documents sont déposés dans un espace privé. L'accès est vérifié à chaque ouverture, et vous pouvez retirer un droit donné.",
   },
   {
     Icon: AuditIcon,
     title: "Isolation par utilisateur",
-    body: "Chaque compte ne voit que ses propres dossiers. L'accès est protégé par authentification et isolé entre utilisateurs.",
+    body: "Chaque compte ne voit que ses dossiers et ceux auxquels on lui a donné accès. L'accès est protégé par authentification et isolé entre utilisateurs.",
   },
 ];
 
@@ -57,7 +57,7 @@ export function SecurityBlock() {
             </h2>
           </div>
           <Link
-            to="/securite"
+            to="/securite/"
             className="inline-flex items-center gap-1.5 self-start rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800 lg:self-end"
           >
             Charte complète

@@ -16,10 +16,10 @@ test('entrée minimale : src/main.tsx n’importe que la feuille et charge le d�
   assert.match(lire('src/boot.tsx'), /hydrateRoot\(container, app\)/);
 });
 
-test('SDK Supabase hors du paquet initial : le consentement IA de RequireAuth est chargé à la demande', () => {
+test('SDK Supabase hors du paquet initial : RequireAuth ne charge plus aucun consentement, ni d’emblée ni à la demande', () => {
   const guard = lire('src/components/RequireAuth.tsx');
-  assert.ok(!importsStatiques(guard).some((s) => /AiAccountConsent|supabase|ai-account/.test(s)));
-  assert.match(guard, /lazy\(\(\) => import\('\.\/account\/AiAccountConsent'\)/);
+  assert.ok(!importsStatiques(guard).some((s) => /account\/|supabase|ai-account|analyse/.test(s)));
+  assert.doesNotMatch(guard, /lazy\(|import\(/);
 });
 
 test('assistant de préchargement de Vite dans son propre chunk (ni React ni entrée avant le premier affichage)', () => {

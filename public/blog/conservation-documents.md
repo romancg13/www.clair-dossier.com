@@ -5,7 +5,7 @@ date: 2026-03-28
 author: Rédaction ClairDossier
 category: Conformité
 readMinutes: 4
-url: https://www.clair-dossier.com/blog/conservation-documents
+url: https://www.clair-dossier.com/blog/conservation-documents/
 ---
 
 # Conservation des documents : combien de temps garder chaque pièce selon sa nature
@@ -67,17 +67,17 @@ En principe oui : l'écrit électronique a la même force probante que l'écrit 
 
 ### Faut-il garder l'original papier après l'avoir numérisé ?
 
-Pour les documents à conserver sans limite (titre de propriété, livret de famille) et en cas de doute, gardez l'original. Pour les autres, une copie numérique fidèle et bien conservée est souvent suffisante, sous les conditions de l'article 1366 du code civil.
+C'est ce que conseille l'administration. Un document numérisé n'est qu'une copie : il ne vaut preuve que s'il est fiable, et l'original peut être demandé s'il existe encore (article 1379 du code civil).
 
 ## Articles liés
 
-- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier)
-- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech)
-- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure)
+- [Organiser un dossier : une méthode simple en quatre temps](https://www.clair-dossier.com/blog/organiser-un-dossier/)
+- [Protéger ses dossiers : ce que le RGPD exige des prestataires qui y accèdent](https://www.clair-dossier.com/blog/rgpd-legaltech/)
+- [Mise en demeure : le courrier qui débloque (souvent) la situation](https://www.clair-dossier.com/blog/mise-en-demeure/)
 
 
 ---
 
-*Source : https://www.clair-dossier.com/blog/conservation-documents — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/blog/conservation-documents/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/conservation-documents ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/blog/conservation-documents/ ».*

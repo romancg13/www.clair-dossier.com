@@ -10,8 +10,11 @@ type FullReply = Reply & { notice?: string };
 export type StreamOutcome =
   /** Réponse complète : événement « done », ou JSON d'un serveur qui n'a pas ouvert de flux. */
   | { kind: "reply"; reply: FullReply }
-  /** Refus de la fonction elle-même (409 indisponible, 429 débit) : un appel non diffusé recevrait le même. */
-  | { kind: "refused" }
+  /**
+   * Refus de la fonction elle-même (409 indisponible, 429 débit), ou erreur annoncée dans le flux avant tout texte
+   * (« code », ex. moteur_occupe) : un appel non diffusé recevrait le même, après une nouvelle attente.
+   */
+  | { kind: "refused"; code?: string }
   /** Flux rompu. « partial » : texte de réponse déjà affiché ("" si rien n'était arrivé). */
   | { kind: "failed"; partial: string };
 
@@ -43,10 +46,10 @@ export async function streamAssistant(o: {
       return isReply(data) ? { kind: "reply", reply: data } : { kind: "failed", partial };
     }
     // Objet (et non variables) : l'état est modifié depuis le rappel de l'analyseur.
-    const state: { reply: FullReply | null; over: boolean } = { reply: null, over: false };
+    const state: { reply: FullReply | null; over: boolean; code: string | null } = { reply: null, over: false, code: null };
     const feed = createSseParser(({ event, data }) => {
       if (state.over) return;
-      const d = (data ?? {}) as { label?: unknown; text?: unknown };
+      const d = (data ?? {}) as { label?: unknown; text?: unknown; error?: unknown };
       if (event === "step" && typeof d.label === "string") {
         // Un outil vient de répondre : tout texte reçu avant n'était pas la réponse finale.
         partial = "";
@@ -60,6 +63,7 @@ export async function streamAssistant(o: {
       } else if (event === "done" || event === "error") {
         state.over = true;
         if (event === "done" && isReply(data)) state.reply = data;
+        if (event === "error" && typeof d.error === "string") state.code = d.error;
       }
     });
     const reader = res.body.getReader();
@@ -70,7 +74,8 @@ export async function streamAssistant(o: {
       feed(decoder.decode(value, { stream: true }));
     }
     if (state.over) void reader.cancel().catch(() => undefined);
-    return state.reply ? { kind: "reply", reply: state.reply } : { kind: "failed", partial };
+    if (state.reply) return { kind: "reply", reply: state.reply };
+    return state.code && !partial ? { kind: "refused", code: state.code } : { kind: "failed", partial };
   } catch {
     return { kind: "failed", partial };
   }

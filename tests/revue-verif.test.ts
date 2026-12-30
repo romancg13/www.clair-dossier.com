@@ -36,7 +36,7 @@ const view = (a: ReturnType<typeof guard>) =>
     title: 'T', revision: 1, generatedAt: new Date('2026-11-18T10:00:00Z'),
     analysis: { ...a, events: [] } as never,
     coverage: { total: 1, extracted: 1, unsupported: 0, failed: 0, pending: 0, complete: true },
-    pieces: [{ id: 'c', file_name: 'courrier.pdf', created_at: '2026-11-18' }], overrides: [], deadlineRows: [], provider: 'anthropic',
+    pieces: [{ id: 'c', file_name: 'courrier.pdf', created_at: '2026-11-18' }], overrides: [], deadlineRows: [], provider: 'local',
   });
 
 /* ── C08 : une citation consolidée doit être CONTENUE dans un extrait vérifié ── */

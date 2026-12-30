@@ -18,7 +18,7 @@ import { RecetteStore } from '../recette/server/store.ts';
 import { engineDeps, sha256 } from '../recette/server/engine-deps.ts';
 import { handle, type ApiEnv } from '../recette/server/api.ts';
 import { sha, token } from '../recette/server/security.ts';
-import { handleMcp } from '../recette/server/mcp.ts';
+
 import { drain } from '../supabase/functions/_shared/engine/runner.ts';
 import type { Job } from '../supabase/functions/_shared/engine/ports.ts';
 import { fixture } from './helpers/recette.ts';
@@ -415,28 +415,22 @@ test('C19 : réarmer une clé existante ne fait aucune lecture d’autorité du 
   assert.equal((await kv.getJson<Job>(`jobs/${j.id}.json`))?.value.rerun, true);
 });
 
-/* ── Contre-revue : C03, outil MCP anomalies_techniques ──────────────── */
+/* ── Contre-revue : C03, accès externe fermé ─────────────────────────── */
 
-test('C03 : anomalies_techniques (client) ne lit pas les travaux des autres clients', async () => {
+test('C03 : un ancien jeton MCP ne fait lire aucun travail ni aucun dossier', async () => {
   const kv = new SondeKv();
   const { e, store } = apiEnv(new RecetteStore(kv));
   const c = client(e);
   await c.call('POST', '/api/demo/demarrer', { scenario: 'a' });
   const me = (await (await c.call('GET', '/api/moi')).json()).user.id as string;
-  const dA = (await (await c.call('GET', '/api/dossiers')).json()).dossiers[0].id as string;
-  await store.enqueue({ key: 'x:moi', kind: 'extract', user_id: me, dossier_id: dA, piece_id: 'pm' });
-  for (let i = 0; i < 40; i++) await store.enqueue({ key: `x:b${i}`, kind: 'extract', user_id: 'B', dossier_id: 'DB', piece_id: `b${i}` });
-  const autres = new Set((await store.openJobs('DB')).map((j) => `jobs/${j.id}.json`));
-  assert.equal(autres.size, 40);
+  for (let i = 0; i < 5; i++) await store.enqueue({ key: `x:b${i}`, kind: 'extract', user_id: 'B', dossier_id: 'DB', piece_id: `b${i}` });
   const tk = token();
   await kv.putJson(`oauth/grants/${sha(tk)}.json`, { user_id: me, client_id: 'cl', scope: 'dossiers:lecture', exp: Date.now() + 3_600_000, kind: 'access', resource: `${e.siteUrl}/mcp`, gen: 'g1' });
   await kv.putJson(`oauth/links/${me}/cl.json`, { at: new Date().toISOString(), gen: 'g1' });
   kv.lectures = [];
-  const r = await handleMcp(e, new Request('https://recette.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${tk}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'anomalies_techniques', arguments: {} } }) }));
-  const out = (await r.json()).result.structuredContent;
-  assert.ok(out.travaux_en_attente >= 1, 'le travail du client est compté');
-  const lus = kv.lectures.filter((k) => autres.has(k));
-  assert.equal(lus.length, 0, `travaux d’un autre client lus : ${lus.length}`);
+  const r = await handle(e, new Request('https://recette.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${tk}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'anomalies_techniques', arguments: {} } }) }));
+  assert.equal(r.status, 410);
+  assert.deepEqual(kv.lectures, [], 'rien n’est lu');
 });
 
 /* ── Contre-revue : B5, échec obsolète ───────────────────────────────── */

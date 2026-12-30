@@ -155,7 +155,11 @@ await db.exec(STUBS);
 const ADMIN = await newUser('prestige.seller@icloud.com');
 const JGOMES = await newUser('j.gomes@avocats-gojuris.fr');
 
-const files = readdirSync(join(root, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+// Cette suite vérifie l'état historique, jusqu'à la migration 20261205140000 comprise (moteur externe).
+// L'état courant (coupure, équipes, assistance, recherche) est vérifié par tests/sql/ia-locale.pglite.mjs,
+// qui rejoue TOUTES les migrations. MIGRATIONS_JUSQUA rejoue cette suite plus loin (écarts attendus documentés là-bas).
+const JUSQUA = process.env.MIGRATIONS_JUSQUA ?? '20261205140000';
+const files = readdirSync(join(root, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql') && f.slice(0, 14) <= JUSQUA).sort();
 for (const f of files) {
   const sql = readFileSync(join(root, 'supabase', 'migrations', f), 'utf8')
     // Extension non disponible dans PGlite : remplacée par le bouchon net.http_post.

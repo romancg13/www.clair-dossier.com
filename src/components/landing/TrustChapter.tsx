@@ -3,30 +3,30 @@ import { ArrowRightIcon, ComplianceRinIcon, EncryptionIcon, LockIcon, VaultIcon 
 
 /**
  * Sécurité — quatre faits vérifiables (src/data/trust.ts, SecurityBlock,
- * CGV art. 6). Le transfert vers le sous-traitant d'IA est dit explicitement :
- * « rien ne quitte votre espace » serait faux une fois l'analyse acceptée.
+ * information du 30/12/2026 dans les CGV). Aucune pièce ne part vers une IA externe ;
+ * l'assistance exige un accord du client ; la limite de l'offre hébergée est dite, avec le détail sur /securite.
  * Rendu statique (pas de Reveal) : lisible dans le HTML pré-rendu.
  */
 const FACTS = [
   {
     Icon: LockIcon,
-    title: 'Chaque compte est cloisonné',
-    body: 'Un compte ne voit que ses dossiers. La base de données l’impose.',
+    title: 'Vous choisissez qui accède',
+    body: 'Droits par dossier, refusés par défaut. L’administration de ClairDossier peut y accéder pour vous aider, avec votre accord. Hors de l’application, un accès technique exceptionnel ne peut pas être exclu.',
   },
   {
     Icon: VaultIcon,
     title: 'Pièces en stockage privé',
-    body: 'Elles s’ouvrent par des liens temporaires, jamais publics. Échanges chiffrés (HTTPS).',
+    body: 'L’accès est vérifié à chaque ouverture et peut être retiré. Échanges chiffrés (HTTPS).',
   },
   {
     Icon: EncryptionIcon,
     title: 'Données hébergées dans l’UE',
-    body: 'Base de données et pièces à Francfort (Allemagne).',
+    body: 'Offre hébergée : base de données et pièces à Francfort (Allemagne).',
   },
   {
     Icon: ComplianceRinIcon,
-    title: 'L’IA seulement avec votre accord',
-    body: 'Analyse confiée à Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types. Seulement si vous l’acceptez, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
+    title: 'Aucune pièce envoyée à une IA externe',
+    body: 'C’est le cas depuis le 30 décembre 2026. Dans une installation sur vos serveurs, l’analyse reste sur place. Secret professionnel : à apprécier avant dépôt.',
   },
 ];
 
@@ -42,11 +42,11 @@ export function TrustChapter() {
             </h2>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-600">
               Accès, export ou suppression de vos données sur demande, sous 30 jours. Conditions :{' '}
-              <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+              <Link to="/cgv/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
                 CGV
               </Link>{' '}
               et{' '}
-              <Link to="/politique-confidentialite" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+              <Link to="/politique-confidentialite/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
                 politique de confidentialité
               </Link>
               .
@@ -55,7 +55,7 @@ export function TrustChapter() {
               ClairDossier n’est pas un cabinet d’avocats et ne donne pas de conseil juridique.
             </p>
             <Link
-              to="/securite"
+              to="/securite/"
               className="group mt-8 inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-5 py-3 text-sm font-medium text-cream-50 transition-colors hover:bg-navy-800"
             >
               Centre de confiance

@@ -69,4 +69,7 @@ end;
 $$;
 revoke execute on function public.ai_jobs_autopilot() from public, anon, authenticated;
 
-drop table if exists public.ai_worker_limits;
+-- Depuis 20261230100000, la file locale (moteur_reclamer) lit cette table : elle est alors conservée.
+do $$ begin
+  if to_regprocedure('public.moteur_reclamer(text, integer)') is null then drop table if exists public.ai_worker_limits; end if;
+end $$;

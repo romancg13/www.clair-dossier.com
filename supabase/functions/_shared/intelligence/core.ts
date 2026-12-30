@@ -14,11 +14,9 @@
 //  - jamais « fait » sans résultat d'outil ; faits extraits distingués des
 //    éléments générés ; rappel « pas un conseil juridique » quand pertinent.
 //
-// Le planificateur livré est DÉTERMINISTE (règles d'intention en français). Le
-// port `Planner` permet de brancher un modèle (tool-use) côté serveur : cet
-// adaptateur n'est pas fourni ici — aucune capacité n'est annoncée sans lui.
+// Le planificateur est DÉTERMINISTE (règles d'intention en français) : aucun modèle ne choisit ni n'exécute d'outil.
 
-import { frDate, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
+import { frDate, sources, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
 import type { Evidence } from '../ai-pipeline.ts';
 import type { AttentionResult } from '../attention.ts';
 
@@ -112,7 +110,7 @@ const LEGAL = 'Élément généré par intelligence artificielle à partir de vo
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'");
 const words = (s: string) => norm(s).match(/[a-z0-9]{3,}/g) ?? [];
 const srcOf = (ev: Evidence[], names: Map<string, string>): Source[] =>
-  ev.map((e) => ({ label: `${names.get(e.document_id) ?? 'pièce'}${e.page ? ` p.${e.page}` : ''}`, document_id: e.document_id, page: e.page }));
+  ev.map((e) => ({ label: sources([e], names), document_id: e.document_id, page: e.page }));
 
 type ToolResult = Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask'>> & { text: string };
 interface Tool {
@@ -386,7 +384,7 @@ export interface Plan {
   ask?: string;
   refuse?: string;
 }
-/** Port de planification : la règle déterministe ci-dessous, ou un modèle branché côté serveur. */
+/** Plan d'une demande, établi par les règles ci-dessous. */
 export type Planner = (message: string, ctx: Context) => Plan;
 
 /** Planificateur déterministe : la DEMANDE seule choisit les outils (jamais le contenu des pièces). */
@@ -453,43 +451,7 @@ export function runAssistant(message: string, ctx: Context, planner: Planner = p
   return out;
 }
 
-/** Description des outils pour un modèle (tool-use) : mêmes outils, même registre fermé. */
-const TOOL_HELP: Record<ToolName, string> = {
-  resumer: 'Résumé du dossier et faits établis par les pièces, avec leurs sources.',
-  prochaines_demarches: 'Les priorités du dossier, dans l’ordre, avec l’action concrète attendue.',
-  echeances: 'Échéances à venir et dates passées, à la date de référence du dossier.',
-  rechercher: 'Recherche d’une information (nom, montant, date, mot) dans l’analyse du dossier. requete = ce qu’il faut retrouver.',
-  comparer: 'Compare deux pièces nommées dans requete, ou liste les écarts relevés entre pièces.',
-  preparer_relance: 'Brouillon de relance ou de courrier. Jamais envoyé.',
-  generer_document: 'Met à disposition un ou plusieurs des six documents du dossier. requete = le(s) document(s) voulu(s).',
-  creer_rappel: 'Prépare un rappel (à confirmer par le client). requete = la date et l’objet.',
-  automatiser: 'Prépare une automatisation récurrente (à confirmer par le client). requete = la demande en langage naturel.',
-  etat: 'État du traitement du dossier.',
-};
-export interface ToolSpec {
-  name: ToolName;
-  description: string;
-  strict: true;
-  input_schema: { type: 'object'; properties: { requete: { type: 'string'; description: string } }; required: ['requete']; additionalProperties: false };
-}
-export function toolSpecs(): ToolSpec[] {
-  return TOOLS.map((t) => ({ name: t.name, description: TOOL_HELP[t.name], strict: true, input_schema: { type: 'object', properties: { requete: { type: 'string', description: 'Demande du client, reformulée si utile.' } }, required: ['requete'], additionalProperties: false } }));
-}
-
-/**
- * Exécution d'UN outil demandé par un planificateur (règles ou modèle) : registre
- * fermé, droits revérifiés, aucun outil de niveau 3. Le serveur exécute ; le
- * modèle ne fait que proposer. Rend null pour un nom inconnu.
- */
-export function executeTool(ctx: Context, name: string, arg: string): { step: Step; result: (Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask'>> & { text: string }) | null } | null {
-  const tool = TOOLS.find((t) => t.name === name);
-  if (!tool || tool.level === 3) return null;
-  if (!ctx.rights.owner || !ctx.rights.assistant || !tool.allowed(ctx.rights)) return { step: { tool: tool.name, label: tool.label, ok: false }, result: null };
-  const r = tool.run(ctx, String(arg ?? '').slice(0, MAX_MESSAGE), new Map(ctx.pieces.map((p) => [p.id, p.file_name])));
-  return { step: { tool: tool.name, label: tool.label, ok: !r.ask }, result: r };
-}
-
-/** Une demande d'acte sensible (envoi, suppression, paiement, signature, accès) : refusée avant tout appel au modèle. */
+/** Une demande d'acte sensible (envoi, suppression, paiement, signature, accès) : refusée avant tout traitement. */
 export function isForbiddenRequest(message: string): boolean {
   return forbidden(norm(message));
 }

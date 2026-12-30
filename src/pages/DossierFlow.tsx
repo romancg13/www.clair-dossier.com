@@ -38,13 +38,23 @@ import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { uploadVerified } from "../lib/document-links";
 import { pendantDepot } from "../lib/pwa";
+import { lireOrganisations, organisationsOuCreer, proprietaireCreation, type OrganisationOuCreer } from "../lib/organisation";
+import { ChoixProprietaire } from "../components/organisation/ChoixProprietaire";
+import { useLecture } from "../components/organisation/commun";
 
 type DraftAnswers = Record<string, string>;
 
 const REVIEW_OPTION_TEXT =
   "la demande est indiquée sur votre dossier (« Préavis juridique demandé »).";
 
-type Saved = { dossierId: string; alreadySaved: boolean; warning: string | null; notified: boolean };
+type Saved = {
+  dossierId: string;
+  alreadySaved: boolean;
+  warning: string | null;
+  notified: boolean;
+  /** Organisation propriétaire ; null = le compte de la personne. */
+  organisation: string | null;
+};
 
 export function DossierFlow() {
   const { user } = useAuth();
@@ -67,6 +77,14 @@ export function DossierFlow() {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [entitlement, setEntitlement] = useState<DossierEntitlement | null>(null);
   const submittingRef = useRef(false);
+  const dejaTente = useRef<string | null>(null);
+  // Collaborateur autorisé à créer : il choisit à qui appartiendra le dossier (son organisation par défaut).
+  const lectureOrganisations = useLecture(user?.id ?? null, lireOrganisations);
+  const organisations = organisationsOuCreer(lectureOrganisations.valeur);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const proprietaire = user ? proprietaireCreation(organisations, choisi, user.id) : "";
+  const nomOrganisation = (titulaire: string): string | null =>
+    titulaire === user?.id ? null : (organisations.find((o) => o.titulaire_id === titulaire)?.nom ?? "votre organisation");
 
   // Chaque navigation vers « nouveau dossier » (même depuis cette page) repart
   // d'un état VIERGE ; « reprendre » charge uniquement le brouillon demandé.
@@ -82,6 +100,7 @@ export function DossierFlow() {
     setRestored(Boolean(resumed));
     setDraft(resumed ?? blankDraft());
     setSaved(null);
+    setChoisi(null);
     setFiles([]);
     setLegalReview(false);
     setSubmitError(null);
@@ -150,18 +169,18 @@ export function DossierFlow() {
   const fields = draft.typology ? fieldsFor(draft.typology as Category) : [];
   const isPreContentieux = draft.typology === "impaye-precontentieux";
 
-  async function uploadFiles(dossierId: string): Promise<number> {
+  async function uploadFiles(dossierId: string, titulaire: string): Promise<number> {
     if (!user) return 0;
     const base = Date.now();
     // 3 dépôts en parallèle au plus, un nouvel essai après une coupure réseau ; chemin unique
     // par fichier et par tentative. Dépôt vérifié : la ligne n'existe que si le fichier est stocké.
     const { failed } = await runQueue(files, (file, attempt, i) =>
-      uploadVerified(`${user.id}/${dossierId}/${base + attempt * files.length + i}-${sanitizeFileName(file.name)}`, file, {
+      uploadVerified(`${titulaire}/${dossierId}/${base + attempt * files.length + i}-${sanitizeFileName(file.name)}`, file, {
         dossier_id: dossierId,
-        user_id: user.id,
+        user_id: titulaire,
         file_name: file.name,
         size_bytes: file.size,
-      }),
+      }, titulaire === user.id),
     );
     return failed.length;
   }
@@ -179,15 +198,27 @@ export function DossierFlow() {
     setSubmitting(true);
     setSubmitError(null);
     try {
+      // Sans cette réponse, le dossier d'une organisation partirait dans le compte personnel sans que rien ne le dise.
+      if (lectureOrganisations.valeur === undefined && organisationsOuCreer(await lireOrganisations()).length > 0) {
+        void lectureOrganisations.relire();
+        setSubmitError("Choisissez à qui appartient ce dossier, puis validez de nouveau.");
+        return;
+      }
       const withKey = (await hasQuotaEngine()) && isUuid(draft.id);
       const answers: DraftAnswers = {
         ...cleanAnswers(draft.answers),
         ...(draft.profil ? { profil: draft.profil } : {}),
       };
-      const { data, error } = await supabase
+      type Enregistre = { id: string; user_id: string };
+      const retrouver = async () =>
+        (await supabase.from("dossiers").select("id,user_id").eq("client_request_id", draft.id).maybeSingle()).data as Enregistre | null;
+      // Réponse perdue à l'essai précédent : le dossier existe peut-être déjà, y compris chez l'autre propriétaire proposé.
+      const deja = withKey && dejaTente.current === draft.id ? await retrouver() : null;
+      dejaTente.current = draft.id;
+      const { data, error } = deja ? { data: deja, error: null } : await supabase
         .from("dossiers")
         .insert({
-          user_id: user.id,
+          user_id: proprietaire,
           typology: draft.typology,
           title,
           answers,
@@ -195,30 +226,29 @@ export function DossierFlow() {
           status: "transmis",
           ...(withKey ? { client_request_id: draft.id } : {}),
         })
-        .select("id")
+        // La base rend le vrai titulaire : lui seul sert ensuite aux fichiers, aux lignes et à l'écran de fin.
+        .select("id,user_id")
         .single();
 
-      let dossierId = (data as { id: string } | null)?.id ?? null;
-      let alreadySaved = false;
+      const cree = data as Enregistre | null;
+      let dossierId = cree?.id ?? null;
+      let titulaire = cree?.user_id ?? proprietaire;
+      let alreadySaved = deja !== null;
 
       if (error) {
         const failure = parseSubmissionError(error);
         if (failure?.kind === "duplicate" && withKey) {
           // Double clic / double onglet : le dossier existe déjà, on le retrouve.
-          const { data: existing } = await supabase
-            .from("dossiers")
-            .select("id")
-            .eq("user_id", user.id)
-            .eq("client_request_id", draft.id)
-            .maybeSingle();
-          dossierId = (existing as { id: string } | null)?.id ?? null;
+          const existant = await retrouver();
+          dossierId = existant?.id ?? null;
+          titulaire = existant?.user_id ?? titulaire;
           alreadySaved = true;
         } else {
           setSubmitError(
             failure?.message ??
               "Votre dossier n'a pas pu être enregistré. Vérifiez votre connexion puis réessayez.",
           );
-          if (failure?.kind === "quota") {
+          if (failure?.kind === "quota" && proprietaire === user.id) {
             setEntitlement((e) => (e ? { ...e, used: Math.max(e.used, e.dossierLimit ?? e.used) } : e));
           }
           return;
@@ -230,7 +260,7 @@ export function DossierFlow() {
         return;
       }
 
-      const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId));
+      const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId, titulaire));
       removeDraft(draft.id);
       setSaved({
         dossierId,
@@ -241,6 +271,7 @@ export function DossierFlow() {
         // La notification interne n'existe que lorsque le moteur serveur
         // (migration 20260917120000) est actif : la confirmation reste exacte.
         notified: withKey,
+        organisation: nomOrganisation(titulaire),
       });
     } catch {
       setSubmitError("Votre dossier n'a pas pu être enregistré. Vérifiez votre connexion puis réessayez.");
@@ -383,7 +414,12 @@ export function DossierFlow() {
                     onToggleReview={setLegalReview}
                     submitting={submitting}
                     error={submitError}
-                    quotaMessage={blockedByQuota && entitlement ? (entitlement.blockedReason ? null : quotaLimitMessage(entitlement.periodEnd)) : null}
+                    quotaMessage={blockedByQuota && entitlement && proprietaire === user?.id ? (entitlement.blockedReason ? null : quotaLimitMessage(entitlement.periodEnd)) : null}
+                    organisations={organisations}
+                    userId={user?.id ?? ""}
+                    proprietaire={proprietaire}
+                    organisation={nomOrganisation(proprietaire)}
+                    onProprietaire={setChoisi}
                     onSubmit={submit}
                     onEdit={() => update({ step: 3 })}
                   />
@@ -658,7 +694,7 @@ function StepDocuments({
         votre compte.
       </p>
 
-      <label className="mt-7 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed hairline-strong bg-cream-50 px-6 py-12 text-center transition-colors hover:border-gold-500 hover:bg-white">
+      <label className="mt-7 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed hairline-strong bg-cream-50 px-6 py-12 text-center transition-colors hover:border-gold-500 hover:bg-white relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy-900">
         <span className="font-display text-lg font-semibold text-navy-900">
           Cliquez pour ajouter des fichiers
         </span>
@@ -669,7 +705,7 @@ function StepDocuments({
           type="file"
           multiple
           accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.txt,.zip"
-          className="hidden"
+          className="sr-only"
           onChange={(e) => {
             if (e.target.files) onAdd(Array.from(e.target.files));
             e.currentTarget.value = "";
@@ -737,6 +773,11 @@ function StepRecap({
   submitting,
   error,
   quotaMessage,
+  organisations,
+  userId,
+  proprietaire,
+  organisation,
+  onProprietaire,
   onSubmit,
   onEdit,
 }: {
@@ -752,6 +793,11 @@ function StepRecap({
   submitting: boolean;
   error: string | null;
   quotaMessage: string | null;
+  organisations: OrganisationOuCreer[];
+  userId: string;
+  proprietaire: string;
+  organisation: string | null;
+  onProprietaire: (titulaireId: string) => void;
   onSubmit: () => void;
   onEdit: () => void;
 }) {
@@ -814,10 +860,18 @@ function StepRecap({
         </label>
       )}
 
+      <ChoixProprietaire
+        organisations={organisations}
+        userId={userId}
+        proprietaire={proprietaire}
+        disabled={submitting}
+        onChange={onProprietaire}
+      />
+
       <div className="mt-7 rounded-xl bg-cream-100 p-5">
         <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">Enregistrement</p>
         <p className="mt-2 text-sm leading-relaxed text-navy-900">
-          En validant, votre dossier est enregistré dans votre compte ClairDossier. Rien n'est envoyé
+          En validant, {organisation ? `le dossier est enregistré pour ${organisation}` : "votre dossier est enregistré dans votre compte ClairDossier"}. Rien n'est envoyé
           par e-mail ou WhatsApp.
         </p>
       </div>
@@ -868,7 +922,9 @@ function SuccessCard({ saved, onNew }: { saved: Saved; onNew: () => void }) {
         {saved.alreadySaved ? "Votre dossier a déjà été enregistré." : "Dossier enregistré"}
       </h2>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-500">
-        Votre dossier a bien été enregistré dans votre compte ClairDossier.
+        {saved.organisation
+          ? `Le dossier a bien été enregistré pour ${saved.organisation}, à qui il appartient.`
+          : "Votre dossier a bien été enregistré dans votre compte ClairDossier."}
         {saved.notified ? " Notre équipe a été informée de sa création." : ""} Vous pouvez le retrouver
         et suivre son évolution depuis votre espace.
       </p>

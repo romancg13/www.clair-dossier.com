@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isGenericTitle } from '../lib/dossier-workspace';
 import {
@@ -26,11 +26,18 @@ import { MailConnect } from '../components/account/MailConnect';
 import { PersonalizeSpace } from '../components/account/PersonalizeSpace';
 import { InstallApp } from '../components/pwa/InstallApp';
 import { EspaceIntelligence } from '../components/intelligence/EspaceIntelligence';
-import { AiAccountPanel } from '../components/account/AiAccountConsent';
+import { ConfidentialiteDonnees } from '../components/account/ConfidentialiteDonnees';
+import { useAnalyseLocale } from '../lib/use-analyse-locale';
+import { usePanneauxAcces } from '../components/organisation/usePanneauxAcces';
+import { SUR_SITE } from '../lib/flags';
+import ChangerMotDePasse from '../components/account/ChangerMotDePasse';
 
 // ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
 const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
 import { greeting } from '../../packages/core/src/index';
+
+// Sur site, /admin n'existe pas : l'intervenant d'assistance travaille ici. Chargé seulement pour lui.
+const AssistanceIntervenant = lazy(() => import('../components/assistance/AssistanceIntervenant').then((m) => ({ default: m.AssistanceIntervenant })));
 
 type DossierRow = {
   id: string;
@@ -83,6 +90,8 @@ export function Account() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const { profile, extended, reload: reloadProfile } = useMyProfile(user?.id);
+  const { analyse, pending: reglageEnCours, error: reglageErreur, regler } = useAnalyseLocale(user?.id);
+  const panneaux = usePanneauxAcces(user?.id, dossiers.some((d) => d.user_id === user?.id), () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     let active = true;
@@ -91,8 +100,8 @@ export function Account() {
       const { data: adminFlag } = await supabase.rpc('is_admin');
       const admin = adminFlag === true;
 
-      // Les politiques RLS renvoient automatiquement TOUS les dossiers à l'admin,
-      // et uniquement les siens à un utilisateur normal.
+      // Les politiques RLS décident des dossiers renvoyés : les siens, ceux que son organisation lui ouvre
+      // et, tant que la migration 20261230110000 n'est pas appliquée, tous pour un administrateur.
       const trashAware = await hasDossierTrash();
       const { data: rawRows, error: dossiersError } = await supabase
         .from('dossiers')
@@ -232,7 +241,10 @@ export function Account() {
     const row = (data as { deleted_at: string | null }[] | null)?.[0];
     setRestoring(null);
     if (error || !row || row.deleted_at !== null) {
-      setRestoreError("Restauration refusée par le serveur : le dossier reste dans la corbeille.");
+      setRestoreError(
+        "Restauration refusée par le serveur : le dossier reste dans la corbeille." +
+          (d.deleted_by === user?.id ? '' : " S'il a été retiré par l'équipe ClairDossier, contactez-nous."),
+      );
       return;
     }
     setTrashed((t) => t.filter((x) => x.id !== d.id));
@@ -250,13 +262,13 @@ export function Account() {
       <section className="bg-cream-50">
         <div className="mx-auto max-w-4xl px-5 py-16 sm:px-8 lg:px-12">
 
-          {isAdmin && (
+          {!SUR_SITE && isAdmin && (
             <div className="mb-8 rounded-2xl border border-navy-900 bg-navy-900 p-5 text-cream-50">
               <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-500">
                 Espace administrateur
               </p>
               <p className="mt-2 text-sm text-cream-50/85">
-                Vous voyez l'intégralité des dossiers de la plateforme. Cliquez un dossier pour son suivi et ses pièces.
+                Le suivi des dossiers de la plateforme se fait dans la console d'administration.
               </p>
               <Link
                 to="/admin"
@@ -294,7 +306,7 @@ export function Account() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
-                {isAdmin ? 'Administration' : 'Mon compte'}
+                {isAdmin ? (SUR_SITE ? 'Assistance' : 'Administration') : 'Mon compte'}
               </p>
               <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.05] text-navy-900">
                 {greeting(profile)}
@@ -309,6 +321,12 @@ export function Account() {
             </button>
           </div>
 
+          {SUR_SITE && isAdmin && (
+            <Suspense fallback={<p role="status" className="mt-8 text-sm text-slate-500">Chargement…</p>}>
+              <AssistanceIntervenant dossiers={[]} />
+            </Suspense>
+          )}
+
           {profile && extended && (
             <ProfilePanel profile={profile} accountEmail={user?.email ?? null} onSaved={() => void reloadProfile()} />
           )}
@@ -319,12 +337,14 @@ export function Account() {
           {/* Application installable : même espace, depuis l'écran d'accueil. */}
           <InstallApp />
 
-          {/* Analyse automatique par compte : masquée tant que l'interrupteur serveur ne l'autorise pas. */}
+          {/* Information et pause / reprise de l'analyse locale : état lu du serveur, aucun accord demandé. */}
           {user && (
             <div className="mt-6">
-              <AiAccountPanel userId={user.id} />
+              <ConfidentialiteDonnees analyse={analyse} pending={reglageEnCours} error={reglageErreur} onRegler={(active) => void regler(active)} {...panneaux} />
             </div>
           )}
+
+          {SUR_SITE && user?.email && <ChangerMotDePasse email={user.email} />}
 
           {INTELLIGENCE && (
             <div className="mt-6">
@@ -332,13 +352,13 @@ export function Account() {
             </div>
           )}
 
-          <SubscriptionPanel paidReturn={Boolean(paidPlan)} />
+          {!SUR_SITE && <SubscriptionPanel paidReturn={Boolean(paidPlan)} />}
 
           <DraftsPanel />
 
           <div className="mt-10 flex items-center justify-between gap-4">
             <h2 className="font-display text-2xl font-semibold text-navy-900">
-              {isAdmin ? `Tous les dossiers (${dossiers.length})` : 'Vos dossiers'}
+              {isAdmin ? `Dossiers accessibles (${dossiers.length})` : 'Vos dossiers'}
             </h2>
             <Link
               to="/dossier/nouveau"
@@ -400,7 +420,7 @@ export function Account() {
             <div className="mt-6 rounded-2xl border hairline bg-white p-8 text-center shadow-card">
               <p className="text-sm leading-relaxed text-slate-500">
                 {isAdmin
-                  ? "Aucun dossier sur la plateforme pour le moment."
+                  ? "Aucun dossier accessible pour le moment."
                   : "Vous n'avez pas encore de dossier."}
               </p>
               <Link
@@ -472,7 +492,7 @@ export function Account() {
             <div className="mt-12">
               <h2 className="font-display text-2xl font-semibold text-navy-900">Corbeille</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Dossiers supprimés, pièces et échéances conservées. Restaurez-les à tout moment.
+                Dossiers supprimés, pièces et échéances conservées. Vous pouvez restaurer ceux que vous avez supprimés.
               </p>
               {restoreError && (
                 <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -488,7 +508,8 @@ export function Account() {
                         Supprimé le {d.deleted_at ? new Date(d.deleted_at).toLocaleDateString('fr-FR') : '—'}
                       </p>
                     </div>
-                    {d.deleted_by === user?.id ? (
+                    {/* Équipes installées : le serveur décide aussi pour un dossier supprimé par un collaborateur. */}
+                    {d.deleted_by === user?.id || panneaux.droitsAcces ? (
                       <button
                         type="button"
                         onClick={() => void restore(d)}
@@ -498,7 +519,7 @@ export function Account() {
                         {restoring === d.id ? 'Restauration…' : 'Restaurer'}
                       </button>
                     ) : (
-                      <span className="text-xs text-slate-500">Retiré par l'équipe ClairDossier — contactez-nous pour le récupérer.</span>
+                      <span className="text-xs text-slate-500">Retiré par l'équipe ClairDossier. Contactez-nous pour toute question.</span>
                     )}
                   </li>
                 ))}

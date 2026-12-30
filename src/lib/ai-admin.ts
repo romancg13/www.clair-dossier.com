@@ -1,6 +1,6 @@
 // Console IA privée — logique PURE (aucune dépendance Supabase/React), testée
 // sous Node (tests/ai-admin.test.ts). Dérive l'état d'un dossier dans le flux
-// RECEIVED → QUEUED → PROCESSING → QUALITY_CHECK → READY_FOR_REVIEW → APPROVED
+// PROCESSING → QUALITY_CHECK → READY_FOR_REVIEW → APPROVED
 // → PUBLISHED | FAILED à partir des compteurs renvoyés par la RPC
 // `ai_admin_overview` (migration 20261102120000).
 
@@ -30,8 +30,6 @@ export type AiOverviewRow = {
 
 export type AiState =
   | "OFF"
-  | "RECEIVED"
-  | "QUEUED"
   | "PROCESSING"
   | "QUALITY_CHECK"
   | "READY_FOR_REVIEW"
@@ -42,9 +40,7 @@ export type AiState =
   | "FAILED";
 
 export const AI_STATE_LABELS: Record<AiState, string> = {
-  OFF: "Non activé",
-  RECEIVED: "Reçu — en attente de pièces",
-  QUEUED: "En file",
+  OFF: "Non analysé",
   PROCESSING: "Lecture des pièces",
   QUALITY_CHECK: "Analyse et vérification",
   READY_FOR_REVIEW: "À valider",
@@ -59,7 +55,8 @@ export const AI_STATE_LABELS: Record<AiState, string> = {
 export const AI_STATES_NEEDING_ADMIN: ReadonlySet<AiState> = new Set(["READY_FOR_REVIEW", "FAILED", "PAUSED"]);
 
 export function deriveAiState(r: AiOverviewRow): AiState {
-  if (!r.enabled_at) return r.last_review_status === "published" ? "PUBLISHED" : "OFF";
+  // Sur site, un dossier est analysé sans ancien réglage : un travail ouvert suffit.
+  if (!r.enabled_at && r.jobs_open === 0) return r.last_review_status === "published" ? "PUBLISHED" : "OFF";
   if (r.jobs_open > 0) {
     if (r.last_review_status === "approved") return "APPROVED";
     if (r.extracted + r.unsupported < r.pieces) return "PROCESSING";
@@ -71,7 +68,7 @@ export function deriveAiState(r: AiOverviewRow): AiState {
   if (r.last_review_status === "approved") return "APPROVED";
   if (r.last_review_status === "published") return "PUBLISHED";
   if (r.last_review_status === "rejected") return "REJECTED";
-  return r.pieces > 0 ? "QUEUED" : "RECEIVED";
+  return "OFF"; // aucun travail ouvert, aucun résultat : rien n'est « en file »
 }
 
 export function needsAdmin(r: AiOverviewRow): boolean {
@@ -108,7 +105,7 @@ export function counters(rows: AiOverviewRow[]): AiAdminCounters {
     toReview: count("READY_FOR_REVIEW"),
     failed: count("FAILED"),
     paused: count("PAUSED"),
-    processing: count("QUEUED", "PROCESSING", "QUALITY_CHECK", "APPROVED"),
+    processing: count("PROCESSING", "QUALITY_CHECK", "APPROVED"),
     published: count("PUBLISHED"),
   };
 }
@@ -133,10 +130,8 @@ export const AI_ADMIN_ERRORS: Record<string, string> = {
   TRAVAIL_DEJA_EN_FILE: "Un travail équivalent est déjà en file.",
   MODE_INVALIDE: "Mode de relecture invalide.",
   DOSSIER_INTROUVABLE: "Dossier introuvable.",
-  DOSSIER_CLOTURE: "Dossier clôturé : rouvrez-le avant d'activer le traitement.",
-  SUBSCRIPTION_REQUIRED: "Le titulaire n'a pas d'abonnement actif.",
-  CONSENTEMENT_REQUIS: "Indiquez la référence de l'accord écrit du client (10 caractères minimum).",
-  TERMS_VERSION_REQUIRED: "Version des conditions manquante.",
+  DOSSIER_CLOTURE: "Dossier clôturé : rouvrez-le avant de relancer un travail.",
+  ANALYSE_LOCALE_ABSENTE: "Aucune analyse externe : une nouvelle lecture exige une installation sur les serveurs du client.",
 };
 
 export function adminErrorMessage(message: string | undefined | null): string {

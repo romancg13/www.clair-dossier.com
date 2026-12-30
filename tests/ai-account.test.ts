@@ -1,29 +1,51 @@
+// Mon compte : l'ancien accord de transmission est remplacé par un état réel et une commande de pause.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aiAccountError, parseAiAccount, shouldAskAiConsent, type AiAccountStatus } from '../src/lib/ai-account-model.ts';
+import { ANALYSE_INDISPONIBLE, erreurAnalyse, lireAnalyse, moteurPret } from '../src/lib/analyse-locale.ts';
 
-const base: AiAccountStatus = { enabled: false, termsVersion: null, acceptedAt: null, gateAllows: true, eligible: true };
+const absente = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+const pret = { mode: 'sur_site', version: '1', etat: 'pret', modele: 'modele-local', lecture_scans: true, vu_at: '2026-12-30T10:00:00Z' };
+const reglage = { ...pret, titulaire_id: 'u1', compte_active: true, peut_regler_compte: true, dossier_active: null, peut_regler_dossier: false };
 
-test('acceptation : proposée seulement si ouverte, éligible, non acceptée et non reportée', () => {
-  assert.equal(shouldAskAiConsent(base, false), true);
-  assert.equal(shouldAskAiConsent({ ...base, gateAllows: false }, false), false, 'interrupteur fermé');
-  assert.equal(shouldAskAiConsent({ ...base, eligible: false }, false), false, 'sans abonnement');
-  assert.equal(shouldAskAiConsent({ ...base, enabled: true }, false), false, 'déjà acceptée');
-  assert.equal(shouldAskAiConsent(base, true), false, '« Plus tard »');
-  assert.equal(shouldAskAiConsent(null, false), false, 'migration absente');
+type Reponse = { data: unknown; error: unknown };
+const base = (reponses: Record<string, Reponse>) => {
+  const appels: [string, unknown][] = [];
+  return { appels, rpc: async (nom: string, args?: Record<string, unknown>) => (appels.push([nom, args]), reponses[nom] ?? absente) };
+};
+
+test('aucune migration : état non disponible, seules les deux lectures sont appelées', async () => {
+  const b = base({});
+  assert.equal(await lireAnalyse(b.rpc, 'd1'), null);
+  assert.deepEqual(b.appels, [['moteur_etat', undefined], ['mon_analyse', { p_dossier: 'd1' }]], 'aucun accord lu ni enregistré');
 });
 
-test('lecture de my_ai_account : ligne, tableau, vide', () => {
-  const row = { enabled: true, terms_version: 'ia-2026-11', accepted_at: '2026-11-28T18:00:00Z', gate_allows: true, eligible: true };
-  assert.deepEqual(parseAiAccount([row]), { enabled: true, termsVersion: 'ia-2026-11', acceptedAt: '2026-11-28T18:00:00Z', gateAllows: true, eligible: true });
-  assert.equal(parseAiAccount(row)?.enabled, true);
-  assert.equal(parseAiAccount([]), null);
-  assert.equal(parseAiAccount(null), null);
-  assert.equal(parseAiAccount([{ enabled: null, terms_version: null, accepted_at: null, gate_allows: null, eligible: null }])?.gateAllows, false);
+test('première migration seule : état affiché, commande masquée', async () => {
+  const a = await lireAnalyse(base({ moteur_etat: { data: { mode: 'heberge', version: null, etat: 'absent', modele: null, lecture_scans: false, vu_at: null }, error: null } }).rpc);
+  assert.deepEqual(a, { mode: 'heberge', etat: 'absent', modele: null, lectureScans: false, vuAt: null, reglage: null });
+  assert.equal(moteurPret(a), false);
 });
 
-test('messages d’erreur : codes serveur traduits, reste générique', () => {
-  assert.match(aiAccountError('ERROR: ANALYSE_FERMEE'), /pas encore ouverte/);
-  assert.match(aiAccountError('AUTH_REQUIRED'), /Connectez-vous/);
-  assert.match(aiAccountError('boom'), /n'a pas abouti/);
+test('installation sur site : réglages lus, moteur prêt seulement à l’état « pret »', async () => {
+  const lire = (etat: unknown) => lireAnalyse(base({ moteur_etat: { data: { ...pret, etat }, error: null }, mon_analyse: { data: reglage, error: null } }).rpc);
+  const a = await lire('pret');
+  assert.deepEqual(a?.reglage, { titulaireId: 'u1', compteActive: true, peutReglerCompte: true, dossierActive: null, peutReglerDossier: false });
+  assert.equal(moteurPret(a), true);
+  for (const etat of ['absent', 'sature', 'indisponible']) assert.equal(moteurPret(await lire(etat)), false, etat);
+  for (const etat of ['PRET', 'inconnu', null, 1]) assert.equal((await lire(etat))?.etat, 'indisponible', `valeur inattendue : ${String(etat)}`);
+});
+
+test('réponse inattendue : jamais présentée comme une installation prête', async () => {
+  for (const data of [null, [], 'sur_site', {}, { ...pret, mode: 'nuage' }]) assert.equal(await lireAnalyse(base({ moteur_etat: { data, error: null } }).rpc), null);
+  assert.equal(moteurPret(null), false);
+  const heberge = await lireAnalyse(base({ moteur_etat: { data: { ...pret, mode: 'heberge' }, error: null } }).rpc);
+  assert.equal(moteurPret(heberge), false, 'offre hébergée : aucune analyse, même si un moteur se disait prêt');
+  const sansTitulaire = await lireAnalyse(base({ moteur_etat: { data: pret, error: null }, mon_analyse: { data: { compte_active: true, peut_regler_compte: true }, error: null } }).rpc);
+  assert.equal(sansTitulaire?.reglage, null, 'réglage illisible : commande masquée');
+});
+
+test('messages d’erreur : codes serveur traduits, reste générique, sans proposition d’accord', () => {
+  assert.equal(erreurAnalyse('ERROR: ANALYSE_LOCALE_ABSENTE'), `${ANALYSE_INDISPONIBLE}.`);
+  assert.match(erreurAnalyse('FORBIDDEN'), /pas le droit/);
+  assert.match(erreurAnalyse('ANALYSE_EN_PAUSE'), /en pause/);
+  assert.match(erreurAnalyse('boom'), /n'a pas abouti/);
 });

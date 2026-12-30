@@ -4,6 +4,7 @@
 // Activé par le build VITE_INTELLIGENCE=1 (inerte sans la migration 20261126120000).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { ANALYSE_INDISPONIBLE, lireAnalyse, moteurPret, type AnalyseLocale } from "../../lib/analyse-locale";
 import { streamAssistant, type StreamOutcome } from "../../lib/assistant-stream";
 import { IntelligenceLauncher, type IntelligenceProgress } from "./IntelligencePanel";
 import { runAssistant, suggestions, type Context, type PendingAction, type Reply } from "../../../supabase/functions/_shared/intelligence/core.ts";
@@ -42,17 +43,17 @@ async function diffuse(body: Record<string, unknown>, onProgress?: IntelligenceP
 export function DossierIntelligence(p: Props) {
   const [analysis, setAnalysis] = useState<{ coverage: CoverageInfo; data: AnalysisData } | null>(null);
   const [history, setHistory] = useState<{ from: "vous" | "ia"; text: string }[] | null>(null);
-  // Assistant avec modèle côté serveur : seulement si l'analyse est ouverte pour ce compte et acceptée.
-  const [serveur, setServeur] = useState(false);
+  // Assistant avec modèle : seulement le moteur local d'une installation sur site ; sinon, règles exécutées ici.
+  const [moteur, setMoteur] = useState<AnalyseLocale | null>(null);
 
   useEffect(() => {
     if (!p.isOwner) return;
     let live = true;
     void (async () => {
-      const [a, h, acc] = await Promise.all([
+      const [a, h, etat] = await Promise.all([
         supabase.from("ai_analyses").select("coverage,data").eq("dossier_id", p.dossierId).order("revision", { ascending: false }).limit(1).maybeSingle(),
         supabase.from("assistant_turns").select("author,body").eq("dossier_id", p.dossierId).order("created_at", { ascending: true }).limit(40),
-        supabase.rpc("my_ai_account"),
+        lireAnalyse((nom, args) => supabase.rpc(nom, args), p.dossierId),
       ]);
       if (!live) return;
       // Analyse vide (aucune pièce lisible) = pas d'analyse : jamais transmise aux outils de l'assistant.
@@ -60,8 +61,7 @@ export function DossierIntelligence(p: Props) {
       const data = usableAnalysis(row?.data);
       setAnalysis(row && data ? { coverage: row.coverage, data } : null);
       setHistory(h.error ? [] : ((h.data ?? []) as { author: "vous" | "ia"; body: string }[]).map((t) => ({ from: t.author, text: t.body })));
-      const compte = Array.isArray(acc.data) ? acc.data[0] : acc.data;
-      setServeur(!acc.error && compte?.gate_allows === true && compte?.enabled === true);
+      setMoteur(etat);
     })();
     return () => {
       live = false;
@@ -112,7 +112,7 @@ export function DossierIntelligence(p: Props) {
       if (!plan) return "Cette automatisation n’est pas encore disponible. Vous pouvez demander un bilan régulier de vos dossiers, ou une alerte avant vos échéances.";
       const { error } = await supabase.rpc("create_client_automation", { p_action: plan.action, p_frequence: plan.frequence, p_jour: plan.jour, p_heure: plan.heure });
       if (error) return /SUBSCRIPTION_REQUIRED/.test(error.message) ? "Un abonnement actif est nécessaire pour programmer une automatisation." : "L’automatisation n’a pas pu être enregistrée. Réessayez.";
-      return `Enregistré : ${a.title}. Elle s’exécute sur nos serveurs, même application fermée ; vous la retrouvez dans Mon compte, où vous pouvez la suspendre ou l’annuler.`;
+      return `Enregistré : ${a.title}. Elle s’exécute côté serveur, même application fermée ; vous la retrouvez dans Mon compte, où vous pouvez la suspendre ou l’annuler.`;
     },
     [p],
   );
@@ -125,14 +125,17 @@ export function DossierIntelligence(p: Props) {
       onFile={p.onFile}
       onConfirm={confirm}
       transport={async (m, onProgress) => {
-        // Serveur avec modèle (fonction Edge « assistant », qui écrit lui-même l'historique) quand il est ouvert
-        // pour ce compte ; sinon, ou s'il refuse (409 : réglages, interrupteur, abonnement), règles locales.
-        if (serveur) {
+        // Moteur local (fonction « assistant » de l'installation, qui écrit elle-même l'historique) quand il est prêt
+        // et que ce dossier n'est pas en pause ; sinon, ou s'il refuse, règles exécutées dans ce navigateur. Jamais de relais externe.
+        let occupe = false;
+        const actif = moteur?.mode === "sur_site" && moteur.reglage?.dossierActive === true;
+        if (actif && moteurPret(moteur)) {
           const body = { dossier_id: p.dossierId, message: m, available: p.available };
           // Réponse diffusée d'abord. Flux rompu avant tout texte : repli silencieux sur l'appel habituel ;
           // après : on garde ce qui est arrivé (le serveur termine et enregistre la réponse de son côté).
           const flux = await diffuse(body, onProgress);
           if (flux.kind === "reply") return flux.reply;
+          occupe = flux.kind === "refused" && flux.code === "moteur_occupe";
           if (flux.kind === "failed" && flux.partial) return { text: flux.partial, steps: [], sources: [], files: [], confirm: [], notice: "La réponse a été interrompue avant la fin. Reposez votre question dans un instant." };
           if (flux.kind === "failed") {
             const { data, error } = await supabase.functions.invoke("assistant", { body });
@@ -141,7 +144,9 @@ export function DossierIntelligence(p: Props) {
         }
         const r = runAssistant(m, ctx);
         void remember(m, r.text);
-        return r;
+        // Panne, refus ou moteur occupé : dit clairement, la réponse par règles reste donnée.
+        const cause = occupe ? "Une analyse est en cours : réessayez dans quelques minutes" : ANALYSE_INDISPONIBLE;
+        return actif ? { ...r, notice: `${cause}. Réponse établie à partir des résultats existants.` } : r;
       }}
     />
   );

@@ -4,6 +4,7 @@ import { Nav } from "./Nav";
 import { Footer } from "./Footer";
 import { AppErrorBoundary } from "./AppErrorBoundary";
 import { RecetteBandeau } from "../recette/Bandeau";
+import { anchorId, scrollToAnchor } from "../lib/ancre";
 
 export function Layout() {
   const location = useLocation();
@@ -12,15 +13,18 @@ export function Layout() {
 
   // Reset scroll + déplacer le focus sur <main> à chaque changement de route
   // (accessibilité SPA : les lecteurs d'écran repartent du contenu principal).
+  // Une adresse avec ancre (/page/#ancre) mène à cette ancre, pas en haut de page.
   useEffect(() => {
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
+    const anchor = anchorId(window.location.hash);
+    const direct = firstRender.current;
+    firstRender.current = false;
+    if (!anchor || !direct) {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     }
-    mainRef.current?.focus({ preventScroll: true });
+    if (!direct) mainRef.current?.focus({ preventScroll: true });
+    return anchor ? scrollToAnchor(anchor) : undefined;
   }, [location.pathname]);
 
   return (

@@ -39,7 +39,7 @@ const SEGMENT_SOURCES = ['src/pages/SegmentPage.tsx', 'src/data/segments.ts'];
 
 const staticRoutes: PublicRoute[] = [
   { path: '/', changefreq: 'weekly', priority: 1.0, sources: HOME_SOURCES },
-  { path: '/fonctionnalites', changefreq: 'monthly', priority: 0.9, sources: ['src/pages/FeaturesIndex.tsx', 'src/data/features.ts'] },
+  { path: '/fonctionnalites', changefreq: 'monthly', priority: 0.9, sources: ['src/pages/FeaturesIndex.tsx', 'src/data/criteres-logiciel.ts', 'src/data/features.ts'] },
   { path: '/tarifs', changefreq: 'monthly', priority: 0.9, sources: ['src/pages/Pricing.tsx', 'src/data/pricing.ts'] },
   { path: '/securite', changefreq: 'monthly', priority: 0.8, sources: ['src/pages/Security.tsx', 'src/data/trust.ts'] },
   { path: '/blog', changefreq: 'weekly', priority: 0.8, sources: ['src/pages/BlogIndex.tsx', 'src/data/blog'] },
@@ -62,6 +62,8 @@ export function publicRoutes(): PublicRoute[] {
       path: `/fonctionnalites/${f.slug}`,
       changefreq: 'monthly' as const,
       priority: 0.7,
+      // Fiche révisée seule : sa date, sans redater les huit autres.
+      lastmod: f.updated,
       sources: ['src/pages/FeatureDetail.tsx', 'src/data/features.ts'],
     })),
     ...blogPosts.map((p) => ({

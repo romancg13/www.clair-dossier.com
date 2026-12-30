@@ -4,6 +4,8 @@ import { useAuth } from "../lib/auth";
 import { newDossierHref } from "../lib/cta";
 import { Reveal } from "../components/primitives/Reveal";
 import { features, featuresByGroup } from "../data/features";
+import { CRITERES_INTRO, CRITERES_LOGICIEL, CRITERES_TETE, CRITERES_TITRE } from "../data/criteres-logiciel";
+import { DataTable } from "../components/ui/DataTable";
 import { ENTERPRISE_NOTE, planned } from "../data/product-status";
 import { ArrowRightIcon } from "../components/icons";
 import { SortingFlow } from "../components/features/SortingFlow";
@@ -15,6 +17,7 @@ import { BeforeAfter } from "../components/landing/BeforeAfter";
 import { AudienceSwitcher } from "../components/landing/AudienceSwitcher";
 
 const groups = featuresByGroup();
+const lienTexte = "font-medium text-navy-900 underline decoration-gold-500 underline-offset-2 hover:text-gold-700";
 
 const serviceSchemas = features.map((f) => ({
   "@context": "https://schema.org",
@@ -30,8 +33,8 @@ export function FeaturesIndex() {
   return (
     <>
       <Seo
-        title="Tout pour organiser et suivre vos dossiers"
-        description="Les fonctionnalités ClairDossier : dossier créé en 5 étapes, pièces dans un espace privé, suivi des échéances et de l'avancement, transmission par vous."
+        title="Logiciel de gestion de dossiers : fonctionnalités"
+        description="Un logiciel en ligne pour gérer vos dossiers clients, administratifs ou d'impayés : pièces, échéances, avancement. Ce qui est disponible et ce qui ne l'est pas."
         path="/fonctionnalites"
         jsonLd={[
           breadcrumbSchema([
@@ -50,12 +53,13 @@ export function FeaturesIndex() {
               Fonctionnalités
             </p>
             <h1 className="mt-4 font-display text-5xl font-semibold leading-[1.05] text-navy-900 sm:text-6xl">
-              Tout pour organiser et suivre vos dossiers
+              Un logiciel pour organiser et suivre vos dossiers
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-500 sm:text-lg">
-              Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son
-              état, puis transmettez-le vous-même. Seul ce qui est disponible
-              aujourd'hui est présenté ici.
+              ClairDossier est un logiciel de gestion de dossiers en ligne pour
+              les artisans, les PME et les cabinets. Créez un dossier en 5
+              étapes, rangez-y vos pièces, suivez son état, puis transmettez-le
+              vous-même.
             </p>
             <nav aria-label="Les quatre besoins couverts" className="mt-8">
               <ol className="grid gap-2 sm:grid-cols-2">
@@ -99,6 +103,38 @@ export function FeaturesIndex() {
       <BeforeAfter />
       <AudienceSwitcher />
 
+      {/* Critères de choix — mêmes données que la version .md */}
+      <section aria-labelledby="criteres-titre" className="border-t hairline bg-cream-50">
+        <div className="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-16 lg:px-12">
+          <h2
+            id="criteres-titre"
+            className="max-w-3xl font-display text-3xl font-semibold leading-tight text-navy-900 sm:text-4xl"
+          >
+            {CRITERES_TITRE}
+          </h2>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-500">
+            {CRITERES_INTRO}
+          </p>
+          <DataTable
+            caption="Ce que ClairDossier fait aujourd'hui, et ce qu'il ne fait pas encore"
+            head={CRITERES_TETE}
+            rows={CRITERES_LOGICIEL}
+          />
+          <p className="max-w-3xl text-base leading-relaxed text-slate-500">
+            Peu de dossiers en cours ? Un tableur peut suffire : commencez par
+            notre{" "}
+            <Link to="/blog/organiser-un-dossier/" className={lienTexte}>
+              modèle gratuit de suivi de dossier
+            </Link>
+            . Pour voir un exemple dans votre métier :{" "}
+            <Link to="/artisans-btp/" className={lienTexte}>artisans du bâtiment</Link>,{" "}
+            <Link to="/professionnels-immobilier/" className={lienTexte}>syndics et agences immobilières</Link>,{" "}
+            <Link to="/cabinets-avocats/" className={lienTexte}>cabinets d'avocats</Link>,{" "}
+            <Link to="/experts-comptables/" className={lienTexte}>experts-comptables</Link>.
+          </p>
+        </div>
+      </section>
+
       {/* Disponible / offre sur devis / projets — même source que /etat-du-produit */}
       {import.meta.env.VITE_HOME_CLARTE === "1" && <TroisResultats />}
       <section
@@ -123,7 +159,7 @@ export function FeaturesIndex() {
                 sur la page tarifs.
               </p>
               <Link
-                to="/tarifs"
+                to="/tarifs/"
                 className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 hover:text-gold-700"
               >
                 Voir les tarifs
@@ -152,7 +188,7 @@ export function FeaturesIndex() {
             </div>
           </div>
           <Link
-            to="/etat-du-produit"
+            to="/etat-du-produit/"
             className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 border-b hairline-gold hover:text-gold-700"
           >
             État du produit détaillé : disponible, partiel, prévu
@@ -176,7 +212,7 @@ export function FeaturesIndex() {
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/rendez-vous"
+              to="/rendez-vous/"
               className="sheen inline-flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold hover:-translate-y-0.5"
             >
               Demander une démo

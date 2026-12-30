@@ -1,7 +1,7 @@
 ---
 title: "Suivi du dossier en 4 états"
 description: "Un suivi clair en 4 états — dossier créé, traitement en cours, documents disponibles, dossier clôturé — avec pièces et échéances au même endroit."
-url: https://www.clair-dossier.com/fonctionnalites/chronologie
+url: https://www.clair-dossier.com/fonctionnalites/chronologie/
 ---
 
 # Suivi du dossier en 4 états
@@ -26,6 +26,6 @@ La vue reste fidèle à ce que vous avez saisi : les informations, les documents
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/chronologie — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/chronologie/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/chronologie ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/chronologie/ ».*

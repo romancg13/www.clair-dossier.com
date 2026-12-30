@@ -3,9 +3,9 @@
  *
  * Le choix des onglets suit ce que le produit fait réellement : Accueil,
  * Dossiers, Importer (caméra/fichiers), Échéances, Compte. Il n'y a pas
- * d'onglet « IA » : ClairDossier s'engage à ne procéder à aucune lecture ni
- * exploitation automatique des pièces (CGV, /etat-du-produit). Inventer un tel
- * onglet serait une promesse fausse.
+ * d'onglet « IA » : aucune pièce n'est transmise à une IA externe et cette
+ * application ne lance aucune analyse. Inventer un tel onglet serait une
+ * promesse fausse.
  */
 import { Redirect, Tabs } from 'expo-router';
 import { Platform, type ColorValue } from 'react-native';

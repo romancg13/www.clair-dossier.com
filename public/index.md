@@ -1,6 +1,6 @@
 ---
 title: "ClairDossier — Gestion administrative et juridique par IA"
-description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."
+description: "Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs."
 url: https://www.clair-dossier.com/
 ---
 
@@ -10,17 +10,17 @@ Déposez vos documents. ClairDossier les organise, les analyse et vous aide à s
 
 Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
-> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
+> Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. L'offre hébergée organise les dossiers et garde les résultats déjà produits, sans nouvelle analyse. L'analyse utilise un moteur local, dans une installation sur les serveurs du client, au cas par cas.
 
 ## Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.
 
 1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
-2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
+2. **ClairDossier les traite.** Sur une installation avec moteur local, chaque pièce est lue. L’avancement affiché est réel.
 3. **Les informations sont organisées.** Faits, dates et échéances sont classés, chacun relié à sa pièce source.
 4. **Votre dossier est actualisé.** Une nouvelle pièce relance l’analyse. Vos documents restent disponibles.
 5. **Vous consultez vos résultats.** Six documents à voir ou à télécharger.
 
-## Les six documents (comptes où l'analyse est activée)
+## Les six documents (installation avec moteur local)
 
 - **Résumé IA** (PDF, DOCX) — L’essentiel, sources citées. Synthèse courte et détaillée, faits sourcés, points d’attention et prochaines actions.
 - **Tableau de bord** (PDF) — Échéances et pièces manquantes. Vue d’ensemble : couverture documentaire, échéances proches, contradictions, pièces manquantes.
@@ -40,11 +40,12 @@ Documents générés par intelligence artificielle, sans relecture humaine : ils
 
 ## Garanties
 
-- Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)
-- Pièces en stockage privé, ouvertes par des liens signés temporaires
-- Données hébergées dans l'Union européenne (Francfort)
-- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt
-- Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite ; conditions : https://www.clair-dossier.com/cgv et https://www.clair-dossier.com/politique-confidentialite
+- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) et ceux qu'un autre lui a ouverts, avec des droits choisis
+- L'assistance ne consulte un dossier qu'avec l'accord du client, pour une durée limitée ; ClairDossier administre l'infrastructure hébergée : un accès technique exceptionnel ne peut pas être exclu
+- Pièces en stockage privé, droit vérifié à chaque ouverture
+- Offre hébergée : données dans l'Union européenne (Francfort)
+- Aucune pièce envoyée à une intelligence artificielle externe ; secret professionnel : à apprécier avant dépôt
+- Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite/ ; conditions : https://www.clair-dossier.com/cgv/ et https://www.clair-dossier.com/politique-confidentialite/
 
 Création guidée en 5 étapes : profil, nature, informations, pièces, récapitulatif.
 
@@ -57,15 +58,15 @@ Création guidée en 5 étapes : profil, nature, informations, pièces, récapit
 
 ## Fonctionnalités
 
-- [**Création guidée**](https://www.clair-dossier.com/fonctionnalites/creation-guidee) — Un tunnel de création en 5 étapes qui s'adapte à votre profil — artisan, indépendant, profession libérale, PME — et structure votre dossier dès le départ.
-- [**Dépôt de pièces**](https://www.clair-dossier.com/fonctionnalites/depot-de-pieces) — Déposez vos pièces — contrats, courriers, factures — dans un espace privé et sécurisé, rattaché au dossier.
-- [**Avancement**](https://www.clair-dossier.com/fonctionnalites/chronologie) — Un suivi clair en 4 états — dossier créé, traitement en cours, documents disponibles, dossier clôturé — avec pièces et échéances au même endroit.
-- [**Transmission**](https://www.clair-dossier.com/fonctionnalites/transmission-validee) — Votre dossier validé est enregistré dans votre compte, jamais envoyé automatiquement. Vous le transmettez vous-même, au destinataire et au moment de votre choix.
-- [**Mes dossiers**](https://www.clair-dossier.com/fonctionnalites/suivi-statuts) — Tous vos dossiers réunis dans votre espace de compte. D'un coup d'œil, vous voyez lesquels ouvrir et où chacun en est.
-- [**Espace sécurisé**](https://www.clair-dossier.com/fonctionnalites/espace-securise) — Vos pièces et informations quittent les SMS et les e-mails dispersés pour un espace privé : accès par authentification, chiffrement en transit et au repos.
-- [**Données RGPD**](https://www.clair-dossier.com/fonctionnalites/donnees-protegees) — Vos données sont isolées par utilisateur, chiffrées au repos côté hébergeur, accessibles par authentification. Accès, export et suppression sur demande.
-- [**Échéances**](https://www.clair-dossier.com/fonctionnalites/calendrier-relances) — Chaque dossier a ses dates clés. ClairDossier les conserve et les affiche sur la page d'avancement, sous vos yeux à chaque consultation.
-- [**Récapitulatif**](https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission) — Avant de valider, ClairDossier vous présente un récapitulatif complet du dossier. Vous relisez, vous corrigez si besoin, puis vous enregistrez le dossier dans votre compte.
+- [**Création guidée**](https://www.clair-dossier.com/fonctionnalites/creation-guidee/) — Un tunnel de création en 5 étapes qui s'adapte à votre profil — artisan, indépendant, profession libérale, PME — et structure votre dossier dès le départ.
+- [**Dépôt de pièces**](https://www.clair-dossier.com/fonctionnalites/depot-de-pieces/) — Déposez vos pièces — contrats, courriers, factures — dans un espace privé et sécurisé, rattaché au dossier.
+- [**Avancement**](https://www.clair-dossier.com/fonctionnalites/chronologie/) — Un suivi clair en 4 états — dossier créé, traitement en cours, documents disponibles, dossier clôturé — avec pièces et échéances au même endroit.
+- [**Transmission**](https://www.clair-dossier.com/fonctionnalites/transmission-validee/) — Votre dossier validé est enregistré dans votre compte, jamais envoyé automatiquement. Vous le transmettez vous-même, au destinataire et au moment de votre choix.
+- [**Mes dossiers**](https://www.clair-dossier.com/fonctionnalites/suivi-statuts/) — Tous vos dossiers réunis dans votre espace de compte. D'un coup d'œil, vous voyez lesquels ouvrir et où chacun en est.
+- [**Espace sécurisé**](https://www.clair-dossier.com/fonctionnalites/espace-securise/) — Vos pièces et informations quittent les SMS et les e-mails dispersés pour un espace privé : accès par authentification, chiffrement en transit et au repos.
+- [**Données RGPD**](https://www.clair-dossier.com/fonctionnalites/donnees-protegees/) — Vos données sont isolées par utilisateur, chiffrées au repos côté hébergeur, accessibles par authentification. Accès, export et suppression sur demande.
+- [**Échéances**](https://www.clair-dossier.com/fonctionnalites/calendrier-relances/) — Chaque dossier a ses dates clés. ClairDossier les conserve et les affiche sur la page d'avancement, sous vos yeux à chaque consultation.
+- [**Récapitulatif**](https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/) — Avant de valider, ClairDossier vous présente un récapitulatif complet du dossier. Vous relisez, vous corrigez si besoin, puis vous enregistrez le dossier dans votre compte.
 
 ## Tarifs
 
@@ -79,7 +80,7 @@ Création guidée en 5 étapes : profil, nature, informations, pièces, récapit
 
 Facturation annuelle disponible sur tous les plans payants avec 10 % de réduction sur le cumul mensuel. Prix nets : TVA non applicable, article 293 B du CGI.
 
-Détail complet : https://www.clair-dossier.com/tarifs
+Détail complet : https://www.clair-dossier.com/tarifs/
 
 ## Questions fréquentes
 
@@ -89,7 +90,7 @@ Vous. ClairDossier vous guide en 5 étapes (profil, nature, informations, pièce
 
 ### Mes données sont-elles vraiment sécurisées ?
 
-Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.
+Les échanges et le stockage sont chiffrés. Vos pièces sont dans un espace privé. Par défaut, l'équipe ClairDossier n'en voit pas le contenu ; l'assistance y accède seulement avec votre accord. ClairDossier administre l'hébergement : un accès technique exceptionnel ne peut pas être exclu. Détails et sous-traitants : page Sécurité.
 
 ### Dois-je passer par un intermédiaire ?
 
@@ -97,7 +98,7 @@ Non. Vous transmettez vous-même votre dossier, à qui vous voulez, quand vous l
 
 ### Comment je récupère ou partage mes dossiers ?
 
-Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.
+Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement. Pour travailler à plusieurs, invitez vos collaborateurs dans « Mon compte », puis choisissez leurs droits dossier par dossier.
 
 ### Comment je suis l'avancement de mon dossier ?
 
@@ -105,7 +106,7 @@ La page du dossier affiche une ligne d'état, une barre d'avancement et la proch
 
 ### L'analyse automatique est-elle disponible sur mon compte ?
 
-Pas encore sur tous les comptes : elle ouvre progressivement, compte par compte (phase pilote). Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue. L'analyse est confiée au sous-traitant Anthropic (États-Unis), donc hors de l'Union européenne. Les documents sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Conditions complètes : CGV, article 6.
+Non, pas dans l'offre hébergée. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Vos dossiers et les résultats déjà produits restent accessibles. L'analyse se fait dans une installation sur les serveurs du client, par un moteur local, au cas par cas. Ses documents sont générés par intelligence artificielle : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Détails : information placée avant l'article 6 des CGV.
 
 ### La facturation est par utilisateur ou par dossier ?
 
@@ -113,7 +114,7 @@ Par formule, selon le nombre de dossiers. De Essentiel à Business PME 50, le no
 
 ### Puis-je récupérer mes pièces et mon dossier ?
 
-Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est activée, les six documents aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).
+Oui. Chaque pièce se télécharge depuis la page du dossier. Si le dossier a déjà été analysé, les documents produits aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).
 
 ### Conformité RGPD : comment exercer mes droits sur mes données ?
 
@@ -123,10 +124,10 @@ ClairDossier — Votre intelligence professionnelle. Votre temps retrouvé.
 
 ## Contact
 
-- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en moyenne sous 1 h en journée)
-- Email : contact.clairdossier@icloud.com (réponse sous 24 h ouvrées)
+- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en journée, du lundi au vendredi)
+- Email : contact.clairdossier@icloud.com (réponse les jours ouvrés)
 - Sécurité (divulgation responsable) : contact.clairdossier@icloud.com
-- Formulaire : https://www.clair-dossier.com/contact
+- Formulaire : https://www.clair-dossier.com/contact/
 
 ---
 

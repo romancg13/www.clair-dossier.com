@@ -8,7 +8,7 @@ import { MemoryKv } from '../recette/server/kv.ts';
 import { RecetteStore } from '../recette/server/store.ts';
 import { handle, type ApiEnv } from '../recette/server/api.ts';
 import { drain, rulesProvider } from '../supabase/functions/_shared/engine/runner.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 import type { EngineConfig } from '../supabase/functions/_shared/engine/ports.ts';
 
 type Pile = ReturnType<typeof stack>;
@@ -40,7 +40,7 @@ async function pieceSansFichier(s: Pile, dossierId: string, userId: string, lot:
 /** Fournisseur « IA » déterministe (règles) qui déclare une consommation de jetons. */
 function iaFacturee(tokens: { in: number; out: number }, onExtract?: (fileName: string) => ReturnType<ModelProvider['extract']> | null): ModelProvider {
   return {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: true,
     async extract(p, f, b) {
       const forced = onExtract?.(f);
@@ -208,7 +208,7 @@ test('C07 : budget mensuel atteint en cours de lot : pièce restante lue par les
     s.clock.advance(3_000);
   }
   assert.ok(replanifiees <= 2, `consolidation replanifiée ${replanifiees} fois`);
-  assert.equal((await s.store.getExtraction(p1))?.provider, 'anthropic');
+  assert.equal((await s.store.getExtraction(p1))?.provider, 'local');
   const x2 = await s.store.getExtraction(p2);
   assert.equal(x2?.status, 'ok', 'pièce lue par les règles, pas laissée de côté');
   assert.equal(x2?.provider, 'regles');
@@ -232,12 +232,12 @@ test('C07 : budget mensuel atteint en cours de lot : pièce restante lue par les
   s.clock.advance(Date.parse('2026-12-01T06:00:01Z') - s.clock.now().getTime());
   await s.run();
   const relue = await s.store.getExtraction(p2);
-  assert.equal(relue?.provider, 'anthropic');
+  assert.equal(relue?.provider, 'local');
   assert.equal(relue?.fallback, undefined);
   assert.deepEqual(appels, ['Courrier-bailleur-2026-10-12.pdf', 'Releve-charges-2025.xlsx'], 'un seul appel par pièce : aucun double décompte');
   const complet = await s.store.lastAnalysis('D1');
   assert.equal(complet?.revision, (partiel?.revision ?? 0) + 1);
-  assert.equal(complet?.provider, 'anthropic');
+  assert.equal(complet?.provider, 'local');
   assert.equal(complet?.coverage.complete, true);
   assert.equal(complet?.coverage.total, 2, 'pièce comptée une seule fois');
   assert.equal(complet?.coverage.partial_reason, undefined);
@@ -431,7 +431,7 @@ test('C07 : plafond mensuel déjà atteint au dépôt : lot lu par les règles e
   assert.equal((await s.store.costs('A', [])).userMonth, 6, 'aucun coût ajouté par le repli');
   s.clock.advance(Date.parse('2026-12-01T06:00:01Z') - s.clock.now().getTime());
   await s.run();
-  assert.equal((await s.store.getExtraction(p1))?.provider, 'anthropic');
+  assert.equal((await s.store.getExtraction(p1))?.provider, 'local');
   assert.equal((await s.store.mailbox('A')).length, 1, 'une seule notification pour le lot');
 });
 

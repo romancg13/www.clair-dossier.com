@@ -15,7 +15,7 @@ export const homeFaq: FaqEntry[] = [
     id: "donnees-securisees",
     question: "Mes données sont-elles vraiment sécurisées ?",
     answer:
-      "Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.",
+      "Les échanges et le stockage sont chiffrés. Vos pièces sont dans un espace privé. Par défaut, l'équipe ClairDossier n'en voit pas le contenu ; l'assistance y accède seulement avec votre accord. ClairDossier administre l'hébergement : un accès technique exceptionnel ne peut pas être exclu. Détails et sous-traitants : page Sécurité.",
   },
   {
     id: "obligation-avocat",
@@ -27,7 +27,7 @@ export const homeFaq: FaqEntry[] = [
     id: "compatible-cabinet",
     question: "Comment je récupère ou partage mes dossiers ?",
     answer:
-      "Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.",
+      "Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement. Pour travailler à plusieurs, invitez vos collaborateurs dans « Mon compte », puis choisissez leurs droits dossier par dossier.",
   },
   {
     id: "refus-avocat",
@@ -39,7 +39,7 @@ export const homeFaq: FaqEntry[] = [
     id: "analyse-automatique",
     question: "L'analyse automatique est-elle disponible sur mon compte ?",
     answer:
-      "Pas encore sur tous les comptes : elle ouvre progressivement, compte par compte (phase pilote). Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue. L'analyse est confiée au sous-traitant Anthropic (États-Unis), donc hors de l'Union européenne. Les documents sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Conditions complètes : CGV, article 6.",
+      "Non, pas dans l'offre hébergée. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Vos dossiers et les résultats déjà produits restent accessibles. L'analyse se fait dans une installation sur les serveurs du client, par un moteur local, au cas par cas. Ses documents sont générés par intelligence artificielle : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Détails : information placée avant l'article 6 des CGV.",
   },
   {
     id: "tarification-cabinet",
@@ -51,7 +51,7 @@ export const homeFaq: FaqEntry[] = [
     id: "export-possible",
     question: "Puis-je récupérer mes pièces et mon dossier ?",
     answer:
-      "Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est activée, les six documents aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).",
+      "Oui. Chaque pièce se télécharge depuis la page du dossier. Si le dossier a déjà été analysé, les documents produits aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).",
   },
   {
     id: "rgpd-donnees",

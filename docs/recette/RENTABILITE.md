@@ -1,5 +1,7 @@
 # Rentabilité de l'IA — état au 28/11/2026
 
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+
 > Document d'aide à la décision. **Aucun prix, aucun quota, aucun plafond en service n'est modifié.**
 > Chaque chiffre porte son statut : **VÉRIFIÉ** (mesure ou tarif public, source nommée),
 > **HYPOTHÈSE** (estimation à lever), **SIMULATION** (scénario de calcul, pas un résultat commercial).

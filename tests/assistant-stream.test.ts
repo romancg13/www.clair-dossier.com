@@ -109,3 +109,8 @@ test('appel diffusé : texte du premier tour puis étape → effacé ; « reset 
   // Réponse complète : le texte partiel, quel qu'il soit, est remplacé par « done ».
   assert.deepEqual(await call(fakeFetch([bytes(debut + sseFrame('reset', {}) + sseFrame('step', { label: 'Lecture des échéances' }) + sseFrame('delta', { text: 'Voi' }) + sseFrame('done', REPLY))]).impl), { kind: 'reply', reply: REPLY });
 });
+
+test('appel diffusé : erreur annoncée par le serveur avant tout texte = refus avec son code, donc aucun second appel', async () => {
+  const flux = sseFrame('step', { label: 'Recherche dans le dossier' }) + sseFrame('error', { error: 'moteur_occupe' });
+  assert.deepEqual(await call(fakeFetch([bytes(flux)]).impl), { kind: 'refused', code: 'moteur_occupe' });
+});

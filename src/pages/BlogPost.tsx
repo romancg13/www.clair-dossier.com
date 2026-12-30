@@ -1,8 +1,10 @@
 import { Link, useParams } from 'react-router-dom';
-import { Seo, breadcrumbSchema } from '../lib/seo';
+import { Seo, breadcrumbSchema, canonicalUrl } from '../lib/seo';
 import { Reveal } from '../components/primitives/Reveal';
 import { getPostBySlug, getRelatedPosts, type BlogContentBlock } from '../data/blog';
+import { blockTexts } from '../data/blog/reading';
 import { authors } from '../data/authors';
+import { DataTable } from '../components/ui/DataTable';
 import { ArrowRightIcon } from '../components/icons';
 import { NotFound } from './NotFound';
 import { JournalIllustration } from '../components/journal/JournalIllustration';
@@ -22,11 +24,7 @@ export function BlogPost() {
 
   // Rough word count for the body — used by Article schema for GEO citation.
   const wordCount = post.content
-    .flatMap((b) => {
-      if (b.type === 'p' || b.type === 'h2' || b.type === 'h3' || b.type === 'quote' || b.type === 'callout') return [b.text];
-      if (b.type === 'list') return b.items;
-      return [];
-    })
+    .flatMap(blockTexts)
     .join(' ')
     .split(/\s+/)
     .filter(Boolean).length;
@@ -56,12 +54,11 @@ export function BlogPost() {
       url: 'https://www.clair-dossier.com/',
       logo: { '@type': 'ImageObject', url: 'https://www.clair-dossier.com/icon-512.png' },
     },
-    mainEntityOfPage: `https://www.clair-dossier.com/blog/${post.slug}`,
+    mainEntityOfPage: canonicalUrl(`/blog/${post.slug}`),
     keywords: post.tags.join(', '),
   };
 
-  // FAQ en données structurées seulement pour les articles sourcés (révisés).
-  const faqSchema = post.faq && post.sources?.length
+  const faqSchema = post.faq
     ? {
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
@@ -100,7 +97,7 @@ export function BlogPost() {
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-3 text-xs text-slate-500 sm:px-8 lg:px-12">
           <Link to="/" className="hover:text-navy-900">Accueil</Link>
           <span className="text-slate-300">/</span>
-          <Link to="/blog" className="hover:text-navy-900">Journal</Link>
+          <Link to="/blog/" className="hover:text-navy-900">Journal</Link>
           <span className="text-slate-300">/</span>
           <span className="line-clamp-1 text-navy-900">{post.title}</span>
         </div>
@@ -217,6 +214,31 @@ export function BlogPost() {
         </div>
       </article>
 
+      {/* Suite logique de la lecture : voir le parcours, puis en parler. */}
+      <section aria-labelledby="suite-titre" className="border-t hairline bg-cream-50">
+        <div className="mx-auto max-w-3xl px-5 py-14 sm:px-8 lg:px-12">
+          <h2 id="suite-titre" className="font-display text-2xl font-semibold text-navy-900 sm:text-3xl">
+            Voir un dossier organisé, du dépôt à la transmission
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-500">
+            La démonstration en ligne suit un dossier fictif, sans inscription. Pour parler de vos propres dossiers,
+            réservez un échange de 30 minutes.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
+            <Link
+              to="/rendez-vous/"
+              className="inline-flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 text-sm font-semibold text-navy-900 shadow-gold"
+            >
+              Réserver une démonstration
+              <ArrowRightIcon width={14} height={14} strokeWidth={2} />
+            </Link>
+            <Link to="/#demonstration" className="border-b hairline-gold py-1 text-sm font-medium text-navy-900 hover:text-gold-700">
+              Voir la démonstration en ligne
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Related */}
       {related.length > 0 && (
         <Reveal as="section" className="border-t hairline bg-cream-100/40">
@@ -228,7 +250,7 @@ export function BlogPost() {
               {related.map((p) => (
                 <Link
                   key={p.slug}
-                  to={`/blog/${p.slug}`}
+                  to={`/blog/${p.slug}/`}
                   className="group flex flex-col rounded-2xl border hairline bg-white p-6 transition-colors duration-300 hover:border-gold-500"
                 >
                   <p className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-gold-700">
@@ -310,6 +332,26 @@ function ContentBlock({ block }: { block: BlogContentBlock }) {
           </p>
           <p className="mt-2 font-display text-lg italic leading-snug sm:text-xl">{block.text}</p>
         </aside>
+      );
+    }
+    case 'table':
+      return <DataTable caption={block.caption} head={block.head} rows={block.rows} />;
+    case 'links': {
+      const className = 'border-b hairline-gold font-medium text-navy-900 hover:text-gold-700';
+      return (
+        <ul className="my-6 space-y-3 border-l-2 border-gold-500/40 pl-6">
+          {block.items.map((l) => (
+            <li key={l.to}>
+              {/* Une adresse sans barre finale est un fichier : téléchargement, hors routeur. */}
+              {l.to.endsWith('/') ? (
+                <Link to={l.to} className={className}>{l.label}</Link>
+              ) : (
+                <a href={l.to} download className={className}>{l.label}</a>
+              )}{' '}
+              : {l.text}
+            </li>
+          ))}
+        </ul>
       );
     }
     default:

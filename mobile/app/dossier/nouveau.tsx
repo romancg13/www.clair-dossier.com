@@ -25,6 +25,7 @@ import { ScreenHeader } from '../../src/features/ScreenHeader';
 import { ChoiceGroup } from '../../src/features/ChoiceGroup';
 import { Banner, Button, Card, Input, ProgressBar, Screen, SectionHeader, Text } from '../../src/ui';
 import { useAuth } from '../../src/lib/auth';
+import { CreationRefusee } from '../../src/data/creation';
 import { createDossier } from '../../src/data/dossiers';
 import { qk } from '../../src/lib/query';
 import { formatDate } from '../../src/lib/format';
@@ -77,7 +78,7 @@ export default function NouveauDossier() {
       router.replace(`/dossier/${id}`);
     } catch (e) {
       setBusy(false);
-      setError(userMessage(e, "Le dossier n'a pas pu être créé."));
+      setError(e instanceof CreationRefusee ? e.message : userMessage(e, "Le dossier n'a pas pu être créé."));
     }
   };
 

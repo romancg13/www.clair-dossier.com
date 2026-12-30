@@ -7,6 +7,13 @@
  * 20260915150000, 20260916120000, 20260917120000, 20260918100000 NON
  * appliquées ; seule la fonction notify-lead est déployée. Une fonction
  * écrite n'est pas un service activé : elle reste en « partiel ».
+ * Le 2026-12-28, trois points seulement ont été revus contre le site en ligne :
+ * mesure d'audience, démonstration de l'accueil, analyse automatique (arrêtée dans l’offre hébergée le 30/12/2026).
+ * Chacun porte sa date ; la date générale attend une revue complète de la liste.
+ * Le 2026-12-30 : fin de l'envoi des pièces à une IA externe (migration 20261230100000). Seules les lignes
+ * sur l'analyse, l'installation sur site, les équipes et l'assistance ont été revues ; chacune porte sa date.
+ * Équipes, droits, journal et assistance (migrations 20261230110000 et 20261230120000) sont « opérationnels » :
+ * ces migrations sont installées en production dans la même fenêtre que ce site, jamais après lui.
  *
  * Règles de tenue :
  *  - toute évolution du produit met à jour cette liste ET la date ;
@@ -40,7 +47,7 @@ export const operational: ProductStatusEntry[] = [
   {
     label: 'Dépôt de pièces dans un espace privé',
     detail:
-      'Stockage dans un bucket privé, accès par liens temporaires signés, isolation par compte appliquée en base (Row Level Security).',
+      'Stockage dans un bucket privé, droit vérifié à chaque ouverture, isolation par compte appliquée en base (Row Level Security).',
     verification: '/fonctionnalites/depot-de-pieces',
   },
   {
@@ -61,21 +68,39 @@ export const operational: ProductStatusEntry[] = [
     verification: '/fonctionnalites/recapitulatif-transmission',
   },
   {
-    label: 'Transmission déclenchée par vous, jamais automatique',
+    label: 'Équipes et droits par dossier',
     detail:
-      'Le dossier validé est enregistré dans votre compte ; rien n’est envoyé par e-mail ou WhatsApp. Vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix. L’équipe reçoit une notification interne, sans pièce ni contenu de dossier. Aucune lecture automatique des pièces sans votre acceptation expresse (CGV, art. 6).',
-    verification: '/fonctionnalites/transmission-validee · /cgv',
+      'Vous invitez des collaborateurs et créez des équipes dans « Mon compte ». Vous accordez les droits dossier par dossier : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer. Sans droit, l’accès est refusé ; un retrait vaut dès la requête suivante. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (Droits d’accès)',
   },
   {
-    label: 'Remise de documents de travail par l’équipe',
+    label: 'Assistance avec votre accord et journal des accès',
     detail:
-      'L’équipe ClairDossier peut déposer des documents de travail dans un dossier ; le client les consulte et les télécharge, y compris en téléchargement groupé.',
+      'Par défaut, l’équipe ClairDossier ne voit qu’un suivi sans contenu. L’assistance consulte un dossier avec votre accord : une personne nommée, un motif, des dossiers choisis, 48 heures au plus. Ses consultations sont inscrites à votre journal, avec les pièces ouvertes par vos collaborateurs. ClairDossier administre toutefois l’infrastructure hébergée : une intervention technique exceptionnelle reste possible hors de l’application. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (Assistance)',
+  },
+  {
+    label: 'Transmission déclenchée par vous, jamais automatique',
+    detail:
+      'Le dossier validé est enregistré dans votre compte ; rien n’est envoyé par e-mail ou WhatsApp. Vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix. L’équipe reçoit une notification interne, sans pièce ni contenu de dossier. Aucune pièce n’est envoyée à une intelligence artificielle externe.',
+    verification: '/fonctionnalites/transmission-validee · /cgv',
   },
   {
     label: 'Abonnements par Stripe (7 formules)',
     detail:
       'Paiement par liens Stripe hébergés, en mensuel ou annuel (−10 %). Aucune donnée bancaire ne transite par nos serveurs.',
     verification: '/tarifs',
+  },
+  {
+    label: 'Démonstration du parcours en ligne (dossier fictif)',
+    detail:
+      'L’accueil montre les cinq étapes du parcours sur un dossier fictif, sans inscription. Une démonstration accompagnée de 30 minutes se réserve sur /rendez-vous. (Constaté le 28 décembre 2026.)',
+    verification: '/',
+  },
+  {
+    label: 'Mesure d’audience sans cookie',
+    detail: 'Active sur les pages publiques, sans cookie ni bandeau. Les espaces privés ne sont pas mesurés. (Constaté le 28 décembre 2026.)',
+    verification: '/cookies',
   },
   {
     label: 'Pages publiques lisibles par les moteurs et les IA',
@@ -112,9 +137,16 @@ export const partial: ProductStatusEntry[] = [
       'La fonction serveur de suppression est écrite, mais pas déployée à ce jour. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
   },
   {
-    label: 'Mesure d’audience sans cookie',
+    label: 'Installation sur les serveurs du client, avec moteur d’analyse local',
     detail:
-      'Intégration prête (aucun cookie, aucun bandeau nécessaire) ; inactive tant que le compte de mesure n’est pas ouvert.',
+      'Distribution installable, mise en service au cas par cas. Les pièces y sont conservées et analysées sur les serveurs du client. Les documents générés citent leurs sources et restent à vérifier. Aucune mise en service chez un client n’est annoncée à ce jour. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (La confidentialité de vos données)',
+  },
+  {
+    label: 'Analyse automatique dans l’offre hébergée : arrêtée',
+    detail:
+      'Depuis le 30 décembre 2026, aucune pièce n’est envoyée à une intelligence artificielle externe et aucune nouvelle analyse n’est lancée. Les dossiers et les résultats déjà produits restent accessibles. (Ligne revue le 30 décembre 2026 ; elle remplace la phase pilote.)',
+    verification: '/cgv (information placée avant l’article 6)',
   },
 ];
 
@@ -132,10 +164,6 @@ export const planned: ProductStatusEntry[] = [
     label: 'Validation par un professionnel du droit (option)',
     detail:
       'Mentionnée dans certaines descriptions : non disponible à ce jour. C’est vous qui constituez et validez votre dossier ; le cadrage de cette option est en cours d’arbitrage.',
-  },
-  {
-    label: 'Démonstration produit interactive en ligne',
-    detail: 'En attendant : démonstration accompagnée sur rendez-vous (/rendez-vous).',
   },
 ];
 

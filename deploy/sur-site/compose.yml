@@ -1,0 +1,249 @@
+# ClairDossier sur les serveurs du client. Ne pas lancer à la main : passer par installer.sh, puis outils/compose.sh.
+#
+# Réseau : tout est « internal » sauf « entree », seul réseau de la façade à publier un port. « entree » n'a
+# ni traduction d'adresse ni résolution de noms externes, et le pare-feu du serveur y jette toute connexion ouverte
+# par la façade : elle répond aux postes, elle n'appelle personne. Aucun service qui lit, stocke ou analyse une pièce n'est relié à « entree ».
+# Images : jamais téléchargées ici (pull_policy: never). Elles viennent du lot, vérifié par ses empreintes.
+name: ${CD_PROJET:-clairdossier}
+
+x-commun: &commun
+  restart: unless-stopped
+  pull_policy: never
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 512
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  facade:
+    <<: *commun
+    image: clairdossier/facade:${CD_VERSION:?}
+    user: "1000:1000"
+    networks: [entree, relais, fonctions]
+    dns: ["127.0.0.1"]
+    ports: ["${CD_ECOUTE:-0.0.0.0}:${CD_PORT:-443}:8443"]
+    mem_limit: 256m
+    environment:
+      CD_NOM: ${CD_NOM:?}
+      CD_TLS: ${CD_TLS:?}
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /tmp
+    volumes:
+      - ./facade/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CD_INSTANCE:?}/application:/srv/application:ro
+      - ${CD_INSTANCE:?}/secrets/tls:/tls:ro
+      - ${CD_INSTANCE:?}/donnees/facade:/data
+    tmpfs: ["/tmp:size=16m"]
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/sante"], interval: 10s, timeout: 5s, retries: 6 }
+
+  base:
+    <<: *commun
+    image: clairdossier/base:${CD_VERSION:?}
+    user: "100:101"
+    networks: [base]
+    shm_size: 256m
+    mem_limit: ${CD_MEM_BASE:-2g}
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PASSWORD: ${CD_MDP_BASE:?}
+      PGPASSWORD: ${CD_MDP_BASE:?}
+    # Bibliothèques préchargées : liste de l'image, sans pg_net (aucun appel réseau depuis la base).
+    # Journaux sans valeurs : ni requête fautive, ni détail d'erreur.
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - shared_preload_libraries=pg_stat_statements,pgaudit,plpgsql,plpgsql_check,pg_cron,pgsodium,auto_explain,plan_filter,supabase_vault
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - auto_explain.log_min_duration=-1
+      - -c
+      - cron.log_run=off
+      - -c
+      - cron.log_statement=off
+    volumes:
+      - ${CD_INSTANCE:?}/donnees/base:/var/lib/postgresql/data
+      - ./sql/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ${CD_INSTANCE:?}/secrets/cle-base:/etc/postgresql-custom/pgsodium_root.key:ro
+    tmpfs: ["/tmp:size=64m", "/var/run/postgresql:uid=100,gid=101,mode=0775,size=8m"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"], interval: 5s, timeout: 5s, retries: 24 }
+
+  auth:
+    <<: *commun
+    image: clairdossier/auth:${CD_VERSION:?}
+    networks: [relais, base]
+    mem_limit: 256m
+    depends_on: { base: { condition: service_healthy } }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: ${CD_ADRESSE:?}/auth/v1
+      GOTRUE_SITE_URL: ${CD_ADRESSE:?}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${CD_MDP_AUTH:?}@base:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: "10"
+      GOTRUE_JWT_SECRET: ${CD_JWT:?}
+      GOTRUE_JWT_ISSUER: ${CD_ADRESSE:?}/auth/v1
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      # Un compte désactivé garde au plus dix minutes d'accès ; un droit retiré, lui, cesse à la requête suivante.
+      GOTRUE_JWT_EXP: "600"
+      # Inscription publique fermée : les comptes sont créés par outils/compte.sh.
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_PASSWORD_MIN_LENGTH: "12"
+      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For
+      GOTRUE_LOG_LEVEL: warn
+    healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9999/health"], interval: 5s, timeout: 5s, retries: 24 }
+
+  api:
+    <<: *commun
+    image: clairdossier/api:${CD_VERSION:?}
+    networks: [relais, base]
+    mem_limit: 512m
+    depends_on: { base: { condition: service_healthy } }
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${CD_MDP_API:?}@base:5432/postgres
+      # « public » seulement : pas de graphql_public.
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_JWT_SECRET: ${CD_JWT:?}
+      PGRST_JWT_AUD: authenticated
+      PGRST_LOG_LEVEL: crit
+      PGRST_ADMIN_SERVER_PORT: "3001"
+      PGRST_ADMIN_SERVER_HOST: 127.0.0.1
+    healthcheck: { test: ["CMD", "postgrest", "--ready"], interval: 5s, timeout: 5s, retries: 24 }
+
+  stockage:
+    <<: *commun
+    image: clairdossier/stockage:${CD_VERSION:?}
+    user: "1000:1000"
+    networks: [relais, base]
+    mem_limit: 768m
+    depends_on: { base: { condition: service_healthy } }
+    environment:
+      ANON_KEY: ${CD_CLE_PUBLIQUE:?}
+      SERVICE_KEY: ${CD_CLE_SERVICE:?}
+      AUTH_JWT_SECRET: ${CD_JWT:?}
+      DATABASE_URL: postgres://supabase_storage_admin:${CD_MDP_STOCKAGE:?}@base:5432/postgres
+      STORAGE_PUBLIC_URL: ${CD_ADRESSE:?}/storage/v1
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      GLOBAL_S3_BUCKET: fichiers
+      TENANT_ID: local
+      REGION: local
+      FILE_SIZE_LIMIT: "52428800"
+      S3_PROTOCOL_ENABLED: "false"
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+      ICEBERG_ENABLED: "false"
+      VECTOR_ENABLED: "false"
+      TRACING_ENABLED: "false"
+      LOGFLARE_ENABLED: "false"
+      PROMETHEUS_METRICS_ENABLED: "false"
+      OTEL_METRICS_ENABLED: "false"
+      WEBHOOKS_ENABLED: "false"
+      LOG_LEVEL: error
+    volumes: ["${CD_INSTANCE:?}/donnees/fichiers:/var/lib/storage"]
+    tmpfs: ["/tmp:size=128m"]
+    healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5000/status"], interval: 5s, timeout: 5s, retries: 24 }
+
+  fonctions:
+    <<: *commun
+    image: clairdossier/fonctions:${CD_VERSION:?}
+    networks: [fonctions, ordonnancement, lecture, analyse]
+    mem_limit: ${CD_MEM_FONCTIONS:-1536m}
+    environment: &fonctions
+      INSTALLATION: sur_site
+      SITE_URL: ${CD_ADRESSE:?}
+      SUPABASE_URL: http://facade:8000
+      SUPABASE_ANON_KEY: ${CD_CLE_PUBLIQUE:?}
+      SUPABASE_SERVICE_ROLE_KEY: ${CD_CLE_SERVICE:?}
+      AI_WORKER_TOKEN: ${CD_JETON_MOTEUR:?}
+      MOTEUR_LOCAL_URL: http://moteur:8080
+      MOTEUR_LOCAL_MODELE: ${CD_MODELE_LIBELLE:?}
+      MOTEUR_LOCAL_CONTEXTE: ${CD_CONTEXTE:-16384}
+      OCR_URL: http://ocr:8090
+    tmpfs: ["/tmp:size=64m"]
+    healthcheck: { test: ["CMD", "deno", "eval", "--no-config", "if(!(await fetch('http://127.0.0.1:8000/sante')).ok)Deno.exit(1)"], interval: 30s, timeout: 15s, retries: 6, start_period: 30s, start_interval: 3s }
+
+  ordonnanceur:
+    <<: *commun
+    image: clairdossier/fonctions:${CD_VERSION:?}
+    networks: [ordonnancement]
+    mem_limit: 128m
+    environment: { AI_WORKER_TOKEN: "${CD_JETON_MOTEUR:?}" }
+    command: ["deno", "run", "--no-prompt", "--cached-only", "--allow-env=AI_WORKER_TOKEN", "--allow-net=fonctions:8000", "ordonnanceur.ts"]
+    depends_on: { fonctions: { condition: service_healthy } }
+
+  ocr:
+    <<: *commun
+    image: clairdossier/ocr:${CD_VERSION:?}
+    init: true
+    networks: [lecture]
+    mem_limit: ${CD_MEM_OCR:-1g}
+    cpus: ${CD_CPU_OCR:-2}
+    # Pages rendues en mémoire, effacées avec la requête : aucune copie de pièce sur disque.
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    healthcheck: { test: ["CMD", "python3", "-c", "import urllib.request as u;u.urlopen('http://127.0.0.1:8090/sante',timeout=4)"], interval: 15s, timeout: 6s, retries: 4 }
+
+  moteur:
+    <<: *commun
+    image: clairdossier/moteur:${CD_VERSION:?}
+    user: "1000:1000"
+    networks: [analyse]
+    mem_limit: ${CD_MEM_MOTEUR:?}
+    # --cache-ram 0 : pas de copie des requêtes en mémoire (8 Gio par défaut). --no-slots, --no-ui : ni
+    # consultation des requêtes en cours, ni interface. Aucun outil, aucun serveur MCP, aucun téléchargement.
+    command:
+      - --model
+      - /modeles/${CD_MODELE_FICHIER:?}
+      - --alias
+      - ${CD_MODELE_LIBELLE:?}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "${CD_CONTEXTE:-16384}"
+      - --parallel
+      - "1"
+      - --threads
+      - "${CD_FILS:?}"
+      - --cache-ram
+      - "0"
+      - --offline
+      - --no-ui
+      - --no-slots
+      - --cors-origins
+      - localhost
+      - --log-verbosity
+      - "1"
+    volumes: ["${CD_INSTANCE:?}/modeles:/modeles:ro"]
+    tmpfs: ["/tmp:size=16m"]
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"], interval: 15s, timeout: 10s, retries: 8, start_period: 120s }
+
+networks:
+  # Pont nommé : fermer_facade (commun.sh) y interdit toute connexion ouverte par la façade.
+  entree:
+    driver_opts: { com.docker.network.bridge.enable_ip_masquerade: "false", com.docker.network.bridge.name: "${CD_PROJET:-clairdossier}" }
+  relais: { internal: true }
+  fonctions: { internal: true }
+  ordonnancement: { internal: true }
+  lecture: { internal: true }
+  analyse: { internal: true }
+  base: { internal: true }

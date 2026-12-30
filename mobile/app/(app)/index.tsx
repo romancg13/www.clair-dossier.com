@@ -161,8 +161,8 @@ export default function Accueil() {
           <View style={styles.noteRow}>
             <Icon name="shield" size={18} color={colors.accentStrong} />
             <Text variant="caption" tone="secondary" style={styles.flex}>
-              Vos pièces restent dans un espace privé, isolé par compte. ClairDossier ne procède à aucune lecture
-              ni exploitation automatique de vos documents sans votre acceptation expresse.
+              Vos pièces restent dans un espace privé, isolé par compte. Aucune pièce n'est transmise à une IA
+              externe, et cette application ne lance aucune analyse automatique.
             </Text>
           </View>
         </Card>

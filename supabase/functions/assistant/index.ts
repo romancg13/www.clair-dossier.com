@@ -1,21 +1,19 @@
-// Fonction Edge « assistant » : ClairDossier Intelligence avec modèle, en production.
-// Contrôles, dans l'ordre : identité (jeton), corps, propriété du dossier (RLS), interrupteur
-// et acceptation du compte, abonnement, réglages (clé, plafonds, pause), limite de débit,
-// puis décompte d'une « action » de l'offre (ai_consume_action) juste avant l'appel au modèle.
-// Si l'un manque : 409 « assistant_indisponible » → l'écran garde les règles locales (aucun appel payant).
-// Contexte reconstruit depuis la base sous l'identité du titulaire ; budget réservé avant chaque appel.
-// Corps « stream: true » : mêmes contrôles et mêmes refus en JSON, puis réponse en text/event-stream
-// (« step », « delta », « done » = la réponse JSON habituelle, « error ») ; sans ce champ, rien ne change.
-import Anthropic from 'npm:@anthropic-ai/sdk@1.1.0';
+// Fonction « assistant » : ClairDossier Intelligence avec le moteur LOCAL de l'installation du client.
+// Aucun service d'IA externe : sans installation sur site, sans moteur ou avec une adresse hors du réseau du
+// client, la fonction répond 503 « moteur_absent » et l'écran garde ses règles locales ; « moteur_occupe » = délai dépassé.
+// Contrôles, dans l'ordre : identité (jeton), corps, droit de consulter le dossier, moteur local, pause et
+// abonnement du titulaire, limite de débit, décompte d'une « action » ; le droit est revérifié après la rédaction.
+// Les extraits sont cherchés AVEC LE JETON DE LA PERSONNE : la base n'en rend aucun d'une pièce qu'elle ne peut lire.
+// Corps « stream: true » : mêmes contrôles et mêmes refus en JSON, puis text/event-stream (« step », « done », « error »).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildAttention } from '../_shared/attention.ts';
 import { usableAnalysis, type AnalysisData, type CoverageInfo } from '../_shared/analysis-model.ts';
-import type { Context } from '../_shared/intelligence/core.ts';
-import { answer, publicReply, streamAnswer, type AssistantEvent, type AssistantFinops, type AssistantReply, type LedgerEntry } from '../_shared/intelligence/assistant-model.ts';
-import { ASSISTANT_MESSAGES_PER_HOUR, assistantSettings, modelUsable, parseAssistantRequest } from '../_shared/intelligence/assistant-request.ts';
+import { runAssistant, type Context } from '../_shared/intelligence/core.ts';
+import { MOTEUR_ABSENT, codeEchec, diffuser, moteurLocal, moteurPret, parLesRegles, repondreLocalement, type AssistantReply, type Extrait } from '../_shared/intelligence/assistant-model.ts';
+import { ASSISTANT_MESSAGES_PER_HOUR, originesAdmises, parseAssistantRequest } from '../_shared/intelligence/assistant-request.ts';
 
 const SITE = 'https://www.clair-dossier.com';
-const ALLOWED_ORIGINS = new Set(['https://www.clair-dossier.com', 'https://clair-dossier.com', 'http://localhost:5173', 'http://localhost:4173']);
+const ALLOWED_ORIGINS = originesAdmises(Deno.env.get('SITE_URL'));
 
 function cors(origin: string | null): Record<string, string> {
   return {
@@ -57,111 +55,118 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
   if (!parsed) return reply(400, { error: 'bad_request' });
 
-  // 3. Propriété du dossier (RLS du titulaire) : jamais le dossier d'un autre compte.
-  const { data: dossier } = await caller.from('dossiers').select('id,user_id,title').eq('id', parsed.dossierId).is('deleted_at', null).maybeSingle();
-  if (!dossier || dossier.user_id !== user.id) return reply(404, { error: 'dossier_not_found' });
+  // 3. Droit de consulter ce dossier, sous l'identité de la personne : sans droit, le dossier n'existe pas.
+  const dossierId = parsed.dossierId;
+  const peutConsulter = async (): Promise<boolean> => (await caller.rpc('dossier_droit', { p_dossier: dossierId, p_droit: 'consulter' })).data === true;
+  if (!(await peutConsulter())) return reply(404, { error: 'dossier_not_found' });
+  const [{ data: dossier }, { data: etat }] = await Promise.all([
+    caller.from('dossiers').select('id,title').eq('id', dossierId).is('deleted_at', null).maybeSingle(),
+    caller.rpc('mon_analyse', { p_dossier: dossierId }),
+  ]);
+  const analyse = etat as { mode?: string; titulaire_id?: string; dossier_active?: boolean } | null;
+  if (!dossier || !analyse?.titulaire_id) return reply(404, { error: 'dossier_not_found' });
+  const titulaire = analyse.titulaire_id;
+  const question = parsed.message;
+  const regles = parLesRegles(question);
+
+  // 4. Moteur local : exigé en base ET dans l'environnement. Jamais de repli vers un service externe.
+  const moteur = analyse.mode === 'sur_site' ? moteurLocal((n) => Deno.env.get(n)) : null;
+  if (!moteur || (!regles && !(await moteurPret(moteur)))) return reply(503, { error: MOTEUR_ABSENT });
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const indisponible = (raison: string) => reply(409, { error: 'assistant_indisponible', raison });
 
-  // 4. Interrupteur, acceptation du compte, abonnement, réglages.
-  const settings = assistantSettings((n) => Deno.env.get(n));
-  if (!modelUsable(settings)) return indisponible('reglages');
-  const [{ data: gate }, { data: acc }, { data: sub }] = await Promise.all([
-    admin.rpc('ai_auto_gate_allows', { p_user: user.id }),
-    admin.from('ai_account_settings').select('enabled_at').eq('user_id', user.id).maybeSingle(),
-    admin.rpc('client_subscription_active', { p_user: user.id }),
-  ]);
-  if (gate !== true) return indisponible('ferme');
-  if (!acc?.enabled_at) return indisponible('non_accepte');
+  // 5. Pause du compte ou du dossier, abonnement du titulaire.
+  if (analyse.dossier_active !== true) return indisponible('pause');
+  const { data: sub } = await admin.rpc('client_subscription_active', { p_user: titulaire });
   if (sub !== true) return indisponible('abonnement');
 
-  // 5. Limite de débit par compte.
-  // Compte les appels au modèle de l'heure (jusqu'à 4 par message). Erreur de lecture = refus (jamais ouvert par défaut).
+  // 6. Contexte depuis la base, sous l'identité de la personne.
+  const [a, pieces, deadlines, prefs] = await Promise.all([
+    caller.from('ai_analyses').select('coverage,data').eq('dossier_id', dossierId).order('revision', { ascending: false }).limit(1).maybeSingle(),
+    caller.from('dossier_documents').select('id,file_name,file_path').eq('dossier_id', dossierId).eq('kind', 'piece').is('deleted_at', null).order('created_at').limit(1000),
+    caller.from('dossier_deadlines').select('title,due_date,priority,done,ai_key').eq('dossier_id', dossierId).limit(1000),
+    caller.from('assistant_preferences').select('body').eq('user_id', user.id).limit(12),
+  ]);
+  const pieceList = (pieces.data ?? []) as { id: string; file_name: string; file_path: string }[];
+  const t = today();
+
+  // 7. Historique privé (deux tours), sous l'identité de la personne.
+  const enregistrer = async (r: AssistantReply) => {
+    await caller.from('assistant_turns').insert([
+      { user_id: user.id, dossier_id: dossierId, author: 'vous', body: question.slice(0, 4000) },
+      { user_id: user.id, dossier_id: dossierId, author: 'ia', body: (r.text || '…').slice(0, 4000) },
+    ]);
+    return r;
+  };
+
+  // 8. Refus, brouillon, rappel, document ou vue d'ensemble : règles sur l'analyse enregistrée, aucun appel au moteur.
+  if (regles) {
+    const row = a.data as { coverage: CoverageInfo; data: unknown } | null;
+    const usable: AnalysisData | null = usableAnalysis(row?.data);
+    const ctx: Context = {
+      title: dossier.title ?? 'Dossier',
+      today: t,
+      analysis: usable,
+      pieces: pieceList,
+      attention: row && usable?.summary_short
+        ? buildAttention({ analysis: usable, coverage: row.coverage, today: t, documentNames: Object.fromEntries(pieceList.map((p) => [p.id, p.file_name])), deadlines: (deadlines.data ?? []) as never })
+        : null,
+      available: parsed.available,
+      processing: null,
+      rights: { owner: true, assistant: true, automations: true },
+    };
+    return reply(200, await enregistrer({ ...runAssistant(question, ctx), mode: 'regles' }));
+  }
+
+  // 9. Limite de débit par personne. Erreur de lecture = refus (jamais ouvert par défaut).
   const { count, error: ce } = await admin.from('assistant_usage').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', new Date(Date.now() - 3600_000).toISOString());
   if (ce) return indisponible('debit');
   if ((count ?? 0) >= ASSISTANT_MESSAGES_PER_HOUR) return reply(429, { error: 'trop_de_demandes' });
 
-  // 6. Contexte depuis la base, sous l'identité du titulaire.
-  const [s, a, pieces, deadlines, turns, prefs] = await Promise.all([
-    caller.from('dossier_ai_settings').select('enabled_at').eq('dossier_id', dossier.id).maybeSingle(),
-    caller.from('ai_analyses').select('coverage,data').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle(),
-    caller.from('dossier_documents').select('id,file_name').eq('dossier_id', dossier.id).eq('kind', 'piece').is('deleted_at', null).order('created_at').limit(500),
-    caller.from('dossier_deadlines').select('title,due_date,priority,done,ai_key').eq('dossier_id', dossier.id).limit(1000),
-    caller.from('assistant_turns').select('author,body').eq('dossier_id', dossier.id).order('created_at', { ascending: false }).limit(6),
-    caller.from('assistant_preferences').select('body').limit(12),
-  ]);
-  // L'analyse n'est transmise au modèle que si l'analyse est activée sur CE dossier.
-  const row = s.data?.enabled_at ? (a.data as { coverage: CoverageInfo; data: unknown } | null) : null;
-  const usable = usableAnalysis(row?.data);
-  const analysis: { coverage: CoverageInfo; data: AnalysisData } | null = row && usable ? { coverage: row.coverage, data: usable } : null;
-  const pieceList = ((pieces.data ?? []) as { id: string; file_name: string }[]);
-  const t = today();
-  const ctx: Context = {
-    title: dossier.title ?? 'Dossier',
-    today: t,
-    analysis: analysis?.data ?? null,
-    pieces: pieceList,
-    attention: analysis?.data?.summary_short
-      ? buildAttention({ analysis: analysis.data, coverage: analysis.coverage, today: t, documentNames: Object.fromEntries(pieceList.map((p) => [p.id, p.file_name])), deadlines: (deadlines.data ?? []) as never })
-      : null,
-    available: parsed.available,
-    processing: null,
-    rights: { owner: true, assistant: true, automations: true },
-  };
-  const history = ((turns.data ?? []) as { author: 'vous' | 'ia'; body: string }[]).reverse().map((h) => ({ from: h.author, text: h.body }));
+  // 10. Extraits retrouvés sous les droits de la personne (fonction SQL « security invoker »).
+  const { data: trouves, error: re } = await caller.rpc('rechercher_pieces', { p_question: question, p_dossier: dossierId, p_limite: 8 });
+  if (re) return indisponible('recherche');
 
-  // 7. Comptabilité en base (micro-USD) : réservation avant appel, réconciliation, journal sans contenu.
-  const finops: AssistantFinops = {
-    reserve: async (userId, micro) => {
-      const { data } = await admin.rpc('assistant_reserve', { p_user: userId, p_micro: micro, p_cap_global_micro: settings.capGlobalMicro, p_cap_user_micro: settings.capUserMicro });
-      return data === true;
-    },
-    settle: async (userId, reserved, actual) => {
-      await admin.rpc('assistant_settle', { p_user: userId, p_reserved_micro: reserved, p_actual_micro: actual });
-    },
-    record: async (e: LedgerEntry) => {
-      await admin.from('assistant_usage').insert({
-        user_id: e.user_id, dossier_id: dossier.id, feature: e.feature, model: e.model, input_tokens: e.input_tokens, output_tokens: e.output_tokens,
-        cache_read_tokens: e.cache_read_tokens, cache_write_tokens: e.cache_write_tokens, estimated_micro: e.estimated_micro_usd,
-        actual_micro: e.actual_micro_usd, duration_ms: e.duration_ms, status: e.status,
-      });
-    },
-  };
-
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') ?? '', maxRetries: 1 });
-  const question = parsed.message;
-  const run = (onEvent?: (e: AssistantEvent) => void) =>
-    answer({ client, models: settings.models, finops, now: () => new Date() }, user.id, question, ctx, history, {
-      preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
-      onEvent,
-    });
-
-  // 8. Actions de l'offre (migration 20261118) : une question = une action, décomptée et journalisée
-  //    en un seul appel, après tous les contrôles et avant tout appel payant. Quota épuisé ou nul,
-  //    ou décompte illisible : refus (jamais ouvert par défaut) — l'écran garde les règles locales.
-  //    Même refus en JSON pour la réponse diffusée.
-  const { data: action, error: actionError } = await admin.rpc('ai_consume_action', { p_user: user.id, p_dossier: dossier.id, p_kind: 'question' });
+  // 11. Une question = une action de l'offre du titulaire, décomptée avant l'appel. Quota épuisé ou illisible : refus.
+  const { data: action, error: actionError } = await admin.rpc('ai_consume_action', { p_user: titulaire, p_dossier: dossierId, p_kind: 'question' });
   if (actionError || action !== true) return indisponible('actions');
+  // Journal sans contenu, écrit AVANT l'appel : des demandes simultanées comptent dans la limite de débit.
+  const { data: ligne, error: le } = await admin.from('assistant_usage').insert({ user_id: user.id, dossier_id: dossierId, model: moteur.modele, status: 'ok' }).select('id').single();
+  if (le) return indisponible('debit');
 
-  // 9. Historique privé (deux tours), sous l'identité du titulaire.
-  //    L'identifiant du modèle reste côté serveur (journal assistant_usage).
-  const finish = async (r: AssistantReply) => {
-    await caller.from('assistant_turns').insert([
-      { user_id: user.id, dossier_id: dossier.id, author: 'vous', body: question.slice(0, 4000) },
-      { user_id: user.id, dossier_id: dossier.id, author: 'ia', body: (r.text || '…').slice(0, 4000) },
-    ]);
-    return publicReply(r);
+  const travail = async (): Promise<AssistantReply> => {
+    const debut = Date.now();
+    const noter = (suite: Record<string, unknown>) => admin.from('assistant_usage').update({ duration_ms: Date.now() - debut, ...suite }).eq('id', ligne.id);
+    let r: Awaited<ReturnType<typeof repondreLocalement>>;
+    try {
+      r = await repondreLocalement({
+        moteur,
+        question,
+        dossierId,
+        aujourdhui: t,
+        extraits: (trouves ?? []) as Extrait[],
+        noms: new Map(pieceList.map((p) => [p.id, p.file_name])),
+        fichiers: new Map(pieceList.map((p) => [p.id, p.file_path])),
+        preferences: ((prefs.data ?? []) as { body: string }[]).map((p) => p.body),
+        balise: crypto.randomUUID().replace(/-/g, '').slice(0, 16),
+      });
+    } catch (e) {
+      await noter({ status: 'erreur' });
+      throw new Error(codeEchec(e)); // délai dépassé = « moteur_occupe », sinon « moteur_absent »
+    }
+    await noter({ input_tokens: r.jetons.entree, output_tokens: r.jetons.sortie });
+    // Droit revérifié APRÈS la rédaction : retiré entre-temps, rien n'est rendu ni enregistré.
+    if (!(await peutConsulter())) throw new Error('dossier_not_found');
+    return enregistrer(r.reponse);
   };
-  if (!parsed.stream) return reply(200, await finish(await run()));
-
-  // 10. Réponse diffusée (« stream: true ») : même travail et même fin (règlement, historique), client présent ou parti.
-  return streamAnswer({
-    run,
-    finish,
-    json: (publique) => reply(200, publique),
-    headers,
+  if (parsed.stream)
     // deno-lint-ignore no-explicit-any
-    keepAlive: (work) => (globalThis as any).EdgeRuntime?.waitUntil?.(work),
-  });
+    return diffuser({ etape: 'Recherche dans le dossier', travail, headers, keepAlive: (work) => (globalThis as any).EdgeRuntime?.waitUntil?.(work) });
+  try {
+    return reply(200, await travail());
+  } catch (e) {
+    const error = codeEchec(e);
+    return reply(error === 'dossier_not_found' ? 404 : 503, { error });
+  }
 });

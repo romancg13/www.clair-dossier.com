@@ -29,8 +29,7 @@ export function RecetteConnexion() {
   const go = async () => {
     const m = await refresh();
     const dest = next ?? (m?.abonnement?.active ? '/compte' : '/tarifs');
-    if (dest.startsWith('/oauth/')) window.location.assign(dest);
-    else nav(dest, { replace: true });
+    nav(dest, { replace: true });
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -171,11 +170,11 @@ export function RecetteCompte() {
       <Preferences />
       <InstallApp />
       <details className="mt-4 rounded-2xl border border-cream-200 bg-white p-5">
-        <summary className="cursor-pointer text-[15px] font-medium text-navy-900">Suivi depuis ChatGPT ou Claude (lecture seule)</summary>
-        <p className="mt-3 text-[14px] text-slate-500">Adresse du serveur : <code className="rounded bg-cream-100 px-1.5 py-0.5">{window.location.origin}/mcp</code>. Accès en lecture seule à l’état de vos dossiers, sans les pièces ; vous l’autorisez à la première connexion et pouvez le retirer ici.</p>
+        <summary className="cursor-pointer text-[15px] font-medium text-navy-900">Applications externes : accès fermé</summary>
+        <p className="mt-3 text-[14px] text-slate-500">Aucune application ni IA externe ne peut plus lire l’état de vos dossiers. Les anciennes connexions ci-dessous n’ouvrent plus aucun accès ; vous pouvez les retirer.</p>
         <ul className="mt-3 space-y-2">
           {conns.map((c) => <li key={c.client_id} className="flex items-center justify-between gap-3 text-[14px]"><span>{c.nom} — depuis le {frDate(c.depuis)}</span><Secondary onClick={async () => { await api(`/api/connexions/${c.client_id}`, { method: 'DELETE' }); setConns(conns.filter((x) => x.client_id !== c.client_id)); }}>Retirer</Secondary></li>)}
-          {!conns.length && <li className="text-[14px] text-slate-500">Aucune application connectée.</li>}
+          {!conns.length && <li className="text-[14px] text-slate-500">Aucune ancienne connexion.</li>}
         </ul>
       </details>
       <p className="mt-6 flex flex-wrap gap-4 text-[14px]"><Link to="/boite" className="underline decoration-gold-500">Boîte de recette (notifications)</Link>{moi?.user?.role === 'admin' && <Link to="/admin" className="underline decoration-gold-500">Exceptions</Link>}<button type="button" className="underline decoration-gold-500" onClick={async () => { await api('/api/auth/deconnexion', { body: {} }); window.location.assign('/'); }}>Se déconnecter</button></p>
@@ -275,7 +274,7 @@ export function RecetteAdmin() {
   const [x, setX] = useState<{ alertes: { code: string; at: string; meta: Record<string, unknown> }[]; travaux_en_echec: { id: string; kind: string; dossier: string; tentatives: number; erreur: string | null }[]; file: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => void api<NonNullable<typeof x>>('/api/admin/exceptions').then(setX).catch((e) => setErr(e instanceof ApiError ? e.message : 'Accès refusé.')), []);
-  type Ia = { couts: { mois: string; plafond_usd: number; depense_usd: number; reserve_usd: number; seuil: string; appels: number; par_modele: Record<string, { appels: number; usd: number }>; par_fonction: Record<string, { appels: number; usd: number }> } | null; sante: { configure: boolean; authentifie?: boolean; cause?: string; modeles_accessibles?: string[]; modeles_absents?: string[] } };
+  type Ia = { couts: { mois: string; plafond_usd: number; depense_usd: number; reserve_usd: number; seuil: string; appels: number; par_modele: Record<string, { appels: number; usd: number }>; par_fonction: Record<string, { appels: number; usd: number }> } | null };
   const [ia, setIa] = useState<Ia | null>(null);
   useEffect(() => void api<Ia>('/api/admin/ia').then(setIa).catch(() => setIa(null)), []);
   return (
@@ -287,13 +286,7 @@ export function RecetteAdmin() {
       {ia && (
         <section className="mt-6 rounded-2xl border border-cream-200 bg-white p-5 text-[14px] text-navy-900">
           <h2 className="text-[18px] font-semibold">Coûts IA du mois</h2>
-          {!ia.sante.configure ? (
-            <p className="mt-2 text-slate-500">Aucune clé d’API dans le coffre de la recette : l’assistant et la lecture fonctionnent par règles, coût nul.</p>
-          ) : ia.sante.authentifie === false ? (
-            <p className="mt-2 font-semibold text-red-700">Fournisseur IA : {ia.sante.cause}. Les traitements se replient sur les règles.</p>
-          ) : (
-            <p className="mt-2 text-slate-500">Fournisseur joignable · modèles : {(ia.sante.modeles_accessibles ?? []).join(', ') || '—'}{ia.sante.modeles_absents?.length ? ` · indisponibles : ${ia.sante.modeles_absents.join(', ')}` : ''}</p>
-          )}
+          <p className="mt-2 text-slate-500">Aucun moteur d’IA sur la recette : l’assistant et la lecture fonctionnent par règles, coût nul. Les montants ci-dessous sont l’historique des appels passés.</p>
           {ia.couts && (
             <>
               <p className="mt-2">

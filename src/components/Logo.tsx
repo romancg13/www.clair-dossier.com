@@ -8,7 +8,7 @@ import symbole94 from '../assets/brand/logo-symbole-clair-94.webp';
 import symbole141 from '../assets/brand/logo-symbole-clair-141.webp';
 
 // Logo officiel détouré (fond transparent, déclinaison pour fonds clairs : bleu nuit + or).
-// Symbole seul sous 300 px de large. Kit complet et méthode d'extraction : docs/marque/.
+// Symbole seul sous 300 px de large. Hauteur en pixels : une image ne suit pas l'agrandissement du texte. Kit complet et méthode d'extraction : docs/marque/.
 export function Logo() {
   return (
     <Link to="/" aria-label="ClairDossier, accueil" className="inline-flex shrink-0 rounded-sm">
@@ -28,7 +28,7 @@ export function Logo() {
           height={44}
           alt="ClairDossier"
           decoding="async"
-          className="h-9 w-auto sm:h-11"
+          className="h-[36px] w-auto sm:h-[44px]"
         />
       </picture>
     </Link>

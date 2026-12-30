@@ -1,5 +1,13 @@
 # Contrat de sous-traitance (DPA) — PROJET à valider
 
+> **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
+> hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
+> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+>
+> Les § 1, 2, 3 et 5 ci-dessous ont été corrigés à cette date (l'ancien texte reste dans Git). Le projet couvre l'offre
+> hébergée. Une installation sur site demande un contrat distinct et une annexe pour l'assistance autorisée.
+
 **Statut : projet rédigé le 26/11/2026 à partir de l'article 28 du RGPD et des faits vérifiés dans le dépôt.
 Rien n'est publié. À relire par un avocat avant toute signature. Les mentions « À CONFIRMER » sont des faits
 que ClairDossier doit établir (contrat fournisseur, région d'hébergement) : aucune n'a été supposée.**
@@ -19,9 +27,9 @@ art. 33-34 (violations), art. 44 et suivants (transferts). À vérifier sur EUR-
 
 | Élément | Contenu |
 |---|---|
-| Objet | Hébergement, organisation et, sur activation expresse du Client, analyse automatique des pièces déposées dans ses dossiers |
+| Objet | Hébergement et organisation des dossiers et des pièces du Client ; conservation des documents de travail déjà produits. Aucune analyse par intelligence artificielle dans l'offre hébergée |
 | Durée | Durée de l'abonnement, puis restitution ou suppression (§ 9) |
-| Nature | Stockage, structuration, consultation, extraction de texte, génération de documents de travail, notifications |
+| Nature | Stockage, structuration, consultation, notifications |
 | Finalité | Permettre au Client de suivre ses dossiers (résumé, chronologie, échéances, relances) — jamais une consultation juridique |
 | Données | Contenu des pièces et des résultats structurés ; identité, coordonnées, montants, dates et références qui y figurent ; le cas échéant données sensibles (santé) ou relatives à des infractions **contenues dans les pièces**, non recherchées par le Service |
 | Personnes concernées | Le Client et ses collaborateurs ; les tiers cités dans les pièces (clients, contreparties, bailleurs, administrations…) |
@@ -29,14 +37,16 @@ art. 33-34 (violations), art. 44 et suivants (transferts). À vérifier sur EUR-
 ## 2. Instructions documentées (point a)
 
 ClairDossier ne traite les données que sur instruction documentée du Client : le présent contrat, les CGV et les
-paramètres choisis dans le Service (activation de l'analyse dossier par dossier, automatisations programmées).
+paramètres choisis dans le Service (automatisations programmées).
 ClairDossier informe le Client si une instruction lui paraît contraire au RGPD. Aucune donnée de dossier n'est
 utilisée pour entraîner un modèle, ni partagée entre comptes.
 
 ## 3. Confidentialité (point b)
 
 Toute personne autorisée à accéder aux données (équipe, prestataire) est soumise à une obligation de
-confidentialité. Accès administratif journalisé ; aucun accès au contenu des pièces par défaut.
+confidentialité. Constat du 30/12/2026, à dire au Client : dans l'offre hébergée, les comptes d'administration désignés
+par ClairDossier peuvent techniquement lire les dossiers et les pièces, et ces lectures ne sont pas enregistrées une par
+une. L'engagement « aucun accès par défaut » ne pourra être écrit qu'une fois l'autorisation d'assistance en service.
 
 ## 4. Sécurité (point c, art. 32)
 
@@ -53,9 +63,9 @@ d'objection (préavis proposé : 30 jours — À VALIDER). Liste à la date du p
 | Sous-traitant | Rôle | Données | Localisation / transferts |
 |---|---|---|---|
 | Supabase | Base de données, authentification, stockage des pièces, fonctions serveur | Toutes les données de dossier | Région du projet : À CONFIRMER |
+| Vercel | Diffusion du site public | Journaux techniques, sans donnée de dossier | Société américaine ; clauses contractuelles types selon son accord de traitement |
 | Stripe | Paiement (pages hébergées) | Facturation — hors données de dossier | Entité irlandaise ; transferts encadrés par Stripe |
 | Resend | Envoi des notifications par e-mail | Adresse e-mail, message (sans pièce ni contenu de dossier) | Société américaine ; clauses contractuelles types : À CONFIRMER |
-| Fournisseur d'IA (Anthropic) — **seulement si l'analyse automatique est activée** | Lecture et synthèse des pièces | Contenu des pièces analysées | Entité, lieu de traitement, durée de conservation côté fournisseur et non-utilisation pour l'entraînement : À CONFIRMER par le contrat commercial du fournisseur |
 
 ClairDossier impose à chaque sous-traitant ultérieur des obligations équivalentes (art. 28 § 4) et reste
 responsable de leur exécution.
@@ -63,8 +73,8 @@ responsable de leur exécution.
 ## 6. Droits des personnes (point e)
 
 ClairDossier aide le Client à répondre aux demandes (accès, rectification, effacement, limitation, opposition,
-portabilité) : export du dossier, suppression d'une pièce ou d'un dossier, désactivation de l'analyse par
-dossier. Toute demande reçue directement est transmise au Client sans délai.
+portabilité) : export du dossier, suppression d'une pièce ou d'un dossier, y compris des documents de
+travail déjà produits. Toute demande reçue directement est transmise au Client sans délai.
 
 ## 7. Assistance (point f, art. 32 à 36)
 
@@ -89,8 +99,8 @@ effacées à l'expiration de leur cycle (durée : À CONFIRMER selon l'offre de 
 
 ## Points à trancher avant signature
 
-1. Mentions légales exactes de l'éditeur. 2. Région d'hébergement Supabase de la production. 3. Contrat du
-fournisseur d'IA (rétention, entraînement, lieu de traitement) avant toute activation. 4. Délais proposés
+1. Mentions légales exactes de l'éditeur. 2. Région d'hébergement Supabase de la production. 3. Sans objet
+depuis le 30/12/2026 (contrat du fournisseur d'IA). 4. Délais proposés
 (préavis, notification, suppression, audit). 5. Position des avocats clients au regard du secret professionnel
 (loi n° 71-1130 du 31 décembre 1971, art. 66-5) : le contrat ne la tranche pas ; voir
 `docs/recette/MOTEUR_ET_CONFORMITE.md` B.3.

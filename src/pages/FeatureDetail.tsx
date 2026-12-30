@@ -1,7 +1,7 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Seo, breadcrumbSchema } from '../lib/seo';
 import { Reveal } from '../components/primitives/Reveal';
-import { LEGACY_FEATURE_SLUGS, features, getFeatureBySlug, getFeatureGroup } from '../data/features';
+import { LEGACY_FEATURE_SLUGS, getFeatureBySlug, getFeatureGroup, nextFeatures } from '../data/features';
 import { FEATURE_ICONS, ArrowRightIcon, CheckIcon } from '../components/icons';
 import { NotFound } from './NotFound';
 import { useAuth } from '../lib/auth';
@@ -14,19 +14,14 @@ export function FeatureDetail() {
 
   // Ancienne adresse → redirection client (le 301 serveur vit dans netlify.toml).
   if (!feature && slug && LEGACY_FEATURE_SLUGS[slug]) {
-    return <Navigate to={`/fonctionnalites/${LEGACY_FEATURE_SLUGS[slug]}`} replace />;
+    return <Navigate to={`/fonctionnalites/${LEGACY_FEATURE_SLUGS[slug]}/`} replace />;
   }
 
   if (!feature) return <NotFound />;
 
   const Icon = FEATURE_ICONS[feature.icon];
   const group = getFeatureGroup(feature.group);
-  // Fiches du même groupe d'abord, puis les suivantes dans l'ordre du catalogue.
-  const others = features.filter((f) => f.slug !== feature.slug);
-  const related = [
-    ...others.filter((f) => f.group === feature.group),
-    ...others.filter((f) => f.group !== feature.group),
-  ].slice(0, 3);
+  const related = nextFeatures(feature.slug);
 
   return (
     <>
@@ -56,7 +51,7 @@ export function FeatureDetail() {
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-3 text-xs text-slate-500 sm:px-8 lg:px-12">
           <Link to="/" className="hover:text-navy-900">Accueil</Link>
           <span className="text-slate-300">/</span>
-          <Link to="/fonctionnalites" className="hover:text-navy-900">Fonctionnalités</Link>
+          <Link to="/fonctionnalites/" className="hover:text-navy-900">Fonctionnalités</Link>
           <span className="text-slate-300">/</span>
           <span className="text-navy-900">{feature.shortTitle}</span>
         </div>
@@ -121,6 +116,18 @@ export function FeatureDetail() {
               Essayer maintenant
               <ArrowRightIcon width={14} height={14} strokeWidth={2} />
             </Link>
+            <ul className="mt-5 space-y-3 border-t hairline pt-5 text-sm font-medium">
+              <li>
+                <Link to="/#demonstration" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  Voir la démonstration en ligne
+                </Link>
+              </li>
+              <li>
+                <Link to="/blog/organiser-un-dossier/" className="border-b hairline-gold text-navy-900 hover:text-gold-700">
+                  Modèle gratuit de suivi de dossier
+                </Link>
+              </li>
+            </ul>
           </aside>
         </div>
       </Reveal>
@@ -132,7 +139,7 @@ export function FeatureDetail() {
             <h2 className="font-display text-3xl font-semibold text-navy-900 sm:text-4xl">
               Autres fonctionnalités utiles.
             </h2>
-            <Link to="/fonctionnalites" className="text-sm font-medium text-navy-900 border-b hairline-gold hover:text-gold-700">
+            <Link to="/fonctionnalites/" className="text-sm font-medium text-navy-900 border-b hairline-gold hover:text-gold-700">
               Toutes les fonctionnalités
             </Link>
           </div>
@@ -142,7 +149,7 @@ export function FeatureDetail() {
               return (
                 <Link
                   key={f.slug}
-                  to={`/fonctionnalites/${f.slug}`}
+                  to={`/fonctionnalites/${f.slug}/`}
                   className="group flex h-full flex-col rounded-xl border hairline bg-white p-6 transition-colors duration-300 hover:border-gold-500"
                 >
                   <span className="grid h-10 w-10 place-items-center rounded-lg bg-cream-100 text-navy-900 group-hover:bg-gold-500/15 group-hover:text-gold-700">

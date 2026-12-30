@@ -2,11 +2,9 @@
 // du planificateur, coupe-circuit, alertes de budget, mémoire professionnelle. Magasin en mémoire, horloge injectée.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type Anthropic from '@anthropic-ai/sdk';
 import { alerteBudget, centreActions, coupeCircuit, noterPassage, passages, prioriteDossier, reglerCoupeCircuit } from '../recette/server/pilotage.ts';
-import { DEFAULT_MODELS, Finops, MAX_PREFERENCES, addPreference, answer, preferences, removePreference } from '../recette/server/assistant.ts';
+import { Finops, MAX_PREFERENCES, addPreference, preferences, removePreference } from '../recette/server/assistant.ts';
 import type { RenduView } from '../supabase/functions/_shared/rendus/view.ts';
-import type { Context } from '../supabase/functions/_shared/intelligence/core.ts';
 import { stack } from './helpers/recette.ts';
 
 const NOW = '2026-11-25T10:00:00Z';
@@ -117,7 +115,7 @@ test('budget IA : une alerte par palier et par mois, jamais en dessous de 70 %',
   assert.deepEqual((await s.store.alerts()).map((a) => a.code), ['BUDGET_IA_90', 'BUDGET_IA_70']);
 });
 
-test('mémoire professionnelle : privée, bornée, supprimable, transmise au modèle comme préférence du titulaire', async () => {
+test('mémoire professionnelle : privée, bornée, supprimable', async () => {
   const s = stack({ start: NOW });
   const now = s.clock.now();
   assert.equal(await addPreference(s.kv, 'a', '   ', now), null);
@@ -129,19 +127,6 @@ test('mémoire professionnelle : privée, bornée, supprimable, transmise au mod
   assert.equal((await preferences(s.kv, 'a')).length, MAX_PREFERENCES);
   await removePreference(s.kv, 'a', p.id);
   assert.ok(!(await preferences(s.kv, 'a')).some((x) => x.id === p.id));
-
-  let vu = '';
-  const client = { messages: { create: async (req: { messages: Anthropic.MessageParam[] }) => {
-    vu = JSON.stringify(req.messages);
-    return { model: DEFAULT_MODELS.simple, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Bien noté.' }], usage: { input_tokens: 10, output_tokens: 5 } };
-  } } } as unknown as Anthropic;
-  const ctx = { title: 'Bail', today: '2026-11-25', analysis: null, pieces: [], attention: null, available: [], processing: null, rights: { owner: true, assistant: true, automations: true } } as unknown as Context;
-  const deps = { client, models: DEFAULT_MODELS, finops: new Finops(s.kv, s.clock.now, { globalUsd: 1, perUserUsd: 1 }), now: s.clock.now };
-  const r = await answer(deps, 'a', 'Bonjour', ctx, [], { preferences: ['Signer « C. Roche »'] });
-  assert.equal(r.mode, 'modele');
-  assert.match(vu, /Mes préférences de travail : « Signer « C\. Roche » »/);
-  await answer(deps, 'a', 'Bonjour', ctx, []);
-  assert.doesNotMatch(vu, /préférences de travail/);
 });
 
 test('consommation d’un compte : ses propres appels seulement, coût réel réglé', async () => {
