@@ -6,7 +6,8 @@ résultat daté et un fichier de preuve. Sans exécution : `à compléter`. Ne j
 Deux niveaux, à ne pas confondre :
 
 - **Code** : test automatique du dépôt, sur données fictives, sans serveur ni Docker. Prouve la règle, pas l'installation.
-- **Serveur** : constat sur l'installation réelle. **Aucun n'a été fait au 30/12/2026.**
+- **Serveur** : constat sur l'installation réelle. **Aucun n'a été fait chez un client au 30/12/2026.** Les constats faits
+  sur un serveur d'essai sont dans `RECETTE_2026-12-30.md` ; ils ne remplissent pas ce modèle.
 
 | Installation | |
 | --- | --- |
@@ -25,7 +26,7 @@ continue de GitHub. À refaire pour chaque version livrée.
 | --- | --- | --- |
 | SQL | `node tests/sql/ia-locale.pglite.mjs` (variable `PGLITE_MODULE` : chemin de PGlite) | 40 réussis sur 40, base complète et base reprise de la production |
 | `aucune-ia-externe` | `tests/aucune-ia-externe.test.ts` | 2 réussis sur 2 |
-| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 8 réussis sur 8 |
+| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 9 réussis sur 9 (un test ajouté après ce commit) |
 | `aucune-sollicitation` | `tests/aucune-sollicitation.test.ts` | 8 réussis sur 8 |
 | `moteur-local` | `tests/moteur-local.test.ts` | 13 réussis sur 13 |
 | `moteur-local-worker` | `tests/moteur-local-worker.test.ts` | 15 réussis sur 15 |
@@ -82,12 +83,12 @@ base ne laisse pas de ligne au journal ; une ouverture refusée dans l'applicati
 | --- | --- | --- | --- |
 | Installation sans Internet | `installation-sur-site` : aucun téléchargement chez le client | câble ou route coupés avant `installer.sh`, sortie complète conservée | à compléter |
 | Réseaux internes, un seul port publié | `installation-sur-site` | `verifier.sh`, « Réseau » | à compléter |
-| Chaque service échoue à sortir | contrôle présent dans `verifier.sh`, non exécuté | `verifier.sh`, lignes « aucune sortie vers Internet » | à compléter |
+| Chaque service échoue à sortir | contrôle présent dans `verifier.sh` | `verifier.sh`, lignes « aucune sortie vers Internet » | à compléter |
 | Aucun paquet vers l'extérieur pendant une analyse | sans objet | capture au pare-feu du client pendant dépôt, analyse et question | à compléter |
 | Dépôt, lecture, scan, synthèse, question sans Internet | `moteur-local-worker`, avec un moteur simulé | parcours complet avec le vrai modèle, réseau coupé | à compléter |
 | Chemins d'administration fermés par la façade | `installation-sur-site` : liste ouverte exacte | `verifier.sh`, « Façade » | à compléter |
 | Volume chiffré exigé | `installation-sur-site` | `lsblk -s` du volume ; refus constaté sur un volume non chiffré | à compléter |
-| Durées, mémoire, débit | sans objet | `deploy/sur-site/mesures.json` (absent au 30/12/2026) | à compléter |
+| Durées, mémoire, débit | sans objet | mêmes mesures que `deploy/sur-site/mesures.json`, sur ce serveur | à compléter |
 
 ## 5. Sauvegarde, restauration, mise à jour, retour
 

@@ -13,7 +13,7 @@
 > | E11 (accord de traitement) | Toujours ouvert |
 > | E15 (hébergement) | Vercel d'après les textes publiés |
 > | E16 (signalement de l'IA) | Toujours valable pour les résultats existants et le moteur local |
-> | Nouveau : accès de l'administration | Fermée par défaut depuis le 30/12/2026 : accord du client, personne nommée, 48 heures au plus, chaque ouverture au journal. Reste possible hors de l'application : intervention technique sur la base ou le stockage hébergés |
+> | Nouveau : accès de l'administration | Fermé par défaut depuis le 30/12/2026 : accord du client, personne nommée, 48 heures au plus, chaque ouverture au journal. Reste possible hors de l'application : intervention technique sur la base ou le stockage hébergés |
 > | Nouveau : tarifs « 1 utilisateur » | En contradiction avec les équipes de l'installation sur site ; textes gelés, décision attendue |
 >
 > Suite : `docs/juridique/ANALYSE_RGPD.md`, § 8.

@@ -4,10 +4,10 @@ Guide destiné au service informatique du client. L'application, la base, les fi
 sur un seul serveur du client. Aucun contenu n'est envoyé à une IA externe : les modèles sont copiés sur place et les
 services qui traitent les données n'ont pas de route vers Internet.
 
-**État au 30/12/2026 : cette installation n'a encore jamais été exécutée sur un serveur réel.** Les fichiers sont
-contrôlés par `tests/installation-sur-site.test.ts` (analyse des fichiers, sans Docker) et le SQL par
-`tests/sql/ia-locale.pglite.mjs`. Avant toute donnée réelle : répétition complète avec des données fictives, puis
-remplissage de `docs/sur-site/PREUVES.md` (dépôt de l'éditeur).
+**État au 30/12/2026 : installée et essayée sans Internet sur une machine virtuelle de l'éditeur (arm64, modèle 3B, données
+fictives), jamais encore chez un client.** Compte rendu : `docs/sur-site/RECETTE_2026-12-30.md` (dépôt de l'éditeur). Non
+essayés : serveur amd64, carte graphique, modèles 8B et 14B. Avant toute donnée réelle : répétition complète chez le client
+avec des données fictives, puis remplissage de `docs/sur-site/PREUVES.md`.
 
 Ce guide décrit des protections techniques. Il ne vaut ni audit de sécurité, ni attestation de conformité : l'analyse
 d'impact, les durées de conservation et les habilitations restent des décisions du client.
@@ -49,8 +49,9 @@ est nécessaire pour relancer `installer.sh` ou restaurer sur un autre serveur.
 
 ## 2. Matériel
 
-Mesures réelles : `deploy/sur-site/mesures.json`. **Ce fichier n'existe pas encore ; tant qu'il manque, aucune valeur de
-durée, de débit ou de mémoire n'est mesurée.** Ne pas acheter de matériel sur la seule foi du tableau ci-dessous.
+Mesures réelles : `deploy/sur-site/mesures.json`, sur une petite machine virtuelle partagée et avec le modèle 3B seulement.
+Elles montrent que l'ensemble fonctionne, pas ce qu'un vrai serveur donnera. Ne pas acheter de matériel sur la seule foi du
+tableau ci-dessous.
 
 | Modèle | Fichier (relevé) | Plafond mémoire du moteur (réglage) | Plafond total des services (calcul) | Mémoire du serveur conseillée (**estimation**) |
 | --- | --- | --- | --- | --- |
@@ -72,9 +73,10 @@ Un plafond est une limite imposée au conteneur par `compose.yml`, pas une conso
 
 ## 3. Système
 
-- Linux 64 bits récent, accès administrateur. Aucune distribution n'est éprouvée à ce jour.
+- Linux 64 bits récent avec `systemd`, accès administrateur. Distribution essayée : Ubuntu 26.04 (arm64), Docker 29.1.
 - Docker Engine et l'extension `docker compose`, installés auparavant par le client.
-- `openssl`, `perl` (avec `Digest::SHA`), `tar`, `sha256sum`, `findmnt`, `lsblk`, `flock`, `bash` 4 ou plus.
+- `openssl`, `perl` (avec `Digest::SHA`), `tar`, `sha256sum`, `findmnt`, `lsblk`, `flock`, `iptables`, `bash` 4
+  ou plus.
 - Horloge juste : les sessions et la fin d'une assistance en dépendent. Employer le serveur de temps du client.
 
 ## 4. Réseau
@@ -168,7 +170,7 @@ Machine Linux connectée, avec Docker et `buildx` récents, `curl`, `tar`, `sha2
 | `--nom`, `--courriel`, `--cle-sauvegarde` | obligatoires : nom du serveur, premier titulaire, clé publique |
 | `--certificat`, `--cle` | certificat du client |
 | `--instance`, `--port` | emplacement, port |
-| `--gpu` | carte NVIDIA |
+| `--gpu` | carte NVIDIA ; `--sans-gpu` pour revenir au processeur |
 | `--memoire-moteur 8g`, `--contexte 16384`, `--fils 8` | plafond mémoire, taille d'une requête, fils de calcul |
 | `--capacite 2` | travaux d'arrière-plan simultanés |
 
@@ -176,8 +178,9 @@ Machine Linux connectée, avec Docker et `buildx` récents, `curl`, `tar`, `sha2
    `verifier.sh`. Il se termine par `installation terminée : https://…`.
 4. Remettre au titulaire le mot de passe provisoire (section 10), puis effacer le fichier.
 
-Interrompu, il se relance avec **les mêmes options** : les secrets sont conservés, mais une option absente reprend sa
-valeur par défaut (port, GPU, certificat, mémoire, contexte, fils, capacité).
+Interrompu, il se relance avec **les mêmes options** : les secrets sont conservés, et une option absente garde
+la valeur en place (port, GPU, certificat, mémoire, contexte, fils, capacité). Avec un autre modèle, la mémoire et le contexte
+sont ceux du lot.
 
 ## 10. Comptes, équipes et droits
 
@@ -218,7 +221,7 @@ Par défaut, personne chez l'éditeur n'a accès. Le client peut accorder un acc
 - lecture seule, page par page avec filigrane, sans téléchargement des originaux. Une capture d'écran ou une photo reste
   possible : aucun logiciel ne l'empêche ;
 - fin automatique à l'heure dite, ou révocation immédiate. Prolonger demande un nouvel accord ;
-- chaque ouverture et chaque refus sont inscrits au journal.
+- chaque ouverture, et chaque ouverture refusée dans l'application, est inscrite au journal (limite : section 19).
 
 L'intervenant se connecte **à l'instance du client** : il lui faut un compte sur l'instance et l'accès au réseau (VPN),
 que le client ouvre et ferme lui-même.
@@ -276,8 +279,8 @@ Dans l'ordre : contrôle du lot et de la place, sauvegarde chiffrée, arrêt, co
 - Après quelques jours d'usage satisfaisant, déplacer hors de l'instance `donnees/base-precedente` et ses fichiers
   `.version` et `.env` : tant qu'ils sont là, la mise à jour suivante est refusée. Ils contiennent des données et des
   secrets : volume chiffré, puis effacement.
-- Un réglage choisi à l'installation (`--memoire-moteur`, `--contexte`) n'est pas repris par la mise à jour lors de son
-  propre démarrage : contrôler `secrets/instance.env`, puis `compose.sh up -d`.
+- Les réglages en place sont conservés. Seule exception : si le modèle change, la mémoire et le contexte du moteur deviennent
+  ceux du lot, et le script l'affiche.
 - Il n'y a pas de mise à jour automatique. L'éditeur doit fournir un nouveau lot quand un composant reçoit un correctif de
   sécurité ; le système et Docker sont tenus à jour par le client.
 
@@ -317,7 +320,7 @@ sauvegardes. Faire consigner l'opération par le client.
 ## 16. Journal
 
 Rubrique « Assistance », bloc « Journal des accès », réservé aux responsables : changements de droits et d'équipes, assistances, lectures et refus du support,
-originaux téléchargés par les membres. Il ne contient ni titre de dossier ni nom de fichier. Il **n'enregistre pas** chaque
+pièces ouvertes ou téléchargées par les membres et leurs refus. Il ne contient ni titre de dossier ni nom de fichier. Il **n'enregistre pas** chaque
 consultation ordinaire d'un membre ou du titulaire.
 
 Chaque ligne porte l'empreinte de la précédente. « Vérifier l'intégrité » détecte une ligne modifiée ou retirée au milieu.

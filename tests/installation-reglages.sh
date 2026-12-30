@@ -19,6 +19,7 @@ maj() ( charger_instance; NOUVELLE=2
 lot 3B 5g; inst; montrer "neuve"
 inst 'PORT=8443; GPU=oui; MEMOIRE=7g; CONTEXTE=8192; FILS=4; CAPACITE=1'; montrer "options"
 inst; montrer "reprise sans option"
+inst 'GPU=non'; montrer "retour au processeur"
 lot 3B 6g; maj; montrer "maj même modèle"
 lot 14B 13g; maj; montrer "maj autre modèle"
 lot 8B 9g; inst; montrer "reprise autre modèle"

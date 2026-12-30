@@ -1,0 +1,554 @@
+{
+ "avertissement": "Machine virtuelle de l’éditeur, données fictives. Ne vaut pas pour le serveur d’un client.",
+ "modele": "Ministral 3 3B Instruct (Q4_K_M)",
+ "internet": "coupé",
+ "passages": [
+  {
+   "lot": "2026.12.32",
+   "date": "2026-12-30T03:54:05.730Z",
+   "phases": [
+    "pannes"
+   ],
+   "termine": true,
+   "duree_s": 3888,
+   "reussies": 9,
+   "echecs": 0,
+   "non_jouees": 0,
+   "etapes": [
+    {
+     "etape": "connexion du titulaire",
+     "resultat": "ok",
+     "preuve": {
+      "statut": 200,
+      "validite_s": 600
+     },
+     "duree_s": 0.8
+    },
+    {
+     "etape": "mauvais mot de passe refusé",
+     "resultat": "ok",
+     "preuve": 400,
+     "duree_s": 0.2
+    },
+    {
+     "etape": "moteur local prêt",
+     "resultat": "ok",
+     "preuve": {
+      "etat": "pret",
+      "modele": "Ministral 3 3B Instruct (Mistral AI)",
+      "lecture_scans": true
+     },
+     "duree_s": 0.1
+    },
+    {
+     "etape": "moteur arrêté en pleine lecture : « Analyse locale indisponible », travail gardé",
+     "resultat": "ok",
+     "preuve": {
+      "travail": "queued",
+      "message": "Analyse locale indisponible : arrêt pendant ce travail",
+      "essais_decomptes": 0,
+      "etat": "indisponible"
+     },
+     "duree_s": 14.2
+    },
+    {
+     "etape": "moteur arrêté : le reste fonctionne (dossiers, pièces, recherche), l'assistant le dit",
+     "resultat": "ok",
+     "preuve": {
+      "assistant": 503,
+      "code": "moteur_absent"
+     },
+     "duree_s": 0.1
+    },
+    {
+     "etape": "moteur redémarré : reprise sans intervention, aucun doublon",
+     "resultat": "ok",
+     "preuve": {
+      "extractions": 1,
+      "syntheses": 1,
+      "livrables": 13,
+      "echeances": 1,
+      "doublons": 0
+     },
+     "duree_s": 1917.3
+    },
+    {
+     "etape": "lecture des scans arrêtée puis relancée : le scan attend, puis est lu une fois",
+     "resultat": "ok",
+     "preuve": {
+      "message": "Analyse locale indisponible",
+      "essais_decomptes": 0,
+      "extractions": 2,
+      "syntheses": 2,
+      "livrables": 26,
+      "echeances": 2,
+      "doublons": 0
+     },
+     "duree_s": 1432.8
+    },
+    {
+     "etape": "pause par le titulaire : rien n'est lu ; reprise : lu une fois",
+     "resultat": "ok",
+     "preuve": {
+      "pendant_la_pause": "aucun travail",
+      "extractions": 3,
+      "syntheses": 3,
+      "livrables": 39,
+      "echeances": 5,
+      "doublons": 0
+     },
+     "duree_s": 522.1
+    },
+    {
+     "etape": "déconnexion du titulaire",
+     "resultat": "ok",
+     "preuve": 204,
+     "duree_s": 0
+    }
+   ]
+  },
+  {
+   "lot": "2026.12.32",
+   "date": "2026-12-30T04:59:46.311Z",
+   "phases": [
+    "analyse",
+    "droits",
+    "assistance"
+   ],
+   "termine": true,
+   "duree_s": 1273,
+   "reussies": 28,
+   "echecs": 0,
+   "non_jouees": 0,
+   "etapes": [
+    {
+     "etape": "connexion du titulaire",
+     "resultat": "ok",
+     "preuve": {
+      "statut": 200,
+      "validite_s": 600
+     },
+     "duree_s": 0.2
+    },
+    {
+     "etape": "mauvais mot de passe refusé",
+     "resultat": "ok",
+     "preuve": 400,
+     "duree_s": 0.1
+    },
+    {
+     "etape": "moteur local prêt",
+     "resultat": "ok",
+     "preuve": {
+      "etat": "pret",
+      "modele": "Ministral 3 3B Instruct (Mistral AI)",
+      "lecture_scans": true
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "création du dossier",
+     "resultat": "ok",
+     "preuve": "créé",
+     "duree_s": 0
+    },
+    {
+     "etape": "dépôt du contrat scanné (3 pages, sans couche texte)",
+     "resultat": "ok",
+     "preuve": "310129 octets",
+     "duree_s": 0.1
+    },
+    {
+     "etape": "dépôt du courrier (texte)",
+     "resultat": "ok",
+     "preuve": "376 octets",
+     "duree_s": 0
+    },
+    {
+     "etape": "analyse complète par le moteur local",
+     "resultat": "ok",
+     "preuve": [
+      {
+       "travail": "extract",
+       "etat": "done",
+       "essais": 1,
+       "secondes": 153
+      },
+      {
+       "travail": "consolidate",
+       "etat": "done",
+       "essais": 1,
+       "secondes": 657
+      },
+      {
+       "travail": "extract",
+       "etat": "done",
+       "essais": 1,
+       "secondes": 209
+      }
+     ],
+     "duree_s": 914.1
+    },
+    {
+     "etape": "pages lues : texte des 3 pages du scan, échéance en page 2, montant en page 3",
+     "resultat": "ok",
+     "preuve": {
+      "pages": [
+       1,
+       2,
+       3
+      ],
+      "page_2": "« 15 mars 2027 » présent",
+      "page_3": "« 4 820,50 » présent"
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "faits avec citation et page",
+     "resultat": "ok",
+     "preuve": {
+      "echeance": {
+       "piece": "scan",
+       "genre": "dates",
+       "valeur": "2027-03-15",
+       "page": 2,
+       "citation": "Le Client qui ne souhaite pas renouveler le contrat doit notifier sa résiliation par lettre recommandée avec avis de réception au plus tard le 15 mars 2027.",
+       "controle": "found"
+      },
+      "montant": {
+       "piece": "scan",
+       "genre": "amounts",
+       "valeur": 4820.5,
+       "page": 3,
+       "citation": "Le prix annuel de la prestation est fixé à 4 820,50 euros hors taxes.",
+       "controle": "found"
+      },
+      "total": 8,
+      "citations_retrouvees": 6
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "synthèse, chronologie et échéances",
+     "resultat": "ok",
+     "preuve": {
+      "revision": 1,
+      "lieu": "local",
+      "resume": "Dossier fictif d'impayes précontentieux : résiliation tacite possible après 2027, facture impayée de 1 275 € avec échéance suspendue au 30/11/2026.",
+      "evenements": 4,
+      "echeances": 4,
+      "echeance_15_mars_2027": true
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "les six livrables, tous leurs formats, ouvrables",
+     "resultat": "ok",
+     "preuve": {
+      "Resume-IA.pdf": "PDF complet, 21191 octets",
+      "Resume-IA.docx": "archive Office relue (4 entrées), 3270 octets",
+      "Dashboard.pdf": "PDF complet, 16308 octets",
+      "Chronologie.pdf": "PDF complet, 14204 octets",
+      "Chronologie.xlsx": "archive Office relue (6 entrées), 2613 octets",
+      "Chronologie.csv": "5 lignes, 458 octets",
+      "Dates-modifiables.xlsx": "archive Office relue (7 entrées), 3281 octets",
+      "Dates-modifiables.csv": "5 lignes, 547 octets",
+      "Echeances.pdf": "PDF complet, 14908 octets",
+      "Echeances.ics": "agenda, 4 événement(s), 1558 octets",
+      "Echeances.xlsx": "archive Office relue (6 entrées), 2837 octets",
+      "Relances.docx": "archive Office relue (4 entrées), 2303 octets",
+      "Relances.pdf": "PDF complet, 14576 octets"
+     },
+     "duree_s": 0.3
+    },
+    {
+     "etape": "recherche dans les pièces : bonne pièce, bonne page",
+     "resultat": "ok",
+     "preuve": {
+      "page": 2,
+      "extrait": "CONTRAT DE PRESTATION DE SERVICES (suite)\n\nArticle 3 - Durée\n\nLe contrat est conclu pour une durée d'un an à compter du ler février 2026. Il est\n\nrenouvelable p"
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "assistant : réponse exacte citant la page 2",
+     "resultat": "ok",
+     "preuve": {
+      "question": "Jusqu'à quelle date le Client peut-il notifier la résiliation du contrat de prestation ?",
+      "reponse": "Le Client peut notifier la résiliation **jusqu’au 15 mars 2027** (page 2, Extrait 1).",
+      "sources": [
+       {
+        "piece": "scan",
+        "page": 2
+       }
+      ],
+      "mode": "local"
+     },
+     "duree_s": 21.3
+    },
+    {
+     "etape": "assistant : réponse exacte citant la page 3",
+     "resultat": "ok",
+     "preuve": {
+      "question": "Quel est le prix annuel de la prestation prévu au contrat ?",
+      "reponse": "Le prix annuel de la prestation est de **4 820,50 €** (hors taxes), payable en une seule fois à réception de la facture.",
+      "sources": [
+       {
+        "piece": "scan",
+        "page": 3
+       }
+      ],
+      "mode": "local"
+     },
+     "duree_s": 17.3
+    },
+    {
+     "etape": "membre invité par le titulaire, invitation acceptée",
+     "resultat": "ok",
+     "preuve": [
+      {
+       "role": "membre",
+       "statut": "actif"
+      }
+     ],
+     "duree_s": 0.2
+    },
+    {
+     "etape": "membre SANS droit : tout accès direct refusé",
+     "resultat": "ok",
+     "preuve": {
+      "dossiers": 0,
+      "dossier_documents": 0,
+      "ai_extractions": 0,
+      "ai_analyses": 0,
+      "ai_jobs": 0,
+      "dossier_deadlines": 0,
+      "dossier_events": 0,
+      "piece_textes": 0,
+      "stockage": 400,
+      "stockage_2": 400,
+      "lien_signe": 400,
+      "fichier_page": 403,
+      "fichier_original": 403,
+      "recherche": 0,
+      "recherche_generale": 0,
+      "assistant": 404,
+      "modification": 0
+     },
+     "duree_s": 0.2
+    },
+    {
+     "etape": "membre avec « consulter » : lecture, page rendue, original refusé, dépôt et modification refusés",
+     "resultat": "ok",
+     "preuve": {
+      "page": "PNG, 3 pages",
+      "original": 403,
+      "stockage": 400,
+      "depot": 400,
+      "assistant": "Le prix annuel prévu au contrat est **4 820,50 euros hors taxes** (page 3, Extrait 1)."
+     },
+     "duree_s": 15.8
+    },
+    {
+     "etape": "membre avec « telecharger » : original identique à la pièce déposée",
+     "resultat": "ok",
+     "preuve": "310129 octets identiques",
+     "duree_s": 0.1
+    },
+    {
+     "etape": "retrait du droit en cours de session : même jeton, tout refusé aussitôt",
+     "resultat": "ok",
+     "preuve": {
+      "dossiers": 0,
+      "dossier_documents": 0,
+      "ai_extractions": 0,
+      "ai_analyses": 0,
+      "ai_jobs": 0,
+      "dossier_deadlines": 0,
+      "dossier_events": 0,
+      "piece_textes": 0,
+      "stockage": 400,
+      "stockage_2": 400,
+      "lien_signe": 400,
+      "fichier_page": 403,
+      "fichier_original": 403,
+      "recherche": 0,
+      "recherche_generale": 0,
+      "assistant": 404,
+      "modification": 0
+     },
+     "duree_s": 0.2
+    },
+    {
+     "etape": "retrait du membre de l'organisation : tout refusé aussitôt",
+     "resultat": "ok",
+     "preuve": {
+      "dossiers": 0,
+      "dossier_documents": 0,
+      "ai_extractions": 0,
+      "ai_analyses": 0,
+      "ai_jobs": 0,
+      "dossier_deadlines": 0,
+      "dossier_events": 0,
+      "piece_textes": 0,
+      "stockage": 400,
+      "stockage_2": 400,
+      "lien_signe": 400,
+      "fichier_page": 403,
+      "fichier_original": 403,
+      "recherche": 0,
+      "recherche_generale": 0,
+      "assistant": 404,
+      "modification": 0
+     },
+     "duree_s": 0.1
+    },
+    {
+     "etape": "assistance avant accord : tout refusé",
+     "resultat": "ok",
+     "preuve": {
+      "dossiers": 0,
+      "dossier_documents": 0,
+      "ai_extractions": 0,
+      "ai_analyses": 0,
+      "ai_jobs": 0,
+      "dossier_deadlines": 0,
+      "dossier_events": 0,
+      "piece_textes": 0,
+      "stockage": 400,
+      "stockage_2": 400,
+      "lien_signe": 400,
+      "fichier_page": 403,
+      "fichier_original": 403,
+      "recherche": 0,
+      "recherche_generale": 0,
+      "assistant": 404,
+      "modification": 0,
+      "assistance_consulter": "ACCES_REFUSE"
+     },
+     "duree_s": 0.2
+    },
+    {
+     "etape": "l'assistance ne peut pas s'accorder un accès",
+     "resultat": "ok",
+     "preuve": "403 FORBIDDEN",
+     "duree_s": 0
+    },
+    {
+     "etape": "pendant l'accord : page visible, original et stockage refusés",
+     "resultat": "ok",
+     "preuve": {
+      "page": "PNG visible",
+      "original": 403,
+      "stockage": 400
+     },
+     "duree_s": 0.3
+    },
+    {
+     "etape": "après révocation : tout refusé aussitôt",
+     "resultat": "ok",
+     "preuve": {
+      "dossiers": 0,
+      "dossier_documents": 0,
+      "ai_extractions": 0,
+      "ai_analyses": 0,
+      "ai_jobs": 0,
+      "dossier_deadlines": 0,
+      "dossier_events": 0,
+      "piece_textes": 0,
+      "stockage": 400,
+      "stockage_2": 400,
+      "lien_signe": 400,
+      "fichier_page": 403,
+      "fichier_original": 403,
+      "recherche": 0,
+      "recherche_generale": 0,
+      "assistant": 404,
+      "modification": 0,
+      "assistance_consulter": "ACCES_REFUSE"
+     },
+     "duree_s": 0.1
+    },
+    {
+     "etape": "après expiration réelle (accord de 5 minutes, horloge du serveur) : tout refusé",
+     "resultat": "ok",
+     "preuve": {
+      "pendant": {
+       "page": "PNG visible",
+       "original": 403,
+       "stockage": 400
+      },
+      "apres": {
+       "dossiers": 0,
+       "dossier_documents": 0,
+       "ai_extractions": 0,
+       "ai_analyses": 0,
+       "ai_jobs": 0,
+       "dossier_deadlines": 0,
+       "dossier_events": 0,
+       "piece_textes": 0,
+       "stockage": 400,
+       "stockage_2": 400,
+       "lien_signe": 400,
+       "fichier_page": 403,
+       "fichier_original": 403,
+       "recherche": 0,
+       "recherche_generale": 0,
+       "assistant": 404,
+       "modification": 0,
+       "assistance_consulter": "ACCES_REFUSE"
+      }
+     },
+     "duree_s": 302.7
+    },
+    {
+     "etape": "journal : accès, refus et accords inscrits, chaîne intacte",
+     "resultat": "ok",
+     "preuve": {
+      "lignes": 36,
+      "intact": true,
+      "detail": {
+       "support/dossier_consulte/refuse": 3,
+       "support/piece_telechargement/refuse": 5,
+       "support/piece_consultee/refuse": 3,
+       "systeme/assistance_expiree/information": 1,
+       "support/piece_consultee/accorde": 2,
+       "support/dossier_consulte/accorde": 2,
+       "titulaire/assistance_accordee/accorde": 2,
+       "titulaire/assistance_revoquee/information": 1,
+       "titulaire/membre_retire/information": 1,
+       "titulaire/droits_dossier/information": 4,
+       "membre/piece_telechargement/refuse": 3,
+       "membre/piece_consultee/refuse": 2,
+       "membre/piece_telechargement/accorde": 1,
+       "membre/piece_consultee/accorde": 1,
+       "membre/membre_accepte/information": 1,
+       "titulaire/membre_invite/information": 1,
+       "titulaire/organisation_enregistree/information": 1,
+       "titulaire/analyse_reprise/information": 1,
+       "titulaire/analyse_pause/information": 1
+      }
+     },
+     "duree_s": 0.1
+    },
+    {
+     "etape": "journal : ajout, modification et effacement refusés au titulaire",
+     "resultat": "ok",
+     "preuve": {
+      "modifier": 403,
+      "effacer": 403,
+      "ajouter": 403,
+      "purger": "403 permission denied for function journal_purger"
+     },
+     "duree_s": 0
+    },
+    {
+     "etape": "déconnexion du titulaire",
+     "resultat": "ok",
+     "preuve": 204,
+     "duree_s": 0
+    }
+   ]
+  }
+ ]
+}

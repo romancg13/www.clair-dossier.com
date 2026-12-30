@@ -232,6 +232,7 @@ test('réglages du client : gardés à la reprise et à la mise à jour, ceux du
   const fin = (nom: string): string | undefined => new RegExp(`^${nom} -> fichier : (.*)$`, 'm').exec(r.stdout)?.[1];
   assert.equal(fin('neuve'), '3B 5g 16384 port=443 gpu=non fils=8 capacite=2 tls=internal');
   assert.equal(fin('reprise sans option'), '3B 7g 8192 port=8443 gpu=oui fils=4 capacite=1 tls=internal');
+  assert.match(fin('retour au processeur') ?? '', / gpu=non /);
   assert.match(r.stdout, /démarrage : 3B 7g 8192/);
   assert.match(r.stdout, /démarrage : 14B 13g 16384/);
   assert.match(fin('reprise autre modèle') ?? '', /^8B 9g 16384 /);

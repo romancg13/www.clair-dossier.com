@@ -11,7 +11,7 @@ sudo ./installer.sh --nom dossiers.cabinet.lan --courriel titulaire@cabinet.fr -
   --instance DOSSIER        défaut /var/lib/clairdossier (volume chiffré)
   --port PORT               défaut 443
   --certificat F --cle F    certificat (chaîne complète) et clé du client ; sinon autorité interne de la façade
-  --gpu                     carte NVIDIA (lot construit avec --gpu)
+  --gpu                     carte NVIDIA (lot construit avec --gpu) ; --sans-gpu pour revenir au processeur
   --memoire-moteur 8g  --contexte 16384  --fils 8  --capacite 2
   --volume-non-chiffre-essai  accepte un volume non chiffré : ESSAI avec données fictives seulement
 A
@@ -21,6 +21,7 @@ NOM='' COURRIEL='' CLE_SAUVEGARDE='' PORT='' CERTIFICAT='' CLE='' GPU='' MEMOIRE
 while [ $# -gt 0 ]; do
   case "$1" in
     --gpu) GPU=oui; shift; continue ;;
+    --sans-gpu) GPU=non; shift; continue ;;
     --volume-non-chiffre-essai) ESSAI=oui; shift; continue ;;
     --aide | -h) aide; exit 0 ;;
   esac
@@ -127,6 +128,8 @@ printf "alter role authenticator password '%s';\nalter role supabase_auth_admin 
 demarrer_socle
 appliquer_base
 demarrer_tout
+# Certificat remplacé au même chemin : Docker ne voit aucun changement et la façade garderait l'ancien en mémoire.
+[ -z "$CERTIFICAT" ] || compose up -d --wait --force-recreate --no-deps facade >/dev/null 2>&1 || mourir "la façade ne redémarre pas avec ce certificat"
 
 if [ "$(psql_admin -At -c 'select count(*) from auth.users')" = 0 ]; then "$LOT/compte.sh" --instance "$INSTANCE" titulaire "$COURRIEL"; fi
 publier_certificat

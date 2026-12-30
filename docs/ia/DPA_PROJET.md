@@ -44,9 +44,10 @@ utilisée pour entraîner un modèle, ni partagée entre comptes.
 ## 3. Confidentialité (point b)
 
 Toute personne autorisée à accéder aux données (équipe, prestataire) est soumise à une obligation de
-confidentialité. Constat du 30/12/2026, à dire au Client : dans l'offre hébergée, les comptes d'administration désignés
-par ClairDossier peuvent techniquement lire les dossiers et les pièces, et ces lectures ne sont pas enregistrées une par
-une. L'engagement « aucun accès par défaut » ne pourra être écrit qu'une fois l'autorisation d'assistance en service.
+confidentialité. Depuis le 30/12/2026, dans l'offre hébergée, l'administration de ClairDossier n'a aucun accès par défaut aux
+dossiers ni aux pièces dans l'application : il faut l'accord du Client, pour une personne nommée et 48 heures au plus, et chaque
+ouverture est inscrite à son journal. Reste possible hors de l'application, à dire au Client : une intervention technique sur la
+base ou le stockage hébergés, que ce journal n'enregistre pas.
 
 ## 4. Sécurité (point c, art. 32)
 
