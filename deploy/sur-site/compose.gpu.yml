@@ -1,0 +1,6 @@
+# Surcouche facultative : carte NVIDIA et « NVIDIA Container Toolkit » déjà installés sur le serveur.
+services:
+  moteur:
+    image: clairdossier/moteur-gpu:${CD_VERSION:?}
+    environment: { LLAMA_ARG_N_GPU_LAYERS: all }
+    deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }

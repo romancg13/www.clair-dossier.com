@@ -1,0 +1,106 @@
+# Façade : seul point d'entrée. Sert l'application et relaie vers l'intérieur une liste FERMÉE de chemins.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	ocsp_stapling off
+	servers {
+		protocols h1 h2
+	}
+	# Erreurs seulement, sans adresse demandée ni en-têtes : un lien signé contient un jeton.
+	log default {
+		level ERROR
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
+}
+
+(relais) {
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy api:3000
+	}
+	handle_path /storage/v1/* {
+		reverse_proxy stockage:5000
+	}
+}
+
+# Entrée interne, non publiée : les fonctions du serveur l'emploient comme adresse de l'instance.
+http://:8000 {
+	handle /sante {
+		respond 200
+	}
+	import relais
+	handle {
+		respond 404
+	}
+}
+
+https://{$CD_NOM}:8443 {
+	tls {$CD_TLS}
+	# connect-src 'self' : même une page altérée ne peut envoyer aucune donnée à une autre adresse. La balise
+	# <meta> de l'application, plus stricte sur les scripts, s'ajoute à cet en-tête.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+
+	# Services : tout ce qui n'est pas « ouvert » est refusé (administration des comptes, inscription, espaces
+	# de stockage, protocole S3, graphql, temps réel, analyses, description de l'API, worker).
+	@services path /auth/* /rest/* /storage/* /functions/* /graphql/* /realtime/* /analytics/* /pg/* /api/* /mcp*
+	@ouvert {
+		path /auth/v1/token /auth/v1/user /auth/v1/logout /auth/v1/settings /rest/v1/* /storage/v1/object/* /functions/v1/assistant /functions/v1/fichier /functions/v1/fichier/* /functions/v1/delete-account
+		# Racine : description de l'API.
+		not path /rest/v1/
+	}
+	handle @ouvert {
+		header Cache-Control no-store
+		@fichier path /storage/v1/*
+		@autre not path /storage/v1/*
+		request_body @fichier {
+			max_size 52MiB
+		}
+		request_body @autre {
+			max_size 5MiB
+		}
+		handle /functions/v1/* {
+			reverse_proxy fonctions:8000 {
+				flush_interval -1
+			}
+		}
+		import relais
+	}
+	handle @services {
+		respond "Refusé" 403
+	}
+
+	# Application : espace de travail et textes légaux seulement ; les pages commerciales ne sont pas servies.
+	@app path /connexion* /compte* /dossier/nouveau* /mentions-legales* /cgv* /politique-confidentialite* /cookies* /securite* /assets/* /*.png /favicon.ico /manifest.webmanifest /pwa.json /sw.js /hors-connexion.html
+	handle @app {
+		root * /srv/application
+		encode zstd gzip
+		header Cache-Control "public, max-age=0, must-revalidate"
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# /compte/dossier/<id> : coquille de l'espace client, comme sur l'hébergement public.
+		@dossier path /compte/dossier/*
+		rewrite @dossier /compte/index.html
+		try_files {path} {path}/index.html
+		file_server
+	}
+	handle {
+		redir * /connexion/ 302
+	}
+}
