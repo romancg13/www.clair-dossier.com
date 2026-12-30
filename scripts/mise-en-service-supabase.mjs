@@ -147,6 +147,10 @@ const MARKERS = {
   '20261102120000_ia_console_privee.sql': "select to_regprocedure('public.ai_admin_overview()')",
   '20261103120000_campagne_clics.sql': "select to_regclass('public.campaign_clicks')",
   '20261104120000_ia_budget_global.sql': "select to_regprocedure('public.ai_global_month_cost_cents()')",
+  '20261230100000_coupure_ia_externe.sql': "select to_regclass('public.installation')",
+  '20261230110000_equipes_droits_journal.sql': "select to_regclass('public.dossier_droits')",
+  '20261230120000_assistance_controlee.sql': "select to_regclass('public.assistance_acces')",
+  '20261230130000_recherche_locale.sql': "select to_regclass('public.piece_textes')",
 };
 // Socle qui DOIT déjà exister (sinon : mauvais projet → arrêt).
 const SOCLE = [

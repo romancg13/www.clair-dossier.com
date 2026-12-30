@@ -88,7 +88,10 @@ tar -xzf "$SRC/age.tar.gz" -O age/age > "$L/age"
 O="$SRC/deploy/sur-site"
 cp "$O"/*.sh "$O"/*.yml "$O"/*.md "$O/versions.env" "$O/verifier.py" "$L/"
 cp -r "$O/facade" "$O/sql" "$L/"
-cp "$SRC"/supabase/migrations/*.sql "$L/migrations/"
+# Les migrations hébergées nomment des comptes réels : aucune adresse ne part chez un autre client.
+for f in "$SRC"/supabase/migrations/*.sql; do
+  sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/aucun-compte@exemple.invalid/g' "$f" > "$L/migrations/$(basename "$f")"
+done
 echo "$VERSION" > "$L/VERSION"; echo "$ARCHI" > "$L/ARCHITECTURE"
 printf "CD_MODELE_FICHIER='%s'\nCD_MODELE_LIBELLE='Ministral 3 %s Instruct (Mistral AI)'\nCD_MEM_MOTEUR='%s'\nCD_CONTEXTE='16384'\n" "$GGUF" "$TAILLE" "$MEM" > "$L/lot.env"
 chmod 755 "$L"/*.sh "$L/age"
