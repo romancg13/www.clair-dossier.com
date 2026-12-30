@@ -46,7 +46,7 @@ grant execute on function public.installation_sur_site() to authenticated, servi
 create or replace function public.installation_passer_sur_site(p_version text)
 returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  update public.installation set mode = 'sur_site', version = left(p_version, 60), updated_at = now();
+  update public.installation set mode = 'sur_site', version = left(p_version, 60), updated_at = now() where id;
   -- Tâches planifiées qui appelaient le service hébergé de l'éditeur : inutiles et interdites sur site.
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     execute $q$select cron.unschedule(jobid) from cron.job
@@ -412,7 +412,8 @@ begin
   if not public.installation_sur_site() then return; end if;
   update public.installation
      set moteur_etat = p_etat, moteur_modele = left(p_modele, 200), moteur_ocr = coalesce(p_ocr, false),
-         moteur_vu_at = now(), updated_at = now();
+         moteur_vu_at = now(), updated_at = now()
+   where id; -- l'API refuse un UPDATE sans condition (extension safeupdate)
 end;
 $$;
 revoke execute on function public.moteur_signaler(text, text, boolean) from public, anon, authenticated;
