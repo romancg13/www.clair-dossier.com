@@ -114,8 +114,12 @@ export function sheetTextWithLocators(text: string): string {
   return out.join('\n');
 }
 
+/** Un seul passage (morceaux impairs = entre guillemets). Première ligne à séparateurs avec « ; » : la virgule est alors celle des montants. */
 function csvToSheetText(csv: string): string {
-  return `## Feuille CSV\n${csv.replace(/^﻿/, '').replace(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/g, ';').replace(/"/g, '')}`;
+  const morceaux = csv.replace(/^\uFEFF/, '').split('"');
+  const premiere = morceaux.map((m, i) => (i % 2 ? '' : m)).join('').split(/\r?\n/).find((l) => /[,;]/.test(l)) ?? '';
+  const virgule = !premiere.includes(';');
+  return `## Feuille CSV\n${morceaux.map((m, i) => (virgule && i % 2 === 0 ? m.replaceAll(',', ';') : m)).join('')}`;
 }
 
 /** Signatures binaires : le type déclaré ne suffit pas. */

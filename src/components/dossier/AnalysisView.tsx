@@ -1,4 +1,4 @@
-import { coverageLabel, frDate, type AnalysisData, type CoverageInfo } from "../../../supabase/functions/_shared/analysis-model.ts";
+import { coverageLabel, frDate, sources, type AnalysisData, type CoverageInfo } from "../../../supabase/functions/_shared/analysis-model.ts";
 
 type Props = {
   analysis: AnalysisData;
@@ -21,7 +21,8 @@ const KIND = { mentioned: "date mentionnée", computed: "date calculée", hypoth
  * points à traiter sont portés par la boîte d'attention, pas répétés ici.
  */
 export function AnalysisView({ analysis: a, coverage, revision, createdAt, documentNames, costLabel, today }: Props) {
-  const src = (ev: { document_id: string; page: number | null }[]) => ev.map((e) => `${documentNames[e.document_id] ?? "pièce"}${e.page ? ` p.${e.page}` : ""}`).join(" · ") || "non sourcé";
+  const noms = new Map(Object.entries(documentNames));
+  const src = (ev: Parameters<typeof sources>[0]) => sources(ev, noms, " · ");
   const ref = today ?? createdAt.slice(0, 10);
   const dated = a.deadlines.filter((d) => d.date).sort((x, y) => (x.date! < y.date! ? -1 : 1));
   const upcoming = dated.filter((d) => d.date! >= ref);

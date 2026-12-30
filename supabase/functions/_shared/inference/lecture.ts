@@ -23,12 +23,17 @@ function couper(m: Morceau, max: number): Morceau[] {
   const out: Morceau[] = [];
   let reste = m.texte;
   while (reste.length > max) {
-    const i = [reste.lastIndexOf('\n', max), reste.lastIndexOf(' ', max)].find((n) => n > max / 2) ?? max;
+    // Sans blanc où couper : jamais au milieu d'un caractère double (emoji), que la base refuserait.
+    const i = [reste.lastIndexOf('\n', max), reste.lastIndexOf(' ', max)].find((n) => n > max / 2) ?? (/[\ud800-\udbff]/.test(reste[max - 1]) ? max - 1 : max);
     out.push({ page: m.page, texte: reste.slice(0, i) });
     reste = reste.slice(i);
   }
   return reste.trim() ? [...out, { page: m.page, texte: reste }] : out;
 }
+
+/** La base tronque chaque page à 200 000 caractères : un texte sans pages y est rangé par tranches plus courtes. */
+const TRANCHE = 100_000;
+export const tranches = (texte: string): string[] => couper({ page: null, texte }, TRANCHE).map((m) => m.texte);
 
 /** Lots de passages dans l'ordre de la pièce, chacun tenant dans une requête. */
 export function decouper(piece: PreparedPiece, max: number): Morceau[][] {
@@ -105,8 +110,18 @@ export function verifierCitation(e: { page: number | null; quote: string }, piec
   return { page, quote, status: 'not_found' };
 }
 
+/** « date_contrat_signature » → « Date contrat signature » : les petits modèles rendent parfois un identifiant pour un intitulé. */
+const intitule = (s: string): string => (s.includes('_') && !/\s/.test(s) ? s.charAt(0).toUpperCase() + s.slice(1).replaceAll('_', ' ') : s);
+
 export interface LectureVerifiee {
-  donnees: Extraction & { verification: { found: number; not_found: number; evidence_problems: string[] } };
+  donnees: Extraction & { verification: { found: number; not_found: number; evidence_problems: string[]; non_analyse: string[]; notes_lecture: string[] } };
+}
+
+/** À placer en tête des points d'attention : parties non analysées, puis pages sans texte ou difficiles à lire. */
+export function signalements(pieces: { nom: string; verification?: Partial<LectureVerifiee['donnees']['verification']> }[]): string[] {
+  const liste = (cle: 'non_analyse' | 'notes_lecture') => pieces.flatMap((p) => (p.verification?.[cle]?.length ? [`${p.nom} (${p.verification[cle].join(' ; ')})`] : [])).join(', ');
+  const [perdues, notes] = [liste('non_analyse'), liste('notes_lecture')];
+  return [...(perdues ? [`Lecture incomplète, à relire directement : ${perdues}.`] : []), ...(notes ? [`Lecture à vérifier : ${notes}.`] : [])];
 }
 
 export async function lirePiece(piece: PreparedPiece, o: { nom: string; dateDuJour: string; contexte: number; appeler: Appeler; notes: string[]; balise: string }): Promise<LectureVerifiee> {
@@ -128,8 +143,9 @@ export async function lirePiece(piece: PreparedPiece, o: { nom: string; dateDuJo
   if (!lus.length) throw new Error('lecture : sortie du moteur non conforme au schéma');
   const x = fusionner(lus);
   const comptes = { found: 0, not_found: 0 };
-  const verifier = <T extends { evidence: Citation[] }>(items: T[]): T[] => items.map((it) => ({
+  const verifier = <T extends { evidence: Citation[]; label?: string }>(items: T[]): T[] => items.map((it) => ({
     ...it,
+    ...(it.label ? { label: intitule(it.label) } : {}),
     evidence: it.evidence.map((e) => {
       const v = verifierCitation(e, piece);
       comptes[v.status === 'found' ? 'found' : 'not_found']++;
@@ -138,5 +154,5 @@ export async function lirePiece(piece: PreparedPiece, o: { nom: string; dateDuJo
   }));
   const controle = Object.fromEntries(LISTES_SOURCEES.map((k) => [k, verifier(x[k] as { evidence: Citation[] }[])])) as Pick<Extraction, (typeof LISTES_SOURCEES)[number]>;
   const notes = [...o.notes, ...(perdus.length ? [`Partie non analysée : ${uniques(perdus).join(', ')}`] : []), ...(comptes.not_found ? [`${comptes.not_found} citation(s) non retrouvée(s) dans la pièce : à vérifier`] : [])];
-  return { donnees: { ...x, ...controle, quality: { ...x.quality, notes: uniques([...notes, x.quality.notes]).join(' ; ') }, verification: { ...comptes, evidence_problems: notes } } };
+  return { donnees: { ...x, ...controle, quality: { ...x.quality, notes: uniques([...notes, x.quality.notes]).join(' ; ') }, verification: { ...comptes, evidence_problems: notes, non_analyse: uniques(perdus), notes_lecture: o.notes } } };
 }

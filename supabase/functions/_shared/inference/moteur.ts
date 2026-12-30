@@ -68,8 +68,8 @@ const PagesLues = z.object({
 });
 export type PageLue = z.infer<typeof PagesLues>['pages'][number];
 
-/** Texte de chaque page d'un PDF ou d'une image. null : fichier que la lecture de scans refuse (illisible, protégé). */
-export async function lirePages(ocr: URL, appel: typeof fetch, bytes: Uint8Array, mime: string, signal: AbortSignal): Promise<PageLue[] | null> {
+/** Texte de chaque page d'un PDF ou d'une image. Fichier refusé : 413 (trop de pages), 415 (format) ou null (illisible, protégé). */
+export async function lirePages(ocr: URL, appel: typeof fetch, bytes: Uint8Array, mime: string, signal: AbortSignal): Promise<PageLue[] | 413 | 415 | null> {
   let res: Response;
   let corps: unknown;
   try {
@@ -78,7 +78,10 @@ export async function lirePages(ocr: URL, appel: typeof fetch, bytes: Uint8Array
   } catch {
     throw new ErreurMoteur('ocr', null);
   }
-  if ([400, 413, 415, 422].includes(res.status)) return null;
+  if (res.status === 413 || res.status === 415) return res.status;
+  if (res.status === 422) return null;
+  // 400 : envoi incomplet. La pièce n'est pas en cause, le travail est rejoué.
+  if (res.status === 400) throw new Error('lecture de scans : envoi incomplet');
   if (!res.ok) throw new ErreurMoteur('ocr', res.status);
   const lu = PagesLues.safeParse(corps);
   if (!lu.success) throw new Error('lecture de scans : réponse non conforme');
@@ -160,7 +163,8 @@ function objetJson(texte: string): unknown {
 export async function structurer<T>(appeler: Appeler, schema: z.ZodType<T>, d: Omit<Demande, 'schema'>): Promise<{ donnees: T | null; tropLong: boolean }> {
   const s = await appeler({ ...d, schema });
   if (s.tropLong) return { donnees: null, tropLong: true };
-  const lu = schema.safeParse(objetJson(s.texte));
+  // Gras Markdown ajouté par les petits modèles jusque dans les citations : retiré, il n'est jamais dans la pièce.
+  const lu = schema.safeParse(objetJson(s.texte.replaceAll('**', '')));
   return { donnees: lu.success ? lu.data : null, tropLong: false };
 }
 

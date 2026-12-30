@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { frDate, type EventOverride, type RetainedEvent } from "../../../supabase/functions/_shared/analysis-model.ts";
+import { frDate, sources, type EventOverride, type RetainedEvent } from "../../../supabase/functions/_shared/analysis-model.ts";
 
 type Props = {
   events: RetainedEvent[];
@@ -68,7 +68,8 @@ export function ChronologyEditor({ events, history, documentNames, canEdit, onSa
       setSaving(false);
     }
   };
-  const src = (e: RetainedEvent) => e.evidence.map((v) => `${documentNames[v.document_id] ?? "pièce"}${v.page ? ` p.${v.page}` : ""}`).join(" · ") || "non sourcé";
+  const noms = new Map(Object.entries(documentNames));
+  const src = (e: RetainedEvent) => sources(e.evidence, noms, " · ");
 
   return (
     <section aria-labelledby="chrono-title" className="rounded-2xl border hairline bg-white p-5 shadow-card sm:p-6">

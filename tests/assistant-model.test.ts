@@ -2,7 +2,7 @@
 // bascule, flux sans détail d'erreur. Moteur SIMULÉ (aucun réseau), extraits 100 % fictifs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INTROUVABLE, MOTEUR_ABSENT, diffuser, moteurLocal, moteurPret, parLesRegles, repondreLocalement, type Extrait, type MoteurLocal } from '../supabase/functions/_shared/intelligence/assistant-model.ts';
+import { INTROUVABLE, MOTEUR_ABSENT, MOTEUR_OCCUPE, codeEchec, diffuser, moteurLocal, moteurPret, parLesRegles, repondreLocalement, type Extrait, type MoteurLocal } from '../supabase/functions/_shared/intelligence/assistant-model.ts';
 import { urlInterne } from '../supabase/functions/_shared/inference/hote.ts';
 import { createSseParser, type SseEvent } from '../supabase/functions/_shared/intelligence/sse.ts';
 
@@ -99,6 +99,51 @@ test('moteur en panne ou sortie illisible : erreur, jamais une réponse ni un se
   await assert.rejects(demander(moteur('pas du JSON').faux));
 });
 
+test('citation trop courte ou valeur absente des extraits : les extraits sont donnés, jamais la phrase rédigée', async () => {
+  const bail = extrait({ document_id: 'p2', page: 1, extrait: 'Le loyer est de 500 euros. Départ le 18 mars 2027. Bailleur : Roche.' });
+  const essai = async (citation: string, phrase: string) => (await demander(moteur({ trouve: true, citations: [{ extrait: 1, citation }], reponse: phrase }).faux, [bail])).reponse;
+  const refusees: [string, string][] = [
+    ['loyer', 'Le loyer est de 900 euros.'],
+    ['Le loyer est de 500 euros', 'Le loyer est de 900 euros.'],
+    ['Départ le 18 mars 2027', 'Le départ est prévu le 19/03/2027.'],
+    ['Roche', 'Le bailleur a renoncé au loyer.'],
+  ];
+  for (const [citation, phrase] of refusees) {
+    const r = await essai(citation, phrase);
+    assert.ok(!r.text.includes(phrase), phrase);
+    assert.match(r.text, /Le loyer est de 500 euros\. Départ le 18 mars 2027/, 'l’extrait est rendu tel quel');
+    assert.deepEqual(r.sources.map((s) => s.label), ['bail-fictif.pdf p.1']);
+    assert.match(r.notice ?? '', /extraits/);
+  }
+  for (const [citation, phrase] of [['500 euros', 'Le loyer est de 500,00 €.'], ['Départ le 18 mars 2027', 'Le départ est prévu le 18/03/2027.']]) assert.equal((await essai(citation, phrase)).text, phrase);
+});
+
+test('pièce sans pages (Word, tableur, e-mail) : aucun numéro de page, ni affiché ni donné au moteur', async () => {
+  const noms = new Map([['p1', 'bail-fictif.DOCX'], ['p2', 'photo-fictive.JPG'], ['p3', 'sans-extension']]);
+  const m = moteur({ trouve: true, citations: [1, 2, 3, 4].map((n) => ({ extrait: n, citation: 'réclame la somme' })), reponse: 'Une somme est réclamée.' });
+  const extraits = [extrait({ page: 3 }), extrait({ page: 4 }), extrait({ document_id: 'p2', page: 1 }), extrait({ document_id: 'p3', page: 2 })];
+  const r = await repondreLocalement({ moteur: MOTEUR, question: 'Que réclame-t-on ?', dossierId: 'd1', aujourdhui: '2026-12-30', extraits, noms, balise: 'B', fetch: m.faux });
+  assert.deepEqual(r.reponse.sources, [
+    { label: 'bail-fictif.DOCX', document_id: 'p1', page: null },
+    { label: 'photo-fictive.JPG p.1', document_id: 'p2', page: 1 },
+    { label: 'sans-extension', document_id: 'p3', page: null },
+  ]);
+  const renomme = await repondreLocalement({ moteur: MOTEUR, question: 'Que réclame-t-on ?', dossierId: 'd1', aujourdhui: '2026-12-30', extraits, noms, fichiers: new Map([['p3', 't/d/1-bail.pdf']]), balise: 'B', fetch: m.faux });
+  assert.equal(renomme.reponse.sources.find((s) => s.document_id === 'p3')?.label, 'sans-extension p.2', 'PDF renommé sans extension : sa page reste citée');
+  const envoye = m.appels[0].corps.messages[1].content;
+  assert.match(envoye, /« bail-fictif\.DOCX »\n/);
+  assert.match(envoye, /« photo-fictive\.JPG », page 1\n/);
+});
+
+test('moteur occupé (délai dépassé) distingué du moteur absent', async () => {
+  const lent = (async () => { throw new DOMException('délai', 'TimeoutError'); }) as unknown as typeof fetch;
+  assert.equal(await demander(lent).then(() => '', codeEchec), MOTEUR_OCCUPE);
+  assert.equal(await demander(moteur({}, 500).faux).then(() => '', codeEchec), MOTEUR_ABSENT);
+  assert.equal(codeEchec(new Error('connexion refusée http://moteur:8080')), MOTEUR_ABSENT);
+  assert.equal(codeEchec(new Error('dossier_not_found')), 'dossier_not_found');
+  assert.equal(codeEchec(new Error(MOTEUR_OCCUPE)), MOTEUR_OCCUPE, 'code déjà traduit, conservé');
+});
+
 test('règles : refus, brouillons et documents restent sans moteur ; une question de fond part à la recherche', () => {
   for (const q of ['Supprime ce dossier', 'Rédige une relance', 'Résume ce dossier']) assert.equal(parLesRegles(q), true, q);
   for (const q of ['Quel montant est réclamé par le bailleur ?', 'Quand le bail a-t-il été signé ?']) assert.equal(parLesRegles(q), false, q);
@@ -117,6 +162,7 @@ test('flux : étape puis réponse complète ; en erreur, un code seul sans déta
   assert.deepEqual(await lire(ok), [{ event: 'step', data: { label: 'Recherche' } }, { event: 'done', data: { reply: { text: 'ok' } } }]);
   const ko = async (message: string) => (await lire(diffuser({ etape: 'E', travail: async () => { throw new Error(message); }, headers: {} }))).at(-1);
   assert.deepEqual(await ko('connexion refusée http://moteur:8080 jeton=abc'), { event: 'error', data: { error: MOTEUR_ABSENT } });
+  assert.deepEqual(await ko(MOTEUR_OCCUPE), { event: 'error', data: { error: MOTEUR_OCCUPE } });
   assert.deepEqual(await ko('dossier_not_found'), { event: 'error', data: { error: 'dossier_not_found' } }, 'droit retiré pendant la rédaction');
 });
 

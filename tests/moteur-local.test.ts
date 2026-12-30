@@ -7,7 +7,8 @@ import { decouper, lirePiece, verifierCitation } from '../supabase/functions/_sh
 import { ErreurMoteur, fetchInterne, generer, lirePages, moteurDepuis, moteurPret, schemaJson, type Appeler, type Demande } from '../supabase/functions/_shared/inference/moteur.ts';
 import { AnalysisSchema, ExtractionSchema, SCHEMA_VERSION, type Extraction, type LlmAnalysis } from '../supabase/functions/_shared/inference/schemas.ts';
 import { compact, controler, synthetiser } from '../supabase/functions/_shared/inference/synthese.ts';
-import type { PreparedPiece } from '../supabase/functions/_shared/engine/reading.ts';
+import { preparePiece, type PreparedPiece } from '../supabase/functions/_shared/engine/reading.ts';
+import { quoteStatus } from '../supabase/functions/_shared/engine/verify.ts';
 
 const pdf = (...pageTexts: string[]): PreparedPiece => ({ kind: 'pdf', mime: 'application/pdf', pages: pageTexts.length, pageTexts, text: null, needsVision: false, bytes: new Uint8Array() });
 const vide = { document_type: 'courrier', language: 'fr', summary: 'Résumé.', parties: [], dates: [], amounts: [], references: [], obligations: [], requests: [], alleged_facts: [], missing_elements: [], quality: { readable: true, notes: '' } };
@@ -153,4 +154,43 @@ test('synthèse d’un gros dossier : lots, réunion des listes, un seul résum�
   assert.equal(a.parties.length, 1);
   assert.match(a.attention_points[0], /Synthèse incomplète.*piece-0\.pdf/);
   await assert.rejects(synthetiser(fiches.slice(0, 1), { ...o, appeler: async () => ({ texte: '', tropLong: false, entree: 0, sortie: 0 }) }), /non conforme/);
+});
+
+test('synthèse en plusieurs lots : un point d’attention ou une action d’un lot survit à la réunion qui l’oublie', async () => {
+  const fiches = Array.from({ length: 12 }, (_, i) => compact({ document_id: `d${i}`, data: { ...lue, summary: `Pièce ${i}. ${'mot '.repeat(120)}` } }, `piece-${i}.pdf`));
+  let lot = 0;
+  const appeler: Appeler = async (d) => {
+    if (d.contenu.includes('"resume"')) return rend({ summary_short: 'Court.', summary_long: 'Long.', contradictions: [], attention_points: ['Point général'], next_actions: ['Action générale'] });
+    lot++;
+    return rend({ ...analyse, attention_points: [`Prescription à vérifier, lot ${lot}`], next_actions: [`Action du lot ${lot}`] });
+  };
+  const a = await synthetiser(fiches, { entete: 'Dossier fictif.', dateDuJour: 'Date du jour : 2026-12-30.', contexte: 4096, appeler, balise: 'b' });
+  assert.ok(lot >= 2);
+  const lots = Array.from({ length: lot }, (_, i) => i + 1);
+  assert.deepEqual(a.attention_points, ['Point général', ...lots.map((n) => `Prescription à vérifier, lot ${n}`)]);
+  assert.deepEqual(a.next_actions, ['Action générale', ...lots.map((n) => `Action du lot ${n}`)]);
+});
+
+test('CSV : lu en temps linéaire ; virgule des montants gardée quand le séparateur est le point-virgule', async () => {
+  const lire = async (csv: string) => {
+    const r = await preparePiece(new TextEncoder().encode(csv), 'releve.csv', 'text/csv');
+    assert.ok(r.ok);
+    return r.piece.text!;
+  };
+  const debut = performance.now();
+  assert.match(await lire('2026-03-01,Loyer,1250.50\n'.repeat(80_000)), /ligne 80000\] 2026-03-01 ; Loyer ; 1250\.50$/);
+  assert.ok(performance.now() - debut < 2000, 'CSV de 2 Mo en moins de 2 s');
+  assert.equal(await lire('Relevé de compte\n01/03/2026;Loyer;1250,50'), '[feuille CSV, ligne 1] Relevé de compte\n[feuille CSV, ligne 2] 01/03/2026 ; Loyer ; 1250,50');
+  assert.match(await lire('01/03/2026,Loyer,1250.50 €\n05/03/2026,VIR; LOYER,3.00 €'), /ligne 1\] 01\/03\/2026 ; Loyer ; 1250\.50 €\n/, 'un « ; » dans un libellé ne change pas le séparateur');
+  assert.equal(await lire('a,"Dupont, Jean; bailleur",c'), '[feuille CSV, ligne 1] a ; Dupont, Jean ; bailleur ; c');
+});
+
+test('citations : des milliers vérifiées dans un long tableur sans figer le serveur', async () => {
+  const csv = Array.from({ length: 12_000 }, (_, i) => `ligne${i};Loyer du mois ${i};${1000 + i},50 euros;libellé de relevé bancaire`).join('\n');
+  const r = await preparePiece(new TextEncoder().encode(csv), 'releve.csv', 'text/csv');
+  assert.ok(r.ok);
+  const debut = performance.now();
+  for (let i = 0; i < 1000; i++) assert.equal(quoteStatus(`Loyer du mois ${i}`, r.piece, null), 'found');
+  assert.equal(quoteStatus('Loyer du mois 999999', r.piece, null), 'not_found');
+  assert.ok(performance.now() - debut < 5000, 'texte normalisé une seule fois');
 });

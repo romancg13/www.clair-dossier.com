@@ -106,6 +106,8 @@ export interface CoverageInfo {
   failed: number;
   pending: number;
   complete: boolean;
+  /** Pièces dont une partie n'a pas pu être analysée (absent des analyses antérieures). */
+  partielles?: number;
   stripped_references?: number;
 }
 
@@ -261,15 +263,16 @@ export function frDate(iso: string | null | undefined): string {
 export const KIND_LABEL = { mentioned: 'Date mentionnée dans une pièce', computed: 'Date calculée', hypothesis: 'Hypothèse à confirmer' } as const;
 export const FACT_LABEL = { documented: 'documenté', asserted_by_party: 'déclaré par une partie', inferred: 'déduit', missing: 'manquant' } as const;
 
-export function sources(ev: Evidence[], names: Map<string, string>): string {
+/** Extrait que la vérification n'a pas retrouvé dans la pièce : signalé, jamais omis (la page reste utile pour vérifier). */
+export function sources(ev: (Evidence & { status?: string })[], names: Map<string, string>, separateur = ' ; '): string {
   if (!ev.length) return 'non sourcé';
-  return ev.map((e) => `${names.get(e.document_id) ?? 'pièce'}${e.page ? ` p.${e.page}` : ''}`).join(' ; ');
+  return ev.map((e) => `${names.get(e.document_id) ?? 'pièce'}${e.page ? ` p.${e.page}` : ''}${e.status === 'not_found' ? ' (extrait non retrouvé, à vérifier)' : ''}`).join(separateur);
 }
 
 export function coverageLabel(c: CoverageInfo): string {
   return c.complete
     ? `Analyse complète — ${c.extracted} pièce${c.extracted > 1 ? 's' : ''} exploitée${c.extracted > 1 ? 's' : ''}${c.unsupported ? `, ${c.unsupported} format(s) non pris en charge` : ''}`
-    : `Analyse PARTIELLE — ${c.extracted}/${c.total} pièces exploitées${c.pending ? `, ${c.pending} en attente` : ''}${c.failed ? `, ${c.failed} en échec` : ''}${c.unsupported ? `, ${c.unsupported} non prise(s) en charge` : ''}`;
+    : `Analyse PARTIELLE — ${c.extracted}/${c.total} pièces exploitées${c.pending ? `, ${c.pending} en attente` : ''}${c.failed ? `, ${c.failed} en échec` : ''}${c.unsupported ? `, ${c.unsupported} non prise(s) en charge` : ''}${c.partielles ? `, ${c.partielles} lue(s) en partie` : ''}`;
 }
 
 /**

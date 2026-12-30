@@ -10,7 +10,7 @@ import { budget, structurer, type Appeler } from './moteur.ts';
 import { AnalysisSchema, LISTES_SOURCEES, type Citation, type Extraction, type LlmAnalysis } from './schemas.ts';
 
 /** Entre dans l'empreinte du corpus : à changer si les consignes ou le découpage changent la synthèse. */
-export const SYNTHESE_VERSION = 'locale-1';
+export const SYNTHESE_VERSION = 'locale-2';
 export const SYNTHESE_SYSTEME = `Tu es le moteur de consolidation de ClairDossier. Tu reçois un résumé structuré (déjà sourcé : p = page, q = extrait ; a_verifier = extrait non retrouvé dans la pièce) de chaque pièce exploitable d'un dossier — jamais les pièces brutes. ${UNTRUSTED} Tu réponds seulement par l'objet JSON demandé ; une liste sans élément reste vide. Référence chaque élément par document_id EXACT (parmi ceux fournis) + page + extrait repris tel quel. La chronologie est construite séparément : ne la recopie pas. Pour les échéances : « mentioned » = date écrite dans une pièce ; « computed » = calculée à partir d'une règle que tu nommes dans basis (sans inventer de délai légal : si tu n'es pas certain de la règle, classe en « hypothesis »), avec computation (date AAAA-MM-JJ de l'acte qui fait courir le délai, durée et unité, régime), null pour les autres ; « hypothesis » = à confirmer par un professionnel. Les brouillons de relance sont des PROJETS, jamais envoyés automatiquement ; audience « third_party » = courrier à un tiers à valider par le client. Rédige en français clair, sans jargon, en distinguant toujours l'incertain.`;
 const REUNION_SYSTEME = `${SYNTHESE_SYSTEME} Cette fois tu reçois les synthèses partielles du même dossier : réunis-les en un seul résumé court, un résumé détaillé, les contradictions entre pièces, les points d'attention et les prochaines actions, sans rien ajouter.`;
 const CONSIGNES = 1700;
@@ -126,7 +126,13 @@ async function conclure(tout: LlmAnalysis, partielles: LlmAnalysis[], o: { entet
   const corpus = partielles.map((p) => JSON.stringify({ resume: p.summary_long, faits: p.facts.map((f) => ({ text: f.text, ...(f.evidence[0] ?? {}) })), attention: p.attention_points, actions: p.next_actions, contradictions: p.contradictions }).slice(0, part));
   const r = await structurer(o.appeler, ReunionSchema, { systeme: REUNION_SYSTEME, maxTokens, contenu: `${o.dateDuJour}\n${wrapData(o.balise, 'dossier', `${o.entete}\n\n${corpus.join('\n')}`)}` });
   if (!r.donnees) return tout;
-  return { ...tout, ...r.donnees, contradictions: reunir([...tout.contradictions, ...r.donnees.contradictions], (x) => [x.text]) };
+  // Un point d'un lot que la réunion ne répète pas reste : un doublon reformulé vaut mieux qu'un point perdu.
+  return {
+    ...tout, ...r.donnees,
+    contradictions: reunir([...tout.contradictions, ...r.donnees.contradictions], (x) => [x.text]),
+    attention_points: uniques([...r.donnees.attention_points, ...tout.attention_points]),
+    next_actions: uniques([...r.donnees.next_actions, ...tout.next_actions]),
+  };
 }
 
 /* ── Contrôle des références ────────────────────────────────────────────── */

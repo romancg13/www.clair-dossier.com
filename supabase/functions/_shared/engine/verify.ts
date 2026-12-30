@@ -18,13 +18,17 @@ const within = (hay: string, q: string) => {
   return false;
 };
 
+/** Dernier texte source normalisé : les citations d'une même page se vérifient à la suite. Sans cela, un tableur de 1 Mo fige le serveur 30 s. */
+let dernier = { texte: '', norme: '' };
+const normSource = (t: string): string => (t === dernier.texte ? dernier : (dernier = { texte: t, norme: norm(t) })).norme;
+
 /** L'extrait figure-t-il dans le texte de la page (ou du document) ? */
 export function quoteStatus(quote: string, piece: PreparedPiece, page: number | null): QuoteStatus {
   const q = norm(quote);
   if (q.length < 3) return 'not_found';
   const texts = piece.pageTexts ? (page && piece.pageTexts[page - 1] !== undefined ? [piece.pageTexts[page - 1]] : piece.pageTexts) : piece.text ? [piece.text] : null;
   if (!texts) return 'unknown'; // scan ou photo : aucun texte de contrôle
-  return texts.some((t) => within(norm(t), q)) ? 'found' : 'not_found';
+  return texts.some((t) => within(normSource(t), q)) ? 'found' : 'not_found';
 }
 
 export type VerifiedQuote = ExtractionOutput['parties'][number]['evidence'][number] & { status: QuoteStatus };

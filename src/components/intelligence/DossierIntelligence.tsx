@@ -127,6 +127,7 @@ export function DossierIntelligence(p: Props) {
       transport={async (m, onProgress) => {
         // Moteur local (fonction « assistant » de l'installation, qui écrit elle-même l'historique) quand il est prêt
         // et que ce dossier n'est pas en pause ; sinon, ou s'il refuse, règles exécutées dans ce navigateur. Jamais de relais externe.
+        let occupe = false;
         const actif = moteur?.mode === "sur_site" && moteur.reglage?.dossierActive === true;
         if (actif && moteurPret(moteur)) {
           const body = { dossier_id: p.dossierId, message: m, available: p.available };
@@ -134,6 +135,7 @@ export function DossierIntelligence(p: Props) {
           // après : on garde ce qui est arrivé (le serveur termine et enregistre la réponse de son côté).
           const flux = await diffuse(body, onProgress);
           if (flux.kind === "reply") return flux.reply;
+          occupe = flux.kind === "refused" && flux.code === "moteur_occupe";
           if (flux.kind === "failed" && flux.partial) return { text: flux.partial, steps: [], sources: [], files: [], confirm: [], notice: "La réponse a été interrompue avant la fin. Reposez votre question dans un instant." };
           if (flux.kind === "failed") {
             const { data, error } = await supabase.functions.invoke("assistant", { body });
@@ -142,8 +144,9 @@ export function DossierIntelligence(p: Props) {
         }
         const r = runAssistant(m, ctx);
         void remember(m, r.text);
-        // Panne ou refus du moteur local : dit clairement, la réponse par règles reste donnée.
-        return actif ? { ...r, notice: `${ANALYSE_INDISPONIBLE}. Réponse établie à partir des résultats existants.` } : r;
+        // Panne, refus ou moteur occupé : dit clairement, la réponse par règles reste donnée.
+        const cause = occupe ? "Une analyse est en cours : réessayez dans quelques minutes" : ANALYSE_INDISPONIBLE;
+        return actif ? { ...r, notice: `${cause}. Réponse établie à partir des résultats existants.` } : r;
       }}
     />
   );

@@ -22,7 +22,7 @@ async function charger(env: Record<string, string>): Promise<(r: Request) => Pro
 }
 
 /** Monde simulé : tables en mémoire, travaux en file, réponses du moteur. `etapes` = tout ce qui a été demandé. */
-function monde(o: { travaux: Ligne[]; tables?: Record<string, Ligne[]>; moteur?: (corps: { messages: { content: string }[]; max_tokens: number }) => Response; sante?: () => number; ocr?: () => Response; actif?: () => boolean; fichier?: Uint8Array }) {
+function monde(o: { travaux: Ligne[]; tables?: Record<string, Ligne[]>; moteur?: (corps: { messages: { content: string }[]; max_tokens: number }) => Response; sante?: () => number; ocr?: () => Response; panne?: (methode: string, nom: string, url: URL) => boolean; actif?: () => boolean; fichier?: Uint8Array; type?: string }) {
   const tables: Record<string, Ligne[]> = {
     dossiers: [{ id: D, user_id: U, title: 'Dossier fictif', typology: 'Logement', deleted_at: null }],
     dossier_documents: [{ id: 'p1', dossier_id: D, user_id: U, file_path: `${U}/${D}/courrier.pdf`, file_name: 'courrier.pdf', size_bytes: 900, kind: 'piece', deleted_at: null, created_at: '2026-12-01' }],
@@ -52,6 +52,7 @@ function monde(o: { travaux: Ligne[]; tables?: Record<string, Ligne[]>; moteur?:
       if (v.startsWith('not.in.(')) return !v.slice(8, -1).split(',').includes(String(l[k]));
       throw new Error(`filtre non simulé ${k}=${v}`);
     });
+    if (o.panne?.(init.method ?? 'GET', nom, url)) return json({ code: '57014', message: 'panne simulée' }, 500);
     const unique = String(new Headers(init.headers).get('accept')).includes('pgrst.object');
     const methode = init.method ?? 'GET';
     let res = lignes.filter(filtre);
@@ -90,7 +91,7 @@ function monde(o: { travaux: Ligne[]; tables?: Record<string, Ligne[]>; moteur?:
     }
     if (chemin.startsWith('/rest/v1/')) return table(chemin.slice(9), url, init);
     if (chemin.startsWith('/storage/v1/object')) {
-      if ((init.method ?? 'GET') === 'GET') return new Response(o.fichier as BodyInit, { headers: { 'content-type': 'application/pdf' } });
+      if ((init.method ?? 'GET') === 'GET') return new Response(o.fichier as BodyInit, { headers: { 'content-type': o.type ?? 'application/pdf' } });
       ecritures.push(`${init.method} stockage`);
       return json({ Key: 'x', path: 'x', message: 'ok' });
     }
@@ -119,6 +120,7 @@ const analyse = {
   ],
   deadlines: [], contradictions: [], missing_items: [], attention_points: [], next_actions: [], reminder_drafts: [],
 };
+const INTERROMPU = 'Analyse locale indisponible : arrêt pendant ce travail';
 const INTERNES = new Set(['facade:8000', 'moteur:8080', 'ocr:8090']);
 
 test('adresse hors du réseau du client : le worker refuse de démarrer', async () => {
@@ -179,7 +181,7 @@ test('moteur en panne pendant l’appel : issue « moteur », aucune tentative p
   let sante = 200;
   const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1' }, { id: 'j2', kind: 'extract', document_id: 'p1' }], fichier: await unPdf(), sante: () => sante, moteur: () => { sante = 503; throw new Error('ECONNRESET'); } });
   await appeler(await charger(TOUT));
-  assert.deepEqual(m.fins.map((x) => [x.p_job, x.p_issue, x.p_detail]), [['j1', 'moteur', 'Analyse locale indisponible'], ['j2', 'moteur', 'Analyse locale indisponible']]);
+  assert.deepEqual(m.fins.map((x) => [x.p_job, x.p_issue, x.p_detail]), [['j1', 'moteur', INTERROMPU], ['j2', 'moteur', 'Analyse locale indisponible']]);
   assert.equal(m.tables.ai_extractions?.length ?? 0, 0);
   assert.deepEqual(m.appels('moteur_signaler').map((s) => s.p_etat), ['pret', 'indisponible']);
 });
@@ -249,4 +251,112 @@ test('hébergement : aucun moteur même configuré, e-mail de fin de traitement 
   const [a] = m.tables.ai_analyses;
   assert.equal(a.review_status, 'published');
   assert.deepEqual(a.data, { ...analyse, events: [] });
+});
+
+test('pièce qui fait tomber le moteur à chaque reprise : première panne gratuite, les suivantes comptées ; motif gardé pendant l’attente', async () => {
+  const lancer = async (last_error: string | null, sante: () => number, moteur: () => Response) => {
+    const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1', last_error }], fichier: await unPdf(), sante, moteur });
+    await appeler(await charger(TOUT));
+    return [m.fins[0].p_issue, m.fins[0].p_detail];
+  };
+  let sante = 200;
+  const tombe = () => { sante = 503; throw new Error('ECONNRESET'); };
+  assert.deepEqual(await lancer(null, () => sante, tombe), ['moteur', INTERROMPU]);
+  // Pas encore reparti : aucune tentative perdue, et la panne précédente n'est pas oubliée.
+  assert.deepEqual(await lancer(INTERROMPU, () => 503, tombe), ['moteur', INTERROMPU]);
+  sante = 200;
+  assert.deepEqual(await lancer(INTERROMPU, () => sante, tombe), ['erreur', INTERROMPU]);
+  // Saturation : le moteur vit, ce n'est pas une panne causée par la pièce.
+  assert.deepEqual(await lancer(null, () => 200, () => new Response('{}', { status: 503 })), ['moteur', 'Analyse locale indisponible']);
+});
+
+test('lecture de scans déjà arrêtée avant l’appel : jamais comptée contre la pièce', async () => {
+  const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1', last_error: INTERROMPU }], fichier: await unPdf() });
+  const reseau = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL, i?: RequestInit) => { if (String(u).startsWith('http://ocr:8090')) throw new Error('ECONNREFUSED'); return reseau(u, i); }) as typeof fetch;
+  await appeler(await charger(TOUT));
+  assert.equal(m.fins[0].p_issue, 'moteur');
+});
+
+test('date dont l’extrait est introuvable : la ligne du calendrier reste, « Hypothèse à confirmer », et le dit dans les livrables', async () => {
+  const lue = { ...extraction, dates: [
+    { date: '2027-03-18', precision: 'day', label: 'Audience', kind: 'event_date', nature: 'audience', evidence: [{ page: 1, quote: 'audience fixée au 18 mars 2027' }] },
+    { date: '2027-01-15', precision: 'day', label: 'Règlement', kind: 'event_date', nature: 'autre', evidence: [{ page: 1, quote: 'à payer avant le 15 janvier 2027' }] },
+  ] };
+  const echeance = (title: string, date: string, quote: string) => ({ title, date, kind: 'mentioned', basis: 'convocation', priority: 'haute', computation: null, evidence: [{ document_id: 'p1', page: 1, quote }] });
+  let n = 0;
+  const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1' }, { id: 'j2', kind: 'consolidate' }], fichier: await unPdf(), moteur: () => reponse(n++ ? { ...analyse, deadlines: [echeance('Audience', '2027-03-18', 'audience fixée au 18 mars 2027'), echeance('Règlement', '2027-01-15', 'à payer avant le 15 janvier 2027')] } : lue) });
+  await appeler(await charger(TOUT));
+  const lignes = new Map(m.tables.dossier_deadlines.map((l) => [l.title, l]));
+  assert.equal(lignes.get('Audience')?.due_date, '2027-03-18', 'la ligne existe toujours');
+  assert.match(String(lignes.get('Audience')?.description), /^Hypothèse à confirmer — convocation — date ou extrait non retrouvé tel quel dans la pièce : à vérifier/);
+  assert.match(String(lignes.get('Règlement')?.description), /^Date mentionnée dans une pièce/);
+  const [a] = m.tables.ai_analyses as (Ligne & { data: { deadlines: Ligne[] } })[];
+  assert.deepEqual(a.data.deadlines.map((d) => [d.title, d.kind, d.nature, d.unverified]), [['Audience', 'hypothesis', 'audience', true], ['Règlement', 'mentioned', undefined, false]]);
+});
+
+test('pièce lue en partie : analyse « partielle », partie perdue et pages illisibles en tête des points d’attention', async () => {
+  const longue = Array.from({ length: 700 }, (_, i) => `Clause fictive numéro ${i} du contrat de bail.`).join('\n');
+  const pages = [longue, 'Page de fin.', ''].map((texte, i) => ({ page: i + 1, texte, source: 'texte', confiance: null }));
+  const m = monde({
+    travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1' }, { id: 'j2', kind: 'consolidate' }], fichier: await unPdf(), ocr: () => new Response(JSON.stringify({ pages })),
+    moteur: (c) => {
+      const texte = c.messages[1].content;
+      if (!texte.includes('type="piece"')) return reponse({ ...analyse, attention_points: ['Point du moteur'] });
+      return texte.includes('numéro 0 ') ? new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'illisible' } }] })) : reponse({ ...extraction, dates: [] });
+    },
+  });
+  await appeler(await charger(TOUT));
+  const [a] = m.tables.ai_analyses as (Ligne & { coverage: Ligne; data: { attention_points: string[] } })[];
+  assert.deepEqual([a.coverage.complete, a.coverage.partielles, a.coverage.extracted, a.coverage.total], [false, 1, 1, 1]);
+  assert.deepEqual(a.data.attention_points, ['Lecture incomplète, à relire directement : courrier.pdf (page 1).', 'Lecture à vérifier : courrier.pdf (Page(s) sans texte lisible : 3).', 'Point du moteur']);
+  assert.match(String(m.tables.dossier_events[0].label), /analyse partielle/);
+});
+
+test('texte sans pages de plus de 200 000 caractères : enregistré en tranches, rien n’est tronqué par la base', async () => {
+  const texte = `${'Ligne fictive sans intérêt particulier.\n'.repeat(7000)}Clause rarissime zyxwv.`;
+  assert.ok(texte.length > 250_000);
+  const fiche = { id: 'p1', dossier_id: D, user_id: U, file_path: `${U}/${D}/bail.txt`, file_name: 'bail.txt', size_bytes: 900, kind: 'piece', deleted_at: null, created_at: '2026-12-01' };
+  const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1' }], tables: { dossier_documents: [fiche] }, fichier: new TextEncoder().encode(texte), type: 'text/plain', moteur: () => reponse({ ...extraction, dates: [], amounts: [] }) });
+  await appeler(await charger(TOUT));
+  const tranches = m.appels('piece_textes_enregistrer')[0].p_pages as { page: number; texte: string }[];
+  assert.ok(tranches.length > 1 && tranches.every((t) => t.texte.length < 200_000));
+  assert.deepEqual(tranches.map((t) => t.page), tranches.map((_, i) => i + 1));
+  assert.equal(tranches.filter((t) => t.texte.includes('zyxwv')).length, 1);
+  assert.equal(tranches.map((t) => t.texte).join(''), `[§ 1] ${texte}`);
+});
+
+test('refus de la lecture de scans : le conseil donné correspond à la cause ; envoi incomplet rejoué', async () => {
+  const lancer = async (statut: number) => {
+    const m = monde({ travaux: [{ id: 'j1', kind: 'extract', document_id: 'p1' }], fichier: await unPdf(), ocr: () => new Response('{}', { status: statut }) });
+    await appeler(await charger(TOUT));
+    return [m.fins[0].p_issue, m.tables.ai_extractions?.[0]?.error];
+  };
+  assert.deepEqual(await lancer(413), ['fait', 'Trop de pages : merci de scinder la pièce (2 000 pages, dont 300 scannées au plus).']);
+  assert.deepEqual(await lancer(415), ['fait', 'Format non pris en charge : merci de déposer un PDF, un JPEG ou un PNG.']);
+  assert.deepEqual(await lancer(422), ['fait', 'Pièce illisible ou protégée : merci de la redéposer.']);
+  assert.deepEqual(await lancer(400), ['erreur', undefined]);
+});
+
+test('publication et rendu : une lecture en échec rend l’issue « erreur », anciens livrables en place, aucun e-mail', async () => {
+  const { INSTALLATION: _i, ...heberge } = TOUT;
+  const lancer = async (kind: string, panne: (nom: string, url: URL) => boolean) => {
+    const m = monde({
+      travaux: [{ id: 'j1', kind, revision: 3 }], panne: (methode, nom, url) => methode === 'GET' && panne(nom, url),
+      tables: {
+        dossier_documents: [{ id: 'ancien', dossier_id: D, user_id: U, kind: 'deliverable', generated_by: 'ai', ai_revision: 2, review_status: 'approved', deleted_at: null }],
+        ai_analyses: [{ dossier_id: D, revision: 3, review_status: 'approved', coverage: { complete: true, echeances: 'pieces-1' }, data: { ...analyse, events: [] }, lieu_traitement: null }],
+      },
+    });
+    await appeler(await charger(heberge));
+    assert.equal(m.fins[0].p_issue, 'erreur', kind);
+    assert.match(String(m.fins[0].p_detail), /illisible.* \(57014\)$/);
+    assert.equal(m.tables.dossier_documents[0].deleted_at, null, 'ancien livrable en place');
+    assert.equal(m.tables.ai_analyses[0].review_status, 'approved');
+    assert.equal(m.tables.ai_notifications?.length ?? 0, 0);
+  };
+  await lancer('publish', (nom, url) => nom === 'dossier_documents' && url.searchParams.get('review_status') === 'eq.pending');
+  await lancer('publish', (nom) => nom === 'dossiers');
+  await lancer('publish', (nom) => nom === 'ai_analyses');
+  await lancer('render', (nom) => nom === 'ai_analyses');
 });

@@ -39,10 +39,11 @@ import { buildChronology, buildDeliverables, type AnalysisData, type AnalysisDea
 import { aiDeadlineRows, carryAliases, deadlinesFromExtractions, mergeDeadlines, planDeadlineRows, projectDeadlineRows, type ExistingDeadline } from '../_shared/echeances.ts';
 import { preparePiece, type PreparedPiece } from '../_shared/engine/reading.ts';
 import { findDates } from '../_shared/engine/text-rules.ts';
+import { isRealDay } from '../_shared/delais.ts';
 import { urlInterne } from '../_shared/inference/hote.ts';
-import { lirePiece } from '../_shared/inference/lecture.ts';
+import { lirePiece, signalements, tranches, type LectureVerifiee } from '../_shared/inference/lecture.ts';
 import { ErreurMoteur, fetchInterne, generer, lirePages, moteurDepuis, moteurPret, ocrPret, type Appeler } from '../_shared/inference/moteur.ts';
-import { SCHEMA_VERSION, type Extraction } from '../_shared/inference/schemas.ts';
+import { SCHEMA_VERSION, type Citation, type Extraction } from '../_shared/inference/schemas.ts';
 import { compact, controler, synthetiser, SYNTHESE_SYSTEME, SYNTHESE_VERSION } from '../_shared/inference/synthese.ts';
 
 const env = (nom: string): string | undefined => Deno.env.get(nom) || undefined;
@@ -77,6 +78,13 @@ const BATTEMENT_MS = 60_000;
 const EARLY_SYNTHESIS_MIN_PIECES = 20;
 /** Affiché tel quel quand le moteur manque : jamais de repli vers un autre service. */
 const INDISPONIBLE = 'Analyse locale indisponible';
+/** Le service répondait et s'est arrêté pendant l'appel : à la deuxième fois, la tentative compte (une pièce peut en être la cause). */
+const INTERROMPU = `${INDISPONIBLE} : arrêt pendant ce travail`;
+/** Refus de la lecture de scans : le conseil dépend de la cause (un fichier trop long redéposé tel quel échouerait encore). */
+const REFUS_LECTURE = {
+  413: 'Trop de pages : merci de scinder la pièce (2 000 pages, dont 300 scannées au plus).',
+  415: 'Format non pris en charge : merci de déposer un PDF, un JPEG ou un PNG.',
+} as const;
 /** Date du jour, dans le CONTENU des requêtes (jamais le prompt système ni une empreinte) : échéance passée ou à venir. */
 // Jour de Paris, comme les rendus (rendus/view.ts parisDay) : jamais un décalage d'un jour la nuit.
 const dateDuJour = () => `Date du jour : ${new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date())}.`;
@@ -85,7 +93,7 @@ const db = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: fa
 
 /* ── Utilitaires ─────────────────────────────────────────────────────────── */
 
-type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; revision: number | null; locked_by: string | null };
+type Job = { id: string; dossier_id: string; user_id: string; kind: 'extract' | 'consolidate' | 'render' | 'publish'; document_id: string | null; attempts: number; revision: number | null; locked_by: string | null; last_error: string | null };
 type ReviewMode = 'manual' | 'auto';
 /** Préfixe de stockage des livrables en attente : hors des dossiers du titulaire (policies « premier dossier = uid »). */
 const REVIEW_PREFIX = 'ai-review/';
@@ -118,6 +126,8 @@ async function finish(job: Job, ok: boolean, error?: string): Promise<void> {
 
 /** Rend le travail à la file pour une minute, sans perdre de tentative (lectures encore ouvertes, moteur absent). */
 async function requeue(job: Job, motif?: string): Promise<void> {
+  // Une panne déjà survenue pendant ce travail n'est pas oubliée en attendant que le service reparte.
+  if (job.last_error === INTERROMPU) motif = INTERROMPU;
   await terminer(job, 'moteur', motif);
 }
 
@@ -231,6 +241,7 @@ async function documentContent(bytes: Uint8Array, fileName: string, mime: string
   if (!lu.piece.needsVision) return { piece: { ...lu.piece, text: propre(lu.piece.text ?? '') }, notes: [] };
   if (!OCR) throw new ErreurMoteur('ocr', null);
   const pages = await pendant(job, (signal) => lirePages(OCR, appel, bytes, lu.piece.mime, signal));
+  if (typeof pages === 'number') return { unsupported: REFUS_LECTURE[pages] };
   if (!pages) return { unsupported: 'Pièce illisible ou protégée : merci de la redéposer.' };
   const nombre = Math.max(lu.piece.pages ?? 1, ...pages.map((p) => p.page));
   const textes = new Map(pages.map((p) => [p.page, propre(p.texte)]));
@@ -283,9 +294,9 @@ async function runExtract(job: Job): Promise<void> {
   if ('unsupported' in prepared) return unsupported(prepared.unsupported);
   const { piece } = prepared;
   // Texte des pages pour la recherche : écrit avant la lecture, une pièce lue est donc toujours cherchable.
-  // ponytail: une pièce sans pages tient sur « page 1 » (200 000 caractères au plus en base) ; à découper si besoin.
+  // Pièce sans pages (Word, tableur, courriel) : `page` est alors un numéro de tranche, jamais une page à citer.
   await tenir(job);
-  const textes = await db.rpc('piece_textes_enregistrer', { p_document: doc.id, p_pages: (piece.pageTexts ?? [piece.text ?? '']).map((texte, i) => ({ page: i + 1, texte })) });
+  const textes = await db.rpc('piece_textes_enregistrer', { p_document: doc.id, p_pages: (piece.pageTexts ?? tranches(piece.text ?? '')).map((texte, i) => ({ page: i + 1, texte })) });
   if (textes.error) throw new Error(`texte des pages : ${textes.error.code}`);
   if (source) {
     const reuse = await db.from('ai_extractions').upsert({
@@ -316,10 +327,19 @@ async function runExtract(job: Job): Promise<void> {
 
 /* ── Consolidation ──────────────────────────────────────────────────────── */
 
-type ExtractionRow = { document_id: string; status: string; pages: number | null; content_sha256?: string | null; data: Extraction | null };
+/** Lecture enregistrée ; `verification` est incomplète ou absente des lectures anciennes. */
+type Lecture = Extraction & { verification?: Partial<LectureVerifiee['donnees']['verification']> };
+type ExtractionRow = { document_id: string; status: string; pages: number | null; content_sha256?: string | null; data: Lecture | null };
 
 /** Version de la chaîne d'échéances inscrite dans la couverture : une révision plus ancienne est mise à niveau sans appel au modèle. */
 const ECHEANCES_VERSION = 'pieces-1';
+
+/**
+ * Lecture locale : l'extrait doit être dans la pièce ET contenir la date. Lecture antérieure (citation sans statut) :
+ * règle d'origine, une référence valable suffit.
+ */
+const prouve = (e: Pick<Citation, 'quote' | 'status'>, date: string | null): boolean => e.status === undefined || (e.status === 'found' && (!date || findDates(e.quote).some((h) => h.iso === date)));
+const DOUTE = ' — date ou extrait non retrouvé tel quel dans la pièce : à vérifier';
 
 /** Échéances écrites dans les pièces, références vérifiées comme celles de la synthèse. */
 function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, names: Map<string, string>): AnalysisDeadline[] {
@@ -328,11 +348,24 @@ function pieceDeadlines(usable: PieceRef[], byDoc: Map<string, ExtractionRow>, n
   const statuts = new Map(usable.flatMap((p) => (byDoc.get(p.id)?.data?.dates ?? []).flatMap((d) => d.evidence.map((e) => [`${p.id}|${e.page}|${e.quote}`, e.status] as const))));
   return deadlinesFromExtractions(usable.map((p) => ({ document_id: p.id, sha: byDoc.get(p.id)!.content_sha256, data: byDoc.get(p.id)!.data })), names).map((d) => {
     const evidence = d.evidence.filter((e) => checkEvidence([e], known, pages).ok).map((e) => ({ ...e, status: statuts.get(`${e.document_id}|${e.page}|${e.quote}`) }));
-    // Lecture locale : l'extrait doit être dans la pièce ET contenir la date. Sinon la ligne reste, « à confirmer ».
-    // Lecture antérieure (citations sans statut) : règle d'origine, une référence valable suffit.
-    const prouvee = evidence.some((e) => e.status === undefined || (e.status === 'found' && (!d.date || findDates(e.quote).some((h) => h.iso === d.date))));
+    // Non prouvée : la ligne reste, « à confirmer ».
+    const prouvee = evidence.some((e) => prouve(e, d.date));
     const douteuse = !prouvee && evidence.length > 0;
-    return { ...d, evidence, unverified: !prouvee, ...(douteuse ? { kind: 'hypothesis' as const, basis: `${d.basis} — date ou extrait non retrouvé tel quel dans la pièce : à vérifier` } : {}) };
+    return { ...d, evidence, unverified: !prouvee, ...(douteuse ? { kind: 'hypothesis' as const, basis: `${d.basis}${DOUTE}` } : {}) };
+  });
+}
+
+/**
+ * Même règle pour une date « mentionnée » reprise par la synthèse seule : si aucun extrait retrouvé ne la contient, elle
+ * reste une ligne du calendrier (une vraie audience peut être écrite sans son année), mais « à confirmer ». La nature
+ * posée ici est ce qui garde la ligne (isCalendarDeadline).
+ */
+function confirmerDates(deadlines: AnalysisDeadline[], byDoc: Map<string, ExtractionRow>): AnalysisDeadline[] {
+  return deadlines.map((d) => {
+    if (d.kind !== 'mentioned' || d.nature || !d.date || !isRealDay(d.date)) return d;
+    const lues = d.evidence.flatMap((e) => (byDoc.get(e.document_id)?.data?.dates ?? []).filter((x) => x.date === d.date));
+    if ([...(d.evidence as Citation[]), ...lues.flatMap((x) => x.evidence)].some((e) => prouve(e, d.date))) return d;
+    return { ...d, kind: 'hypothesis' as const, nature: lues.find((x) => x.nature)?.nature ?? 'autre', unverified: true, basis: `${d.basis}${DOUTE}` };
   });
 }
 
@@ -358,7 +391,7 @@ async function chainDeadlines(dossierId: string, cov: { echeances?: string } | n
   const usable = live.filter((p) => byDoc.get(p.id)?.data);
   const names = new Map(live.map((p) => [p.id, p.file_name]));
   const proposed = data.model_deadlines ?? data.deadlines;
-  return { ...data, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) };
+  return { ...data, model_deadlines: proposed, deadlines: confirmerDates(mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)), byDoc) };
 }
 
 async function loadPieces(dossierId: string): Promise<PieceRef[]> {
@@ -386,7 +419,7 @@ async function runConsolidate(job: Job): Promise<void> {
   const { data: states, error: statesError } = await db.from('ai_extractions').select('document_id,status,pages,content_sha256').eq('dossier_id', dossier.id);
   if (statesError) throw new Error(`synthèse : états des lectures illisibles (${statesError.code})`);
   const stateOf = new Map(((states ?? []) as Omit<ExtractionRow, 'data'>[]).map((e) => [e.document_id, e]));
-  const cov = coverage(live.map((p) => (stateOf.get(p.id)?.status as 'ok' | 'unsupported' | 'error' | undefined) ?? null));
+  const lectures = coverage(live.map((p) => (stateOf.get(p.id)?.status as 'ok' | 'unsupported' | 'error' | undefined) ?? null));
   const ready = live.filter((p) => stateOf.get(p.id)?.status === 'ok');
   // Aucune analyse encore : première analyse PARTIELLE dès EARLY_SYNTHESIS_MIN_PIECES pièces lues, sinon on attend.
   // Dossier d'essai : jamais d'anticipation (la première analyse livrée clôt l'essai, la synthèse finale serait refusée).
@@ -396,9 +429,12 @@ async function runConsolidate(job: Job): Promise<void> {
   // Contenu des lectures chargé seulement maintenant, pour les pièces exploitables.
   const { data: texts, error: textsError } = await db.from('ai_extractions').select('document_id,data').eq('dossier_id', dossier.id).eq('status', 'ok');
   if (textsError) throw new Error(`synthèse : lectures illisibles (${textsError.code})`);
-  const textOf = new Map(((texts ?? []) as { document_id: string; data: Extraction | null }[]).map((e) => [e.document_id, e.data]));
+  const textOf = new Map(((texts ?? []) as { document_id: string; data: Lecture | null }[]).map((e) => [e.document_id, e.data]));
   const byDoc = new Map([...stateOf].map(([id, e]): [string, ExtractionRow] => [id, { ...e, data: textOf.get(id) ?? null }]));
   const usable = ready.filter((p) => byDoc.get(p.id)?.data);
+  // Pièce dont une partie n'a pas été analysée : l'analyse n'est pas complète, et la personne sait quoi relire.
+  const partielles = usable.filter((p) => byDoc.get(p.id)!.data!.verification?.non_analyse?.length).length;
+  const cov = { ...lectures, partielles, complete: lectures.complete && !partielles };
   if (usable.length === 0) {
     await tenir(job);
     const { error } = await db.from('ai_analyses').insert({ dossier_id: dossier.id, user_id: dossier.user_id, revision, model: null, schema_version: SCHEMA_VERSION, coverage: { ...cov, note: 'aucune pièce exploitable' }, data: {}, cost_cents: 0, lieu_traitement: 'local' });
@@ -407,11 +443,14 @@ async function runConsolidate(job: Job): Promise<void> {
   }
 
   const names = new Map(live.map((p) => [p.id, p.file_name]));
+  const aSignaler = signalements(usable.map((p) => ({ nom: names.get(p.id)!, verification: byDoc.get(p.id)!.data!.verification })));
   const corpus = usable.map((p) => compact(byDoc.get(p.id)!, names.get(p.id)!));
   // Pièces en attente de lecture hors du décompte (dites à part, hors empreinte) : une pièce en pause ne relance rien.
   const entete = `Dossier : « ${dossier.title ?? 'sans titre'} » (typologie : ${dossier.typology ?? 'non renseignée'}). Pièces exploitables : ${usable.length}/${live.length - cov.pending}.`;
   // Empreinte de ce qui est envoyé, sans la date du jour ni la balise : même corpus déjà analysé = aucun nouvel appel.
-  const corpusSha = await sha256Hex(new TextEncoder().encode([MOTEUR!.modele, SCHEMA_VERSION, SYNTHESE_VERSION, SYNTHESE_SYSTEME, entete, JSON.stringify(corpus)].join('\n')));
+  const envoiSha = await sha256Hex(new TextEncoder().encode([MOTEUR!.modele, SCHEMA_VERSION, SYNTHESE_VERSION, SYNTHESE_SYSTEME, entete, JSON.stringify(corpus)].join('\n')));
+  // Pages à relire : jamais envoyées au modèle, mais affichées ; une relecture qui les change refait donc l'analyse.
+  const corpusSha = aSignaler.length ? await sha256Hex(new TextEncoder().encode([envoiSha, ...aSignaler].join('\n'))) : envoiSha;
   // Liste des pièces citée par les rendus (retirées, déposées en pause) : hors empreinte du corpus, suivie à part.
   const piecesSha = await sha256Hex(new TextEncoder().encode(live.map((p) => p.id).join()));
   const prev = latest?.coverage as { corpus_sha256?: string; pieces_sha256?: string; echeances?: string } | null | undefined;
@@ -430,7 +469,7 @@ async function runConsolidate(job: Job): Promise<void> {
       // Révision antérieure à la chaîne d'échéances : mise à niveau à partir des lectures déjà faites, sans appel au modèle.
       const old = kept.data as AnalysisData;
       const proposed = old.model_deadlines ?? old.deadlines ?? [];
-      const data: AnalysisData = upgrade ? { ...old, model_deadlines: proposed, deadlines: mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)) } : old;
+      const data: AnalysisData = upgrade ? { ...old, model_deadlines: proposed, deadlines: confirmerDates(mergeDeadlines(proposed, pieceDeadlines(usable, byDoc, names), writtenDates(usable, byDoc)), byDoc) } : old;
       await tenir(job);
       if (upgrade && latest.review_status === 'published') await upsertDeadlines(dossier.id, dossier.user_id, data);
       // Déjà livrée : rendus seuls refaits sur la liste à jour (comme runRender), sans appel ni nouvelle publication.
@@ -460,8 +499,8 @@ async function runConsolidate(job: Job): Promise<void> {
   };
   const modelDeadlines = clean(out.deadlines);
   const fromPieces = pieceDeadlines(usable, byDoc, names);
-  const analysis: AnalysisData = {
-    ...out,
+  const reunie: AnalysisData = {
+    ...out, attention_points: [...aSignaler, ...out.attention_points],
     parties: clean(out.parties, (p) => p.name), contradictions: clean(out.contradictions),
     // Un fait n'est « documenté » que si son extrait est retrouvé dans une pièce ; sinon il est présenté comme déduit.
     facts: clean(out.facts).map((f) => (f.status === 'documented' && f.unverified ? { ...f, status: 'inferred' as const } : f)),
@@ -469,6 +508,7 @@ async function runConsolidate(job: Job): Promise<void> {
     model_deadlines: modelDeadlines, deadlines: carryAliases(mergeDeadlines(modelDeadlines, fromPieces, writtenDates(usable, byDoc)), before as { deadlines?: AnalysisDeadline[]; model_deadlines?: AnalysisDeadline[] } | null, fromPieces),
     events: buildChronology(usable.map((p) => ({ document_id: p.id, data: byDoc.get(p.id)!.data }))),
   };
+  const analysis: AnalysisData = { ...reunie, deadlines: confirmerDates(reunie.deadlines, byDoc) };
   const coverageRow: CoverageInfo & { usable: number; generated_at: string; corpus_sha256: string; lectures_en_cours: number; pieces_sha256: string; echeances: string } = { ...cov, usable: usable.length, stripped_references: stripped, generated_at: new Date().toISOString(), corpus_sha256: corpusSha, lectures_en_cours: open, pieces_sha256: piecesSha, echeances: ECHEANCES_VERSION };
   await tenir(job);
   const ins = await db.from('ai_analyses').insert({
@@ -539,9 +579,12 @@ async function deliver(dossier: { id: string; user_id: string; title: string | n
 
 /** Publication d'une révision approuvée par l'administration (travail 'publish'). */
 async function runPublish(job: Job): Promise<void> {
-  const { data: d } = await db.from('dossiers').select('id,user_id,title,deleted_at').eq('id', job.dossier_id).maybeSingle();
+  // Lecture en échec : erreur (travail rejoué), jamais une publication close « faite » sans livrable visible.
+  const { data: d, error: dError } = await db.from('dossiers').select('id,user_id,title,deleted_at').eq('id', job.dossier_id).maybeSingle();
+  if (dError) throw new Error(`publication : dossier illisible (${dError.code})`);
   if (!d || d.deleted_at || job.revision === null) return finish(job, true);
-  const { data: a } = await db.from('ai_analyses').select('revision,review_status,coverage,data,lieu_traitement').eq('dossier_id', d.id).eq('revision', job.revision).maybeSingle();
+  const { data: a, error: aError } = await db.from('ai_analyses').select('revision,review_status,coverage,data,lieu_traitement').eq('dossier_id', d.id).eq('revision', job.revision).maybeSingle();
+  if (aError) throw new Error(`publication : analyse illisible (${aError.code})`);
   if (!a || a.review_status !== 'approved') return finish(job, true); // rejetée ou déjà publiée entre-temps
   // Lignes d'échéances d'abord : en échec (erreur, travail rejoué), rien n'est encore exposé au client.
   // Révision antérieure à la chaîne : lignes refaites depuis les lectures (livrables relus inchangés).
@@ -550,7 +593,9 @@ async function runPublish(job: Job): Promise<void> {
   const chained = analysis !== a.data && a.lieu_traitement === 'local';
   await tenir(job);
   if (analysis?.deadlines) await upsertDeadlines(d.id, d.user_id, analysis);
-  const { data: pending } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
+  const { data: pending, error: pendingError } = await db.from('dossier_documents').select('id,file_path').eq('dossier_id', d.id).eq('ai_revision', job.revision).eq('review_status', 'pending').is('deleted_at', null);
+  // Lue vide par erreur, la liste enverrait les livrables publiés à la corbeille sans rien mettre à leur place.
+  if (pendingError) throw new Error(`publication : livrables illisibles (${pendingError.code})`);
   const ids: string[] = [];
   for (const doc of (pending ?? []) as { id: string; file_path: string }[]) {
     const target = doc.file_path.startsWith(REVIEW_PREFIX) ? doc.file_path.slice(REVIEW_PREFIX.length) : doc.file_path;
@@ -581,7 +626,8 @@ async function runPublish(job: Job): Promise<void> {
 async function runRender(job: Job): Promise<void> {
   const dossier = await processable(job.dossier_id, false);
   if (!dossier) return finish(job, true);
-  const { data: last } = await db.from('ai_analyses').select('revision,coverage,data,review_status,lieu_traitement').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle();
+  const { data: last, error: lastError } = await db.from('ai_analyses').select('revision,coverage,data,review_status,lieu_traitement').eq('dossier_id', dossier.id).order('revision', { ascending: false }).limit(1).maybeSingle();
+  if (lastError) throw new Error(`rendu : analyse illisible (${lastError.code})`);
   if (!last?.data?.summary_short) return finish(job, true);
   if (last.review_status === 'rejected') return finish(job, true); // révision écartée : rien à rendre
   const status = last.review_status === 'published' ? 'approved' : 'pending';
@@ -771,9 +817,14 @@ Deno.serve(async (req) => {
       // tentative. S'il répond, c'est cette pièce qui le met en échec : tentative comptée, sinon elle tournerait sans fin.
       if (e instanceof ErreurMoteur) {
         const sature = e.service === 'moteur' && (e.statut === 429 || e.statut === 503);
+        const repondait = e.service === 'ocr' ? etat.ocr : etat.moteur === 'pret';
         etat = await signaler(sature);
         const enPanne = e.service === 'ocr' ? !etat.ocr : etat.moteur !== 'pret';
-        await (enPanne ? requeue(job, INDISPONIBLE) : finish(job, false, e.message));
+        // Arrêté PENDANT ce travail : gratuit la première fois, compté ensuite. Sinon une pièce qui fait tomber le
+        // service à chaque reprise tournerait sans fin.
+        const interrompu = enPanne && repondait && !sature;
+        if (interrompu && job.last_error === INTERROMPU) await finish(job, false, INTERROMPU);
+        else await (enPanne ? requeue(job, interrompu ? INTERROMPU : INDISPONIBLE) : finish(job, false, e.message));
       } else await finish(job, false, e instanceof Error ? e.message : String(e));
       results[job.id] = `${job.kind}: échec`; // détail en base (last_error), jamais dans les journaux
     }

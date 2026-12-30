@@ -16,7 +16,7 @@
 //
 // Le planificateur est DÉTERMINISTE (règles d'intention en français) : aucun modèle ne choisit ni n'exécute d'outil.
 
-import { frDate, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
+import { frDate, sources, type AnalysisData, type DeliverableKey } from '../analysis-model.ts';
 import type { Evidence } from '../ai-pipeline.ts';
 import type { AttentionResult } from '../attention.ts';
 
@@ -110,7 +110,7 @@ const LEGAL = 'Élément généré par intelligence artificielle à partir de vo
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'");
 const words = (s: string) => norm(s).match(/[a-z0-9]{3,}/g) ?? [];
 const srcOf = (ev: Evidence[], names: Map<string, string>): Source[] =>
-  ev.map((e) => ({ label: `${names.get(e.document_id) ?? 'pièce'}${e.page ? ` p.${e.page}` : ''}`, document_id: e.document_id, page: e.page }));
+  ev.map((e) => ({ label: sources([e], names), document_id: e.document_id, page: e.page }));
 
 type ToolResult = Partial<Pick<Reply, 'sources' | 'files' | 'confirm' | 'ask'>> & { text: string };
 interface Tool {
