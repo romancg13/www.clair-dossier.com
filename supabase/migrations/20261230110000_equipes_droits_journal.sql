@@ -15,6 +15,9 @@
 -- si une ancienne migration les recrée.
 
 -- ── 1. Tables ────────────────────────────────────────────────────────────────
+-- Une transaction longue en cours fait échouer la migration au lieu de bloquer le site derrière elle.
+set local lock_timeout = '5s';
+
 create table if not exists public.organisations (
   id uuid primary key default gen_random_uuid(),
   titulaire_id uuid not null unique references auth.users (id) on delete cascade,
@@ -311,8 +314,8 @@ begin
     continue when to_regclass('public.' || t.nom) is null;
     execute format('drop policy if exists "contenu_cloisonne" on public.%I', t.nom);
     execute format('create policy "contenu_cloisonne" on public.%I as restrictive for all
-      using (auth.uid() = user_id or public.dossier_droit(dossier_id, ''consulter''))
-      with check (auth.uid() = user_id or public.dossier_droit(dossier_id, ''consulter''))', t.nom);
+      using ((dossier_id is null and auth.uid() = user_id) or public.dossier_droit(dossier_id, ''consulter''))
+      with check (public.dossier_droit(dossier_id, ''consulter''))', t.nom);
     execute format('drop policy if exists "equipe_lecture" on public.%I', t.nom);
     execute format('create policy "equipe_lecture" on public.%I for select using (public.dossier_droit(dossier_id, ''consulter''))', t.nom);
     execute format('drop policy if exists "equipe_ajout" on public.%I', t.nom);
@@ -333,6 +336,12 @@ begin
     end if;
   end loop;
 end $$;
+-- Une échéance n'a pas de corbeille : « supprimer » seul ne permet pas de la déplacer ni de la solder.
+alter policy "equipe_maj" on public.dossier_deadlines
+  using (public.dossier_droit(dossier_id, 'modifier'))
+  with check (user_id = public.dossier_titulaire(dossier_id) and public.dossier_droit(dossier_id, 'modifier'));
+-- L'adresse de dépôt vaut droit d'ajout : le titulaire seul la lit.
+alter policy "equipe_lecture" on public.inbound_addresses using (auth.uid() = user_id);
 
 -- 4.3 Conversations de l'assistant : l'auteur seul, et seulement tant qu'il a accès au dossier.
 drop policy if exists "contenu_cloisonne" on public.assistant_turns;
@@ -429,10 +438,13 @@ returns trigger language plpgsql security definer set search_path = public, pg_t
 declare
   v_actor uuid := auth.uid();
   v_titulaire uuid;
+  v_libres text[];
 begin
   if v_actor is null then return new; end if;
   if tg_op = 'INSERT' then
-    if new.user_id = v_actor and not exists (select 1 from public.organisations o where o.titulaire_id = v_actor) then
+    -- Qui a déjà ses propres dossiers garde les suivants : rejoindre une société ne les lui cède jamais.
+    if new.user_id = v_actor and not exists (select 1 from public.organisations o where o.titulaire_id = v_actor)
+       and not exists (select 1 from public.dossiers d where d.user_id = v_actor) then
       select min(o.titulaire_id::text)::uuid into v_titulaire
         from public.organisations o join public.organisation_membres m on m.organisation_id = o.id
        where m.user_id = v_actor and m.statut = 'actif' and m.peut_creer
@@ -444,11 +456,12 @@ begin
     return new;
   end if;
   if not public.organisation_gere(old.user_id) then new.priorite_traitement := old.priorite_traitement; end if;
-  if v_actor <> old.user_id and not coalesce(public.is_admin(), false) and not public.organisation_gere(old.user_id)
-     and not public.dossier_droit(old.id, 'modifier') then
-    -- Droit « supprimer » seul : la corbeille, rien d'autre.
-    if (to_jsonb(new) - array['deleted_at', 'deleted_by', 'delete_reason', 'updated_at'])
-       is distinct from (to_jsonb(old) - array['deleted_at', 'deleted_by', 'delete_reason', 'updated_at']) then
+  if v_actor <> old.user_id and (not coalesce(public.is_admin(), false) or public.organisation_role(old.user_id) is not null)
+     and not public.organisation_gere(old.user_id) and not public.dossier_droit(old.id, 'modifier') then
+    -- Droit « supprimer » seul : la corbeille, rien d'autre (et le suivi, pour l'exploitation de la plateforme).
+    v_libres := array['deleted_at', 'deleted_by', 'delete_reason', 'updated_at']
+      || case when public.is_admin() then array['status', 'submitted_at', 'current_step', 'taken_by', 'taken_at', 'admin_seen_at'] else '{}'::text[] end;
+    if (to_jsonb(new) - v_libres) is distinct from (to_jsonb(old) - v_libres) then
       raise exception 'DROIT_INSUFFISANT' using errcode = '42501';
     end if;
   end if;
@@ -505,12 +518,13 @@ begin
     end if;
   else
     new.submitted_at := old.submitted_at;
-    new.created_by := old.created_by;
+    -- Inchangé, sauf si ce compte n'existe plus : la clé étrangère doit pouvoir le vider.
+    new.created_by := (select u.id from auth.users u where u.id = old.created_by);
     new.client_request_id := old.client_request_id;
     new.user_id := old.user_id;
     if not v_admin_console then
       new.admin_seen_at := old.admin_seen_at;
-      new.taken_by := old.taken_by;
+      new.taken_by := (select u.id from auth.users u where u.id = old.taken_by);
       new.taken_at := old.taken_at;
       new.current_step := old.current_step;
     end if;
@@ -521,19 +535,15 @@ begin
         new.deleted_at := now();
         new.deleted_by := v_actor;
         new.delete_reason := left(nullif(btrim(coalesce(new.delete_reason, '')), ''), 300);
-      -- ÉQUIPE : le titulaire restaure aussi ce qu'un collaborateur a mis à la corbeille
-      -- (mais pas ce que l'administration de la plateforme a retiré).
+      -- ÉQUIPE : le titulaire restaure tout ce qui est dans SA corbeille, même après le départ de la personne.
       elsif v_actor is not null and public.dossier_droit(old.id, 'supprimer')
          and old.deleted_at is not null and new.deleted_at is null
-         and (old.deleted_by = v_actor
-              or (v_actor = old.user_id and exists (
-                select 1 from public.organisations o join public.organisation_membres m on m.organisation_id = o.id
-                 where o.titulaire_id = old.user_id and m.user_id = old.deleted_by))) then
+         and (old.deleted_by = v_actor or v_actor = old.user_id) then
         new.deleted_by := null;
         new.delete_reason := null;
       else
         new.deleted_at := old.deleted_at;
-        new.deleted_by := old.deleted_by;
+        new.deleted_by := (select u.id from auth.users u where u.id = old.deleted_by);
         new.delete_reason := old.delete_reason;
       end if;
     end if;
@@ -595,6 +605,11 @@ begin
     if new.user_id = v_actor and public.dossier_droit(new.dossier_id, 'consulter') then
       new.user_id := public.dossier_titulaire(new.dossier_id);
     end if;
+    -- Une seconde ligne vers le même fichier rouvrirait une pièce mise à la corbeille.
+    if tg_table_name = 'dossier_documents' and new.user_id <> v_actor
+       and exists (select 1 from public.dossier_documents x where x.file_path = to_jsonb(new) ->> 'file_path') then
+      raise exception 'CHEMIN_DEJA_UTILISE' using errcode = '42501';
+    end if;
   elsif v_actor <> old.user_id then
     -- Un collaborateur ne déplace pas une ligne d'un dossier à l'autre.
     new.user_id := old.user_id;
@@ -618,7 +633,9 @@ create or replace function public.dossier_documents_client_guard()
 returns trigger language plpgsql set search_path = public, pg_temp as $$
 declare v_prefixe text;
 begin
-  if auth.uid() is null or coalesce(public.is_admin(), false) then return new; end if;
+  -- L'exploitation de la plateforme garde ses gestes de relecture, sauf là où elle est simple collaboratrice.
+  if auth.uid() is null or (coalesce(public.is_admin(), false)
+     and coalesce(public.organisation_role(public.dossier_titulaire(new.dossier_id)), 'titulaire') = 'titulaire') then return new; end if;
   if tg_op = 'INSERT' then
     if new.kind = 'deliverable' then
       raise exception 'LIVRABLE_RESERVE' using errcode = '42501';
@@ -663,6 +680,8 @@ begin
      and not public.dossier_droit(new.dossier_id, 'modifier') then
     raise exception 'DROIT_INSUFFISANT' using errcode = '42501';
   end if;
+  -- Un collaborateur n'antidate pas l'historique du dossier.
+  if auth.uid() is not null and auth.uid() <> new.user_id then new.created_at := now(); end if;
   return new;
 end;
 $$;
@@ -781,6 +800,10 @@ begin
      and m.email = (select lower(u.email) from auth.users u where u.id = auth.uid() and u.email_confirmed_at is not null)
    for update;
   if v.id is null then raise exception 'INVITATION_INTROUVABLE'; end if;
+  if p_accepter and exists (select 1 from public.organisation_membres m
+                             where m.organisation_id = v.organisation_id and m.user_id = auth.uid() and m.statut = 'actif') then
+    raise exception 'DEJA_MEMBRE';
+  end if;
   select o.titulaire_id into v_titulaire from public.organisations o where o.id = v.organisation_id;
   update public.organisation_membres
      set statut = case when p_accepter then 'actif' else 'retire' end, user_id = auth.uid(),
@@ -923,6 +946,10 @@ begin
   if cardinality(v_apres) > 0 and not 'consulter' = any (v_apres) then raise exception 'CONSULTER_REQUIS'; end if;
 
   if not v_gestion then
+    -- Pas d'accès personnel que l'on s'accorde à soi-même : il survivrait à la sortie de l'équipe.
+    if cardinality(v_apres) > 0 and exists (select 1 from public.organisation_membres m where m.id = p_membre and m.user_id = auth.uid()) then
+      raise exception 'FORBIDDEN' using errcode = '42501';
+    end if;
     if public.dossier_droit(p_dossier, 'gerer') then
       -- Ni donner ni retirer plus que ce que l'on possède.
       foreach d in array coalesce(v_avant, '{}') || v_apres loop

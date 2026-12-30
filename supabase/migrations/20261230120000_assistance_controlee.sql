@@ -10,6 +10,9 @@
 --     d'abord au journal. Si la trace ne peut pas être écrite, la transaction échoue et rien n'est rendu.
 --   * Un refus est RENDU (et non levé) : une exception annulerait la ligne de journal du refus.
 
+-- Une transaction longue en cours fait échouer la migration au lieu de bloquer le site derrière elle.
+set local lock_timeout = '5s';
+
 create table if not exists public.assistance_acces (
   id uuid primary key default gen_random_uuid(),
   titulaire_id uuid not null references auth.users (id) on delete cascade,
@@ -284,16 +287,20 @@ begin
   select * into x from public.dossier_documents where id = p_document;
   -- Un livrable non relu ou rejeté n'existe pour personne ici, comme dans la politique de lecture.
   if x.id is null or coalesce(x.review_status, 'approved') <> 'approved' then return jsonb_build_object('autorise', false, 'motif', 'ACCES_REFUSE'); end if;
+  -- Le journal est celui du titulaire du dossier, quel que soit l'auteur de la ligne.
+  select d.user_id into x.user_id from public.dossiers d where d.id = x.dossier_id;
   v_droit := case when p_usage = 'original' then 'telecharger' else 'consulter' end;
   if public.dossier_droit(x.dossier_id, v_droit) and (x.deleted_at is null or public.dossier_droit(x.dossier_id, 'supprimer')) then
-    if p_usage = 'original' and auth.uid() <> x.user_id then
-      perform public.journal_ecrire(x.user_id, 'membre', 'piece_telechargement', 'piece', x.id, 'accorde');
+    if auth.uid() <> x.user_id then
+      perform public.journal_ecrire(x.user_id, 'membre', case when p_usage = 'page' then 'piece_consultee' else 'piece_telechargement' end, 'piece', x.id, 'accorde');
     end if;
     return jsonb_build_object('autorise', true, 'role', case when auth.uid() = x.user_id then 'titulaire' else 'membre' end);
   end if;
   if coalesce(public.is_admin(), false) then
     perform public.assistance_expirer(x.user_id);
-    v_acces := case when x.deleted_at is null and p_usage = 'page' then public.assistance_acces_valide(x.dossier_id) end;
+    -- Le fichier doit être rangé dans CE dossier : un accord sur un dossier n'ouvre jamais la pièce d'un autre.
+    v_acces := case when x.deleted_at is null and p_usage = 'page'
+                     and starts_with(x.file_path, x.user_id || '/' || x.dossier_id || '/') then public.assistance_acces_valide(x.dossier_id) end;
     perform public.journal_ecrire(x.user_id, 'support', case when p_usage = 'page' then 'piece_consultee' else 'piece_telechargement' end, 'piece', x.id,
       case when v_acces is null then 'refuse' else 'accorde' end,
       case when p_usage = 'original' then 'téléchargement interdit au support' when v_acces is null then 'aucun accord en cours' end, v_acces);

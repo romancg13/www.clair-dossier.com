@@ -5,6 +5,9 @@
 -- Recherche plein texte de PostgreSQL (dictionnaire français, sans accents), page par page : l'index
 -- reste dans la base du client. Pas de vecteurs : rien d'autre à chiffrer, purger ou recalculer.
 
+-- Une transaction longue en cours fait échouer la migration au lieu de bloquer le site derrière elle.
+set local lock_timeout = '5s';
+
 create table if not exists public.piece_textes (
   document_id uuid not null references public.dossier_documents (id) on delete cascade,
   dossier_id uuid not null references public.dossiers (id) on delete cascade,
@@ -23,12 +26,17 @@ grant select, insert, update, delete on public.piece_textes to service_role;
 drop policy if exists "piece_textes_lecture" on public.piece_textes;
 -- La pièce à la corbeille disparaît de la recherche tout de suite, avant toute purge.
 create policy "piece_textes_lecture" on public.piece_textes for select
-  using (public.dossier_droit(dossier_id, 'consulter')
-         and exists (select 1 from public.dossier_documents d where d.id = document_id and d.deleted_at is null));
+  using (dossier_id in (select d.id from public.dossiers d where d.deleted_at is null and public.dossier_droit(d.id, 'consulter'))
+         and document_id in (select x.id from public.dossier_documents x where x.deleted_at is null));
 
 create or replace function public.sans_accent(p text)
 returns text language sql immutable parallel safe set search_path = public, pg_temp as $$
-  select translate(lower(coalesce(p, '')), 'àâäáãéèêëíìîïóòôöõúùûüçñÿœæ’', 'aaaaaeeeeiiiiooooouuuucnyoa ')
+  select regexp_replace(replace(replace(replace(normalize(lower(coalesce(p, '')), NFKD), 'œ', 'oe'), 'æ', 'ae'), '’', ' '), '[\u0300-\u036f]', '', 'g')
+$$;
+-- Deux formes : avec accents (la racine française de « licencié » en dépend) et sans (saisie rapide, OCR).
+create or replace function public.texte_indexe(p text)
+returns tsvector language sql immutable parallel safe set search_path = public, pg_temp as $$
+  select to_tsvector('french', replace(normalize(lower(coalesce(p, '')), NFKC), '’', ' ')) || to_tsvector('french', public.sans_accent(p))
 $$;
 
 -- Écrit par le worker local seulement : remplace les pages de la pièce.
@@ -46,7 +54,7 @@ begin
   delete from public.piece_textes where document_id = p_document;
   insert into public.piece_textes (document_id, dossier_id, page, texte, recherche)
   select p_document, v_dossier, (x ->> 'page')::integer, left(x ->> 'texte', 200000),
-         to_tsvector('french', public.sans_accent(left(x ->> 'texte', 200000)))
+         public.texte_indexe(left(x ->> 'texte', 200000))
     from jsonb_array_elements(p_pages) x where length(btrim(coalesce(x ->> 'texte', ''))) > 0
   on conflict (document_id, page) do nothing;
   get diagnostics v_n = row_count;
@@ -63,7 +71,9 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   with mots as (
     -- Une question en français : un mot utile suffit, le classement favorise les pages qui en ont le plus.
     select to_tsquery('french', string_agg(m, ' | ')) as q
-      from (select distinct m from regexp_split_to_table(public.sans_accent(left(p_question, 500)), '[^a-z0-9]+') m where length(m) >= 2 limit 40) s
+      from (select distinct m from regexp_split_to_table(
+              replace(normalize(lower(left(coalesce(p_question, ''), 500)), NFKC), '’', ' ') || ' ' || public.sans_accent(left(p_question, 500)),
+              '[^a-z0-9à-öø-ÿœæ]+') m where length(m) >= 2 limit 80) s
   ), pages as (
     select t.document_id, t.dossier_id, t.page, t.texte, mots.q, ts_rank_cd(t.recherche, mots.q, 1) as score
       from public.piece_textes t, mots
@@ -76,8 +86,26 @@ language sql stable security invoker set search_path = public, pg_temp as $$
     from pages p cross join lateral (
       select btrim(substr(p.texte, g, 1200)) as extrait
         from generate_series(1, greatest(1, length(p.texte) - 400), 800) g
-       order by ts_rank_cd(to_tsvector('french', public.sans_accent(substr(p.texte, g, 1200))), p.q) desc, g limit 1) f
+       order by ts_rank_cd(public.texte_indexe(substr(p.texte, g, 1200)), p.q) desc, g limit 1) f
    order by p.score desc, p.document_id, p.page
 $$;
 revoke execute on function public.rechercher_pieces(text, uuid, integer) from public, anon;
 grant execute on function public.rechercher_pieces(text, uuid, integer) to authenticated;
+
+-- Pièce déplacée : son texte la suit. Fichier remplacé : nouvelle lecture (l'ancien texte reste jusque-là, jamais effacé
+-- d'avance : une réimportation à l'identique n'est pas relue).
+create or replace function public.piece_textes_suivre()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.dossier_id is distinct from old.dossier_id then
+    update public.piece_textes set dossier_id = new.dossier_id where document_id = new.id;
+  end if;
+  if new.file_path is distinct from old.file_path and new.kind = 'piece' and new.deleted_at is null then
+    perform public.ai_enqueue(new.dossier_id, 'extract', new.id);
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.piece_textes_suivre() from public, anon, authenticated;
+create or replace trigger piece_textes_suivre after update of file_path, dossier_id on public.dossier_documents
+  for each row execute function public.piece_textes_suivre();

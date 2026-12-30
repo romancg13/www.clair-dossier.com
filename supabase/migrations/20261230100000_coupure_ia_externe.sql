@@ -19,6 +19,9 @@
 -- local et laisse la coupure en place : aucun retour arrière ne rouvre un envoi externe.
 
 -- ── 1. Mode de l'installation ────────────────────────────────────────────────
+-- Une transaction longue en cours fait échouer la migration au lieu de bloquer le site derrière elle.
+set local lock_timeout = '5s';
+
 create table if not exists public.installation (
   id boolean primary key default true check (id),
   mode text not null default 'heberge' check (mode in ('heberge', 'sur_site')),
@@ -203,6 +206,17 @@ returns boolean language sql security definer set search_path = public, pg_temp 
 alter table public.ai_auto_gate add column if not exists mode_avant_coupure text;
 update public.ai_auto_gate set mode_avant_coupure = mode, mode = 'ferme', updated_at = now(), updated_by = null
  where id = 1 and mode <> 'ferme';
+-- Même une ancienne migration rejouée ou une clé de service ne peut pas le rouvrir.
+create or replace function public.coupure_auto_gate()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  new.mode := 'ferme';
+  return new;
+end;
+$$;
+revoke execute on function public.coupure_auto_gate() from public, anon, authenticated;
+create or replace trigger a_coupure_auto_gate before insert or update on public.ai_auto_gate
+  for each row execute function public.coupure_auto_gate();
 
 -- ── 5. Choix fonctionnel : analyser ou non, sur site ─────────────────────────
 -- Ce n'est ni un accord de transfert ni un droit d'abonnement : une simple commande de pause.

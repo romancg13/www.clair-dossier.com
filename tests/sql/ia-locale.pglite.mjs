@@ -394,6 +394,73 @@ await test('aucun raccourci : ni clé de service, ni auto-accord, ni compte reti
   await db.exec('rollback');
 });
 
+console.log('Constats de la revue du 30/12/2026');
+await test('compte de plateforme sans accord : n’écrit ni pièce, ni échéance, ni événement chez un client', async () => {
+  await qui(SUPPORT);
+  for (const [table, colonnes, valeurs] of [
+    ['dossier_documents', 'file_path, file_name, kind', `'${SUPPORT}/x/faux.pdf', 'faux.pdf', 'deliverable'`],
+    ['dossier_deadlines', 'title, due_date', `'fausse échéance', '2027-01-01'`],
+    ['dossier_events', 'type, label', `'dossier_cloture', 'fausse clôture'`],
+  ]) await refuse(q(`insert into public.${table} (dossier_id, user_id, ${colonnes}) values ($1, $2, ${valeurs})`, [d1, SUPPORT]), /row-level security/);
+});
+await test('accord sur un dossier : une ligne qui vise le fichier d’un autre dossier ne s’ouvre pas', async () => {
+  await maitre();
+  await db.exec('begin');
+  const piege = (await un(`insert into public.dossier_documents (dossier_id, user_id, file_path, file_name, kind) values ($1, $2, $3, 'piege.pdf', 'piece') returning id`,
+    [d1, T1, `${T1}/${d1b}/secret.pdf`])).id;
+  await qui(SUPPORT);
+  assert.equal((await un(`select public.piece_ouvrir($1, 'page') r`, [p1])).r.autorise, true);
+  assert.equal((await un(`select public.piece_ouvrir($1, 'page') r`, [piege])).r.autorise, false);
+  await db.exec('rollback');
+});
+await test('client invité par une société : ses propres dossiers restent à lui', async () => {
+  const client = await compte('client-et-membre@test.fr');
+  await dossier(client, 'Premier dossier personnel');
+  await maitre();
+  await db.exec('begin');
+  await q(`insert into public.organisation_membres (organisation_id, user_id, email, role, statut, peut_creer)
+    select id, $1, 'client-et-membre@test.fr', 'membre', 'actif', true from public.organisations where titulaire_id = $2`, [client, T1]);
+  await qui(client);
+  const r = await un(`insert into public.dossiers (user_id, typology, title, status) values ($1, 'autre', 'Mon divorce', 'brouillon') returning user_id`, [client]);
+  assert.equal(r.user_id, client);
+  await db.exec('rollback');
+});
+await test('départ d’un collaborateur : références vidées, le titulaire restaure le dossier', async () => {
+  await db.exec('begin');
+  const parti = await compte('parti@test.fr');
+  const d = await dossier(T1, 'Dossier du départ');
+  await maitre();
+  await db.exec('alter table public.dossiers disable trigger user');
+  await q('update public.dossiers set created_by = $1, deleted_by = $1, deleted_at = now() where id = $2', [parti, d]);
+  await db.exec('alter table public.dossiers enable trigger user');
+  await q('delete from auth.users where id = $1', [parti]);
+  const r = await un('select created_by, deleted_by, deleted_at from public.dossiers where id = $1', [d]);
+  assert.deepEqual([r.created_by, r.deleted_by], [null, null]);
+  assert.ok(r.deleted_at);
+  await qui(T1);
+  await q('update public.dossiers set deleted_at = null where id = $1', [d]);
+  assert.equal((await un('select deleted_at from public.dossiers where id = $1', [d])).deleted_at, null);
+  await db.exec('rollback');
+});
+await test('interrupteur : une clé de service ou une ancienne migration ne le rouvre pas', async () => {
+  await service();
+  await q(`update public.ai_auto_gate set mode = 'ouvert' where id = 1`);
+  await maitre();
+  assert.equal((await un('select mode from public.ai_auto_gate where id = 1')).mode, 'ferme');
+});
+await test('recherche : ligatures, accents, formes françaises, dossier à la corbeille', async () => {
+  const cherche = async (question) => { await qui(T1); return (await q('select document_id from public.rechercher_pieces($1)', [question])).length; };
+  await service();
+  await q('select public.piece_textes_enregistrer($1, $2)', [p1, JSON.stringify([{ page: 1, texte: 'La mise en œuvre du salarié licencié et résilie\u0301.' }])]);
+  for (const mot of ['oeuvre', 'œuvre', 'licenciée', 'licencié', 'resilié']) assert.equal(await cherche(mot), 1, mot);
+  await maitre();
+  await db.exec('begin');
+  await db.exec('alter table public.dossiers disable trigger user');
+  await q('update public.dossiers set deleted_at = now() where id = $1', [d1]);
+  assert.equal(await cherche('oeuvre'), 0);
+  await db.exec('rollback');
+});
+
 console.log('Journal');
 await test('intangible, vérifiable, lisible par le client seulement, sans contenu', async () => {
   await refuse(q(`update public.journal_acces set resultat = 'refuse'`), /JOURNAL_INTANGIBLE/);
