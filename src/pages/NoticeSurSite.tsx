@@ -4,6 +4,7 @@ import { Seo } from '../lib/seo';
 /**
  * Installation sur les serveurs du client : remplace /securite et les pages légales publiques,
  * qui décrivent l'offre hébergée (éditeur, hébergeur, paiement) et seraient fausses ici.
+ * La phrase commerciale « au cas par cas » n'y a pas sa place.
  */
 export function NoticeSurSite() {
   return (
@@ -20,7 +21,7 @@ export function NoticeSurSite() {
           <section key={r.id} aria-labelledby={r.id} className="mt-10">
             <h2 id={r.id} className="font-display text-2xl font-semibold text-navy-900">{r.title}</h2>
             <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-slate-600">
-              {r.surSite.map((t) => <li key={t}>{t}</li>)}
+              {r.surSite.filter((t) => !t.includes('cas par cas')).map((t) => <li key={t}>{t}</li>)}
             </ul>
           </section>
         ))}

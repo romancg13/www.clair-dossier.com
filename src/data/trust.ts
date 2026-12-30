@@ -121,7 +121,7 @@ export const CONFIDENTIALITE: RubriqueConfidentialite[] = [
       'Votre journal enregistre les changements d’équipe et de droits, les pièces ouvertes ou téléchargées par vos collaborateurs et les gestes de l’assistance, sans le contenu des pièces. Vos propres lectures n’y figurent pas, ni les ajouts et modifications de vos collaborateurs. Dans l’offre hébergée, ClairDossier administre la base qui le contient.',
     ],
     surSite: [
-      'Les équipes, les droits par dossier et le journal fonctionnent de la même façon.',
+      'Les équipes et les droits par dossier s’y appliquent aussi, et les accès des collaborateurs sont inscrits au journal.',
       'Sans droit accordé, l’accès est refusé.',
       'Le client décide qui administre la base de données, le stockage et les sauvegardes.',
     ],

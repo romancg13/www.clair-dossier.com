@@ -49,7 +49,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 
 **Installation sur les serveurs du client**
 
-- Les équipes, les droits par dossier et le journal fonctionnent de la même façon.
+- Les équipes et les droits par dossier s’y appliquent aussi, et les accès des collaborateurs sont inscrits au journal.
 - Sans droit accordé, l’accès est refusé.
 - Le client décide qui administre la base de données, le stockage et les sauvegardes.
 
