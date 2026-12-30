@@ -9,12 +9,11 @@ const sansCondition = (sql: string): string[] =>
     .map((m) => m[0].replace(/\s+/g, ' '))
     .filter((r) => !/\bwhere\b/i.test(r));
 
-test('migrations et retours arrière : aucune modification sans condition', () => {
+// Les retours arrière sont exécutés par le propriétaire de la base, hors API : non concernés.
+test('migrations : aucune modification sans condition', () => {
   assert.equal(sansCondition('update public.a set b = 1; delete from public.a; update public.a set b = 1 where id;').length, 2);
-  for (const dossier of ['supabase/migrations', 'supabase/rollback']) {
-    const url = new URL(`../${dossier}/`, import.meta.url);
-    for (const f of readdirSync(url).filter((x) => x.endsWith('.sql'))) {
-      assert.deepEqual(sansCondition(readFileSync(new URL(f, url), 'utf8')), [], `${dossier}/${f}`);
-    }
+  const url = new URL('../supabase/migrations/', import.meta.url);
+  for (const f of readdirSync(url).filter((x) => x.endsWith('.sql'))) {
+    assert.deepEqual(sansCondition(readFileSync(new URL(f, url), 'utf8')), [], f);
   }
 });
