@@ -65,8 +65,9 @@ function translateError(message: string): string {
   if (m.includes('valid email') || m.includes('invalid email')) return 'Adresse email invalide.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Trop de tentatives. Réessayez dans quelques minutes.';
   if (m.includes('email not confirmed')) return "Email non confirmé. Vérifiez votre boîte mail.";
+  // Supabase répond « Token has expired or is invalid » dans les deux cas : on n'affirme pas l'expiration.
   if (m.includes('token has expired') || m.includes('expired'))
-    return 'Ce code a expiré. Demandez un nouveau code.';
+    return 'Code incorrect ou expiré. Vérifiez les 6 chiffres reçus par e-mail, ou demandez un nouveau code.';
   if (m.includes('invalid') && (m.includes('otp') || m.includes('token')))
     return 'Code incorrect. Vérifiez les 6 chiffres reçus par e-mail.';
   if (m.includes('for security purposes'))

@@ -32,3 +32,6 @@ mobile/.easignore
 
 # Construction de la démonstration de recette (Vercel)
 .vercel/
+
+# Rapports du contrôle SEO local (npm run controle:seo) : régénérés à chaque exécution
+rapports-seo/

@@ -271,7 +271,7 @@ export function Pricing() {
                 Pour les structures avec exigences de marque blanche,
                 intégration API, conformité interne ou volumétrie au-dessus du
                 Premium, on construit une offre sur-mesure avec proposition
-                chiffrée sous 48 h.
+                chiffrée écrite.
               </p>
 
               <ul className="mt-9 grid gap-4 sm:grid-cols-2">
@@ -320,7 +320,7 @@ export function Pricing() {
                     </span>
                     <div>
                       <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-cream-50/70">
-                        WhatsApp · réponse sous 1 h
+                        WhatsApp · réponse en journée
                       </p>
                       <p className="mt-0.5 font-medium text-cream-50">
                         {WHATSAPP_DISPLAY}
@@ -358,7 +358,7 @@ export function Pricing() {
                     </span>
                     <div>
                       <p className="font-mono text-[0.65rem] uppercase tracking-[0.16em] text-cream-50/70">
-                        Email · réponse sous 24 h ouvrées
+                        Email · réponse les jours ouvrés
                       </p>
                       <p className="mt-0.5 font-medium text-cream-50">
                         contact.clairdossier@icloud.com
@@ -415,8 +415,8 @@ export function Pricing() {
               </div>
 
               <p className="mt-7 border-t border-cream-50/15 pt-5 text-xs leading-relaxed text-cream-50/70">
-                Engagement ClairDossier : proposition chiffrée écrite sous 48 h
-                ouvrées, sans ré-engagement après échange initial. Hébergement et
+                Engagement ClairDossier : proposition chiffrée écrite,
+                sans ré-engagement après échange initial. Hébergement et
                 sous-traitants détaillés dans le centre de confiance.
               </p>
             </div>
@@ -454,8 +454,8 @@ export function Pricing() {
             Une dernière question avant de signer ?
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-cream-50/75">
-            Notre équipe répond aux questions tarifs sous 1 h en journée via
-            WhatsApp. Démo possible la même semaine.
+            Notre équipe répond aux questions tarifs en journée via WhatsApp.
+            Démonstration sur demande.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link

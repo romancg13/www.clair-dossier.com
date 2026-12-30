@@ -1,7 +1,7 @@
 ---
 title: "Récapitulatif avant transmission"
 description: "Avant de valider, ClairDossier vous présente un récapitulatif complet du dossier. Vous relisez, vous corrigez si besoin, puis vous enregistrez le dossier dans votre compte."
-url: https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission
+url: https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/
 ---
 
 # Récapitulatif avant transmission
@@ -24,6 +24,6 @@ Une fois le dossier enregistré, vous le retrouvez dans votre espace : vous le t
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/recapitulatif-transmission/ ».*

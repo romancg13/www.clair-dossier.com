@@ -11,9 +11,9 @@ export const conservationDocuments: BlogPostInput = {
     "Garder trop peu, c'est risquer de ne plus pouvoir prouver un paiement ou un droit. Il n'existe pas de durée unique : elle dépend de la nature du document et de votre situation. Voici les repères officiels, avec leurs nuances.",
   author: 'redaction',
   date: '2026-03-28',
-  updated: '2026-09-18',
+  updated: '2026-12-29',
   revisionNote:
-    "Article réécrit à partir des textes officiels vérifiés (Légifrance, service-public, CNIL) : durées corrigées, chiffres non sourcés retirés, portée du RGPD précisée.",
+    "Réponse sur l'original papier corrigée : un document numérisé est une copie (article 1379 du code civil, et non 1366).",
   reviewBy: '2027-03-18',
   category: 'Conformité',
   tags: ['conservation', 'documents', 'archives', 'RGPD'],
@@ -93,7 +93,7 @@ export const conservationDocuments: BlogPostInput = {
     },
     {
       q: "Faut-il garder l'original papier après l'avoir numérisé ?",
-      a: "Pour les documents à conserver sans limite (titre de propriété, livret de famille) et en cas de doute, gardez l'original. Pour les autres, une copie numérique fidèle et bien conservée est souvent suffisante, sous les conditions de l'article 1366 du code civil.",
+      a: "C'est ce que conseille l'administration. Un document numérisé n'est qu'une copie : il ne vaut preuve que s'il est fiable, et l'original peut être demandé s'il existe encore (article 1379 du code civil).",
     },
   ],
   sources: [
@@ -102,6 +102,7 @@ export const conservationDocuments: BlogPostInput = {
     SRC.lpfL102B,
     SRC.codeTravailL3243_4,
     SRC.codeCivil1366,
+    SRC.spOriginalCopie,
     SRC.spConservationParticuliers,
     SRC.spConservationEntreprises,
     SRC.cnilRgpdChap2,

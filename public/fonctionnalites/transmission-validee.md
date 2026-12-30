@@ -1,7 +1,7 @@
 ---
 title: "Transmission validée par vous"
 description: "Votre dossier validé est enregistré dans votre compte, jamais envoyé automatiquement. Vous le transmettez vous-même, au destinataire et au moment de votre choix."
-url: https://www.clair-dossier.com/fonctionnalites/transmission-validee
+url: https://www.clair-dossier.com/fonctionnalites/transmission-validee/
 ---
 
 # Transmission validée par vous
@@ -26,6 +26,6 @@ Ce fonctionnement protège vos données : elles restent dans votre espace privé
 
 ---
 
-*Source : https://www.clair-dossier.com/fonctionnalites/transmission-validee — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/fonctionnalites/transmission-validee/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/transmission-validee ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/fonctionnalites/transmission-validee/ ».*

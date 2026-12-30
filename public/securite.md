@@ -2,7 +2,7 @@
 title: "Sécurité & centre de confiance ClairDossier"
 description: "Sous-traitants nommés, localisation et durées de conservation, secret professionnel, continuité, DPA sur demande, journal daté des changements de sécurité."
 lastUpdate: 2026-09-18
-url: https://www.clair-dossier.com/securite
+url: https://www.clair-dossier.com/securite/
 ---
 
 # Sécurité & centre de confiance
@@ -96,7 +96,7 @@ Aucune lecture automatique des pièces sans acceptation expresse du titulaire du
 
 ## DPA
 
-Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com, envoi sous 24 h ouvrées. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*.
+Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*.
 
 ## Journal des changements de sécurité
 
@@ -116,11 +116,11 @@ Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@ic
 
 ## Divulgation responsable
 
-Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse sous 24 h ouvrées. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.
+Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse les jours ouvrés. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.
 
 
 ---
 
-*Source : https://www.clair-dossier.com/securite — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
+*Source : https://www.clair-dossier.com/securite/ — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*
 
-*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/securite ».*
+*Citation suggérée : « ClairDossier, [titre de la page], https://www.clair-dossier.com/securite/ ».*

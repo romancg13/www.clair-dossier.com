@@ -24,6 +24,10 @@ export function blockTexts(block: BlogContentBlock): string[] {
       return block.items;
     case 'quote':
       return block.cite ? [block.text, block.cite] : [block.text];
+    case 'table':
+      return [block.caption, ...block.head, ...block.rows.flat()];
+    case 'links':
+      return block.items.flatMap((i) => [i.label, i.text]);
     default:
       return [block.text];
   }

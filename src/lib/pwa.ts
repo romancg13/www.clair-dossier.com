@@ -36,6 +36,14 @@ export function plateforme(ua = typeof navigator === 'undefined' ? '' : navigato
   return 'autre';
 }
 
+/**
+ * Vrai si `sw` remplace un service worker déjà en place. À la première visite, celui qui s'installe devient aussitôt
+ * le contrôleur de la page (clients.claim) : ce n'est pas une nouvelle version, et rien ne doit être proposé.
+ */
+export function estUneMiseAJour(reg: Pick<ServiceWorkerRegistration, 'active'>, sw: ServiceWorker): boolean {
+  return reg.active !== null && reg.active !== sw;
+}
+
 let demarre = false;
 /** À appeler une fois au démarrage. Sans effet en développement, hors HTTPS ou si le navigateur ne le permet pas. */
 export function demarrerPwa(): void {
@@ -47,7 +55,7 @@ export function demarrerPwa(): void {
   });
   window.addEventListener('appinstalled', () => publier({ invitation: null, installee: true }));
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
-  window.addEventListener('load', () => {
+  const activer = () => {
     void (async () => {
       try {
         // Coupe-circuit : /pwa.json { "actif": false } désinscrit le service worker et vide ses caches.
@@ -56,7 +64,7 @@ export function demarrerPwa(): void {
         if (cfg && cfg.actif === false) return void (await desactiverPwa());
         const { url, scope } = serviceWorkerTarget(base);
         const reg = await navigator.serviceWorker.register(url, { scope, updateViaCache: 'none' });
-        const signaler = (sw: ServiceWorker | null) => sw && navigator.serviceWorker.controller && publier({ miseAJour: sw });
+        const signaler = (sw: ServiceWorker | null) => sw && navigator.serviceWorker.controller && estUneMiseAJour(reg, sw) && publier({ miseAJour: sw });
         signaler(reg.waiting);
         reg.addEventListener('updatefound', () => {
           const sw = reg.installing;
@@ -68,7 +76,10 @@ export function demarrerPwa(): void {
         /* navigation privée, stockage refusé : le site fonctionne normalement sans service worker */
       }
     })();
-  });
+  };
+  // Le démarrage est différé (boot.tsx) : la page est souvent déjà chargée, et « load » ne reviendra plus.
+  if (document.readyState === 'complete') activer();
+  else window.addEventListener('load', activer, { once: true });
 }
 
 /** Désinscrit le service worker et supprime ses caches (retour arrière, ou déconnexion par prudence) ; en sous-chemin, ceux du préfixe seulement. */

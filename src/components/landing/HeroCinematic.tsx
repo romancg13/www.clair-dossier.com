@@ -105,7 +105,7 @@ export function HeroCinematic() {
           </p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
             Activée compte par compte, après votre acceptation expresse, dans la limite du volume de votre formule (
-            <Link to="/cgv" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
+            <Link to="/cgv/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
               CGV, art. 6
             </Link>
             ).

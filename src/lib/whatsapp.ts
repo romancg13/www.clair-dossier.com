@@ -14,10 +14,14 @@ export function buildWhatsAppUrl(message: string): string {
 
 export function openWhatsApp(message: string): void {
   const url = buildWhatsAppUrl(message);
-  // window.open peut être bloqué par certains popup blockers — on tombe sur
-  // window.location.href en fallback (le navigateur navigue alors directement).
-  const newWindow = window.open(url, '_blank', 'noopener,noreferrer');
-  if (!newWindow) {
-    window.location.href = url;
+  // Avec « noopener », window.open renvoie toujours null, même quand l'onglet
+  // s'est ouvert : le repli partait alors à chaque fois et la page du site était
+  // remplacée. On ouvre donc sans cette option, puis on coupe le lien nous-mêmes.
+  const newWindow = window.open(url, '_blank');
+  if (newWindow) {
+    newWindow.opener = null;
+    return;
   }
+  // Ouverture bloquée par le navigateur : on navigue dans l'onglet courant.
+  window.location.href = url;
 }

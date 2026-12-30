@@ -107,6 +107,14 @@ export const kitDocumentaire: BlogPostInput = {
       text:
         "Chaque situation ci-dessus correspond à une catégorie de dossier dans ClairDossier : impayé, dossier administratif, documents comptables, dossier client. Vous y déposez les pièces au fil de l'eau, l'échéance s'affiche sur le dossier, et la transmission reste toujours décidée et effectuée par vous. Le service organise vos documents à partir de ce que vous saisissez ; il ne les lit et ne les analyse automatiquement que si vous l'avez accepté.",
     },
+    {
+      type: 'links',
+      items: [
+        { to: '/fonctionnalites/calendrier-relances/', label: 'Suivi des échéances', text: "vos dates restent affichées sur le dossier. Aucun rappel n'est envoyé : gardez-en un dans votre agenda." },
+        { to: '/fonctionnalites/recapitulatif-transmission/', label: 'Récapitulatif', text: "vous vérifiez les informations et les pièces avant d'enregistrer le dossier." },
+        { to: '/fonctionnalites/transmission-validee/', label: 'Transmission', text: 'vous téléchargez les pièces et les envoyez vous-même.' },
+      ],
+    },
   ],
   takeaways: [
     "La plupart des retards viennent d'une pièce manquante, pas de la difficulté du dossier.",

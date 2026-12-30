@@ -4,7 +4,8 @@
  * Après `vite build` (client), ce script :
  *   1. compile l'entrée serveur (src/entry-server.tsx) en dist-ssr/ ;
  *   2. sauvegarde la coquille SPA vierge (dist/spa-shell.html) — servie par
- *      le fallback Netlify pour les routes privées et inconnues ;
+ *      le fallback Netlify pour les routes privées et inconnues ; noindex,
+ *      sans canonique (buildSpaShell) ;
  *   3. écrit dist/404.html — servi par GitHub Pages avec un VRAI statut 404
  *      pour toute URL sans fichier (URL inconnue, mais aussi espaces privés
  *      /compte, /connexion… que la SPA affiche ensuite normalement) :
@@ -156,6 +157,18 @@ export function buildNotFoundPage(shell: string): string {
 }
 
 /**
+ * dist/spa-shell.html : coquille vierge (#root vide), sans contenu propre. Son
+ * adresse /spa-shell.html répond 200 ; avec les balises héritées de l'accueil
+ * (index, follow + canonique vers /) elle se présentait comme une copie
+ * indexable de l'accueil. Elle part donc en noindex, sans canonique ; le
+ * composant Seo repose ces balises côté client pour la route affichée.
+ */
+export function buildSpaShell(shell: string): string {
+  const out = replaceOrFail(shell, /(<meta name="robots" content=")[^"]*(")/, '$1noindex, follow$2', 'robots');
+  return replaceOrFail(out, CANONICAL_TAG, '', 'canonical');
+}
+
+/**
  * Routes de l'application (SPA) servies avec un statut 200 : même coquille
  * que la 404 (noindex, sans canonique, #root vide), écrite à leur adresse ;
  * les URL inconnues gardent leur vraie 404. /compte/dossier/:id (dynamique)
@@ -240,7 +253,10 @@ async function main(): Promise<void> {
   template = template.replace(scriptTag[0], '').replace('</body>', `${scriptTag[0]}</body>`);
   template = template.replace(/\s*<link rel="modulepreload"[^>]*>/g, '');
 
-  writePage(join(dist, 'spa-shell.html'), template);
+  // `template` reste le gabarit des pages publiques (indexables, avec canonique) :
+  // seule la copie écrite sous spa-shell.html part en noindex.
+  const coquille = buildSpaShell(template);
+  writePage(join(dist, 'spa-shell.html'), coquille);
 
   // ── 3. 404 réelle (remplace la copie brute faite par vite.config.ts) ──
   const notFound = buildNotFoundPage(template);

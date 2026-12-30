@@ -16,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { blogPosts } from '../src/data/blog/index';
 import type { BlogContentBlock, BlogPost } from '../src/data/blog/types';
 import { homeFaq } from '../src/data/faq';
+import { MODELE_SUIVI_FICHIER, modeleSuiviCsv } from '../src/data/modele-suivi';
 import { features, featuresByGroup, type Feature } from '../src/data/features';
+import { CRITERES_INTRO, CRITERES_LOGICIEL, CRITERES_TETE, CRITERES_TITRE } from '../src/data/criteres-logiciel';
 import { legalPages, type LegalPage } from '../src/data/legal';
 import {
   COMPARISON_FEATURES,
@@ -39,20 +41,29 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
 const SITE = 'https://www.clair-dossier.com';
 
+/**
+ * Adresse publique d'une page : celle qui répond directement, avec sa barre
+ * finale (la racine reste « / »). Toute adresse de PAGE écrite dans un fichier
+ * Markdown passe par ici ; les adresses de FICHIERS (.md) restent en ${SITE}/….
+ */
+function pageUrl(path: string): string {
+  return `${SITE}${path === '/' ? '/' : `${path.replace(/\/+$/, '')}/`}`;
+}
+
 function write(rel: string, body: string): void {
   const full = join(PUBLIC_DIR, rel);
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, body.trim() + '\n', 'utf-8');
 }
 
-function footer(path: string): string {
+function footer(path: string, url = pageUrl(path)): string {
   return [
     '',
     '---',
     '',
-    `*Source : ${SITE}${path} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
+    `*Source : ${url} — éditeur : Roman Gomes (SIREN 105 490 734, Château-Gombert, 13013 Marseille). Site réalisé par Nouh BENZIDANE.*`,
     '',
-    '*Citation suggérée : « ClairDossier, [titre de la page], ' + SITE + path + ' ».*',
+    '*Citation suggérée : « ClairDossier, [titre de la page], ' + url + ' ».*',
   ].join('\n');
 }
 
@@ -62,7 +73,7 @@ function generateHome(): void {
     '---',
     'title: "ClairDossier — Gestion administrative et juridique par IA"',
     'description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."',
-    `url: ${SITE}/`,
+    `url: ${pageUrl('/')}`,
     '---',
     '',
     '# Vos documents. Nos analyses. Votre temps retrouvé.',
@@ -96,7 +107,7 @@ function generateHome(): void {
     '- Pièces en stockage privé, ouvertes par des liens signés temporaires',
     '- Données hébergées dans l\'Union européenne (Francfort)',
     '- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l\'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt',
-    `- Sous-traitants techniques nommés sur ${SITE}/securite ; conditions : ${SITE}/cgv et ${SITE}/politique-confidentialite`,
+    `- Sous-traitants techniques nommés sur ${pageUrl('/securite')} ; conditions : ${pageUrl('/cgv')} et ${pageUrl('/politique-confidentialite')}`,
     '',
     `Création guidée en ${TUNNEL_STEPS.length} étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}.`,
     '',
@@ -110,7 +121,7 @@ function generateHome(): void {
   lines.push('## Fonctionnalités');
   lines.push('');
   for (const f of features) {
-    lines.push(`- [**${f.shortTitle}**](${SITE}/fonctionnalites/${f.slug}) — ${f.blurb}`);
+    lines.push(`- [**${f.shortTitle}**](${pageUrl(`/fonctionnalites/${f.slug}`)}) — ${f.blurb}`);
   }
   lines.push('');
 
@@ -130,7 +141,7 @@ function generateHome(): void {
     'Facturation annuelle disponible sur tous les plans payants avec 10 % de réduction sur le cumul mensuel. Prix nets : TVA non applicable, article 293 B du CGI.'
   );
   lines.push('');
-  lines.push(`Détail complet : ${SITE}/tarifs`);
+  lines.push(`Détail complet : ${pageUrl('/tarifs')}`);
   lines.push('');
 
   lines.push('## Questions fréquentes');
@@ -147,10 +158,10 @@ function generateHome(): void {
 
   lines.push('## Contact');
   lines.push('');
-  lines.push('- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en moyenne sous 1 h en journée)');
-  lines.push('- Email : contact.clairdossier@icloud.com (réponse sous 24 h ouvrées)');
+  lines.push('- Téléphone et WhatsApp : 07 82 98 36 44 (réponse en journée, du lundi au vendredi)');
+  lines.push('- Email : contact.clairdossier@icloud.com (réponse les jours ouvrés)');
   lines.push('- Sécurité (divulgation responsable) : contact.clairdossier@icloud.com');
-  lines.push(`- Formulaire : ${SITE}/contact`);
+  lines.push(`- Formulaire : ${pageUrl('/contact')}`);
   lines.push(footer('/'));
 
   write('index.md', lines.join('\n'));
@@ -171,6 +182,11 @@ function renderBlogContent(blocks: BlogContentBlock[]): string {
       }
       if (b.type === 'list') return b.items.map((i) => `- ${i}`).join('\n');
       if (b.type === 'callout') return `> **Note —** ${b.text}`;
+      if (b.type === 'table') {
+        const row = (c: string[]) => `| ${c.join(' | ')} |`;
+        return [`*${b.caption}*`, '', row(b.head), row(b.head.map(() => '---')), ...b.rows.map(row)].join('\n');
+      }
+      if (b.type === 'links') return b.items.map((i) => `- [${i.label}](${SITE}${i.to}) — ${i.text}`).join('\n');
       return '';
     })
     .join('\n\n');
@@ -186,7 +202,7 @@ function generateBlogPost(p: BlogPost): void {
     'author: Rédaction ClairDossier',
     `category: ${p.category}`,
     `readMinutes: ${p.readMinutes}`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     `# ${p.title}`,
@@ -239,7 +255,7 @@ function generateBlogPost(p: BlogPost): void {
     lines.push('');
     for (const slug of p.relatedSlugs) {
       const related = blogPosts.find((b) => b.slug === slug);
-      if (related) lines.push(`- [${related.title}](${SITE}/blog/${slug})`);
+      if (related) lines.push(`- [${related.title}](${pageUrl(`/blog/${slug}`)})`);
     }
     lines.push('');
   }
@@ -253,7 +269,7 @@ function generateBlogIndex(): void {
     '---',
     'title: "Journal ClairDossier"',
     'description: "Articles juridiques pédagogiques : méthode, procédure, conformité, résolution de conflit."',
-    `url: ${SITE}/blog`,
+    `url: ${pageUrl('/blog')}`,
     '---',
     '',
     '# Journal ClairDossier',
@@ -272,7 +288,7 @@ function generateBlogIndex(): void {
     lines.push('');
     lines.push(p.summary);
     lines.push('');
-    lines.push(`Lire : ${SITE}/blog/${p.slug} · Markdown : ${SITE}/blog/${p.slug}.md`);
+    lines.push(`Lire : ${pageUrl(`/blog/${p.slug}`)} · Markdown : ${SITE}/blog/${p.slug}.md`);
     lines.push('');
   }
   lines.push(footer('/blog'));
@@ -286,7 +302,7 @@ function generateFeature(f: Feature): void {
     '---',
     `title: "${f.title.replace(/"/g, '\\"')}"`,
     `description: "${f.blurb.replace(/"/g, '\\"')}"`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     `# ${f.title}`,
@@ -307,14 +323,14 @@ function generateFeature(f: Feature): void {
 function generateFeaturesIndex(): void {
   const lines: string[] = [
     '---',
-    'title: "Fonctionnalités ClairDossier"',
-    'description: "Les fonctionnalités ClairDossier disponibles aujourd\'hui, par besoin."',
-    `url: ${SITE}/fonctionnalites`,
+    'title: "Logiciel de gestion de dossiers : fonctionnalités ClairDossier"',
+    'description: "ClairDossier, logiciel de gestion de dossiers en ligne : fonctionnalités par besoin, et ce qui n\'est pas encore disponible."',
+    `url: ${pageUrl('/fonctionnalites')}`,
     '---',
     '',
-    '# Fonctionnalités ClairDossier',
+    '# Un logiciel pour organiser et suivre vos dossiers',
     '',
-    "Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même. Seul ce qui est disponible aujourd'hui est présenté ici.",
+    'ClairDossier est un logiciel de gestion de dossiers en ligne pour les artisans, les PME et les cabinets. Créez un dossier en 5 étapes, rangez-y vos pièces, suivez son état, puis transmettez-le vous-même.',
     '',
   ];
   for (const g of featuresByGroup()) {
@@ -328,10 +344,14 @@ function generateFeaturesIndex(): void {
       lines.push(f.blurb);
       if (f.limit) lines.push('', `Pas encore disponible : ${f.limit}`);
       lines.push('');
-      lines.push(`Détail : ${SITE}/fonctionnalites/${f.slug} · Markdown : ${SITE}/fonctionnalites/${f.slug}.md`);
+      lines.push(`Détail : ${pageUrl(`/fonctionnalites/${f.slug}`)} · Markdown : ${SITE}/fonctionnalites/${f.slug}.md`);
       lines.push('');
     }
   }
+  lines.push(`## ${CRITERES_TITRE}`, '', CRITERES_INTRO, '');
+  lines.push(`| ${CRITERES_TETE.join(' | ')} |`, `|${CRITERES_TETE.map(() => ' --- |').join('')}`);
+  for (const r of CRITERES_LOGICIEL) lines.push(`| ${r.join(' | ')} |`);
+  lines.push('');
   lines.push(footer('/fonctionnalites'));
   write('fonctionnalites/index.md', lines.join('\n'));
 }
@@ -342,7 +362,7 @@ function generatePricing(): void {
     '---',
     'title: "Tarifs ClairDossier"',
     'description: "Sept formules, de l\'indépendant à l\'entreprise : Essentiel 19€, Entrepreneur 39€, Business PME 20 (49€), Business PME 50 (89€), Pro 169€, Premium 299€, et offre sur-mesure."',
-    `url: ${SITE}/tarifs`,
+    `url: ${pageUrl('/tarifs')}`,
     '---',
     '',
     '# Tarifs ClairDossier',
@@ -390,7 +410,7 @@ function generatePricing(): void {
   lines.push('## Devis sur-mesure');
   lines.push('');
   lines.push(
-    'Pour structures avec exigences de marque blanche, intégration API, SSO, audit dédié, ou volumétrie au-dessus du Premium — proposition chiffrée sous 48 h. Contact : contact.clairdossier@icloud.com ou téléphone / WhatsApp 07 82 98 36 44.'
+    'Pour structures avec exigences de marque blanche, intégration API, SSO, audit dédié, ou volumétrie au-dessus du Premium — proposition chiffrée écrite. Contact : contact.clairdossier@icloud.com ou téléphone / WhatsApp 07 82 98 36 44.'
   );
   lines.push('');
 
@@ -416,7 +436,7 @@ function generateSecurity(): void {
     'title: "Sécurité & centre de confiance ClairDossier"',
     'description: "Sous-traitants nommés, localisation et durées de conservation, secret professionnel, continuité, DPA sur demande, journal daté des changements de sécurité."',
     `lastUpdate: ${TRUST_UPDATED}`,
-    `url: ${SITE}${path}`,
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     '# Sécurité & centre de confiance',
@@ -469,7 +489,7 @@ function generateSecurity(): void {
   lines.push('## DPA');
   lines.push('');
   lines.push(
-    "Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com, envoi sous 24 h ouvrées. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*."
+    "Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@icloud.com. Téléchargement direct depuis la page /securite en préparation *(À CONFIRMER)*."
   );
   lines.push('');
   lines.push('## Journal des changements de sécurité');
@@ -487,7 +507,7 @@ function generateSecurity(): void {
   lines.push('## Divulgation responsable');
   lines.push('');
   lines.push(
-    'Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse sous 24 h ouvrées. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.'
+    'Vulnérabilités à signaler à contact.clairdossier@icloud.com — réponse les jours ouvrés. Aucune action en justice contre les chercheurs de bonne foi qui respectent une démarche responsable.'
   );
   lines.push('');
   lines.push(footer(path));
@@ -500,8 +520,8 @@ function generateContact(): void {
   const lines: string[] = [
     '---',
     'title: "Contacter ClairDossier"',
-    'description: "WhatsApp, email, formulaire guidé. Réponse en moyenne sous 1 h en journée."',
-    `url: ${SITE}${path}`,
+    'description: "WhatsApp, email, formulaire guidé. Réponse en journée, du lundi au vendredi."',
+    `url: ${pageUrl(path)}`,
     '---',
     '',
     '# Contact',
@@ -510,10 +530,10 @@ function generateContact(): void {
     '',
     '## Canaux',
     '',
-    '- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en moyenne sous 1 h en journée (9 h – 19 h, lundi-vendredi).',
-    '- **Email général** : contact.clairdossier@icloud.com — réponse sous 24 h ouvrées.',
-    '- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse sous 24 h.',
-    `- **Formulaire guidé** : ${SITE}/contact`,
+    '- **Téléphone et WhatsApp** : 07 82 98 36 44 — réponse en journée, de 9 h à 19 h, du lundi au vendredi.',
+    '- **Email général** : contact.clairdossier@icloud.com — réponse les jours ouvrés.',
+    '- **Sécurité (divulgation responsable)** : contact.clairdossier@icloud.com — réponse les jours ouvrés.',
+    `- **Formulaire guidé** : ${pageUrl('/contact')}`,
     '',
     '## Coordonnées de l\'éditeur',
     '',
@@ -527,6 +547,9 @@ function generateContact(): void {
 }
 
 // ─── Legal ─────────────────────────────────────────────────────────
+// Documents légaux : fichiers réservés au propriétaire (CGV, mentions légales,
+// confidentialité, cookies). Leurs versions .md gardent les adresses d'origine,
+// sans barre finale, tant qu'il n'a pas validé le changement.
 function generateLegal(p: LegalPage): void {
   const path = `/${p.slug}`;
   const lines: string[] = [
@@ -560,7 +583,7 @@ function generateLegal(p: LegalPage): void {
     }
   }
 
-  lines.push(footer(path));
+  lines.push(footer(path, `${SITE}${path}`));
   write(`${p.slug}.md`, lines.join('\n'));
 }
 
@@ -571,6 +594,9 @@ function main(): void {
   generateHome();
   generateBlogIndex();
   for (const p of blogPosts) generateBlogPost(p);
+  // Écrit tel quel : write() retirerait la marque UTF-8 dont Excel a besoin.
+  mkdirSync(join(PUBLIC_DIR, dirname(MODELE_SUIVI_FICHIER)), { recursive: true });
+  writeFileSync(join(PUBLIC_DIR, MODELE_SUIVI_FICHIER), modeleSuiviCsv(), 'utf-8');
   generateFeaturesIndex();
   for (const f of features) generateFeature(f);
   generatePricing();
