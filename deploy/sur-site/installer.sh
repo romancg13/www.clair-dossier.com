@@ -17,7 +17,7 @@ sudo ./installer.sh --nom dossiers.cabinet.lan --courriel titulaire@cabinet.fr -
 A
 }
 
-NOM='' COURRIEL='' CLE_SAUVEGARDE='' PORT=443 CERTIFICAT='' CLE='' GPU=non MEMOIRE='' CONTEXTE='' FILS='' CAPACITE='' ESSAI=non
+NOM='' COURRIEL='' CLE_SAUVEGARDE='' PORT='' CERTIFICAT='' CLE='' GPU='' MEMOIRE='' CONTEXTE='' FILS='' CAPACITE='' ESSAI=non
 while [ $# -gt 0 ]; do
   case "$1" in
     --gpu) GPU=oui; shift; continue ;;
@@ -49,7 +49,7 @@ perl -MDigest::SHA -e1 2>/dev/null || mourir "perl (avec Digest::SHA) manquant"
 [[ "$COURRIEL" =~ ^[^[:space:]@\']+@[^[:space:]@\']+\.[^[:space:]@\']+$ ]] || mourir "--courriel : adresse attendue"
 [ ! -f "$CLE_SAUVEGARDE" ] || CLE_SAUVEGARDE="$(grep -v '^#' "$CLE_SAUVEGARDE")"
 [[ "$CLE_SAUVEGARDE" =~ ^age1[a-z0-9]{58,2100}$ ]] || mourir "--cle-sauvegarde : clé PUBLIQUE age attendue (voir README.md, « Clé de sauvegarde »)"
-[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || mourir "--port invalide"
+[[ "$PORT" =~ ^[0-9]{0,5}$ ]] || mourir "--port invalide"
 [[ "$CONTEXTE$FILS$CAPACITE" =~ ^[0-9]*$ ]] || mourir "--contexte, --fils, --capacite : nombres attendus"
 [ -z "$MEMOIRE" ] || [[ "$MEMOIRE" =~ ^[0-9]+[mg]$ ]] || mourir "--memoire-moteur : 8g ou 8000m"
 [ -z "$CERTIFICAT$CLE" ] || { [ -f "$CERTIFICAT" ] && [ -f "$CLE" ]; } || mourir "--certificat et --cle vont ensemble"
@@ -90,6 +90,7 @@ else
   hex 32 > "$INSTANCE/secrets/cle-base"
 fi
 
+PORT="${PORT:-${CD_PORT:-443}}"; GPU="${GPU:-${CD_GPU:-non}}"
 regler CD_NOM "$NOM"
 regler CD_PORT "$PORT"
 regler CD_ADRESSE "https://$NOM$([ "$PORT" = 443 ] || printf ':%s' "$PORT")"
@@ -101,10 +102,11 @@ if [ -n "$CERTIFICAT" ]; then
 else
   regler CD_TLS "${CD_TLS:-internal}"
 fi
-# Reprise : les réglages déjà choisis par le client priment sur ceux du lot, une option de la commande sur les deux.
-CONTEXTE="${CONTEXTE:-${CD_CONTEXTE:-}}"; MEMOIRE="${MEMOIRE:-${CD_MEM_MOTEUR:-}}"
+# Reprise avec le même modèle : les réglages en place priment sur ceux du lot, une option de la commande sur les deux.
+modele="${CD_MODELE_FICHIER:-}" contexte="${CD_CONTEXTE:-}" memoire="${CD_MEM_MOTEUR:-}"
 # shellcheck source=/dev/null
 . "$LOT/lot.env"
+if [ "$modele" = "$CD_MODELE_FICHIER" ]; then CONTEXTE="${CONTEXTE:-$contexte}"; MEMOIRE="${MEMOIRE:-$memoire}"; fi
 for v in CD_MODELE_FICHIER CD_MODELE_LIBELLE; do regler "$v" "${!v}"; done
 regler CD_CONTEXTE "${CONTEXTE:-${CD_CONTEXTE:-16384}}"
 regler CD_MEM_MOTEUR "${MEMOIRE:-${CD_MEM_MOTEUR:?}}"

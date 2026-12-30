@@ -72,7 +72,7 @@ export const SEGMENT_STEPS: Array<{
 const PROOF_ISOLATION: SegmentProof = {
   title: 'Cloisonnement par compte, appliqué par la base',
   body:
-    "Chaque dossier et chaque pièce sont rattachés à un compte, et l'isolation est appliquée au niveau de la base de données (Row Level Security) — pas seulement dans l'interface. Un compte ne peut pas lire les données d'un autre, sauf les dossiers que son titulaire ouvre à un collaborateur.",
+    "Chaque dossier et chaque pièce sont rattachés à un compte, et l'isolation est appliquée au niveau de la base de données (Row Level Security) — pas seulement dans l'interface. Un compte ne peut pas lire les données d'un autre, sauf accès ouvert par son titulaire à un collaborateur, à un administrateur ou à l'assistance.",
   verification: 'Vérifiable : migrations SQL publiées dans le dépôt (policies « _own » sur dossiers, documents, stockage).',
 };
 

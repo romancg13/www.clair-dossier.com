@@ -75,7 +75,16 @@ async function attendre(quoi, lire, maxS, pasS = 3) {
 /* ── Client : les mêmes appels que l'application ───────────────────────── */
 class Compte {
   constructor(quoi) { const v = env(quoi), i = v.indexOf(':'); this.email = v.slice(0, i); this.mdp = v.slice(i + 1); }
+  /** Session courte : renouvelée avant son terme, comme le fait le navigateur. */
+  renouveler() {
+    this.fin = Infinity;
+    return (this.renouvellement = this.appel('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: this.suite }).then((r) => {
+      exiger(r.statut === 200, `session non renouvelée : ${r.statut}`); this.ouvrirSession(r.json);
+    }));
+  }
+  ouvrirSession(s) { this.jeton = s.access_token; this.suite = s.refresh_token; this.fin = Date.now() + (s.expires_in - 60) * 1000; }
   async appel(methode, chemin, corps, entetes = {}) {
+    if (!chemin.startsWith('/auth/v1/token')) { if (Date.now() > this.fin) this.renouveler(); await this.renouvellement; }
     const brut = corps instanceof FormData || corps === undefined;
     const r = await fetch(ADRESSE + chemin, {
       method: methode, body: brut ? corps : JSON.stringify(corps), signal: AbortSignal.timeout(600_000),
@@ -88,7 +97,7 @@ class Compte {
   async connexion() {
     const r = await this.appel('POST', '/auth/v1/token?grant_type=password', { email: this.email, password: this.mdp });
     exiger(r.statut === 200, `connexion : ${r.statut}`);
-    this.jeton = r.json.access_token; this.id = r.json.user.id;
+    this.ouvrirSession(r.json); this.id = r.json.user.id;
     return { statut: 200, validite_s: r.json.expires_in };
   }
   async lire(table, requete) {

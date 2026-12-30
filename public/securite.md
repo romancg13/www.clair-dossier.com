@@ -49,7 +49,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 
 **Installation sur les serveurs du client**
 
-- Les équipes et les droits par dossier s’y appliquent aussi, et les accès des collaborateurs sont inscrits au journal.
+- Les équipes et les droits par dossier s’y appliquent aussi. Les pièces ouvertes ou téléchargées par les collaborateurs sont inscrites au journal ; la simple ouverture d’un dossier ne l’est pas.
 - Sans droit accordé, l’accès est refusé.
 - Le client décide qui administre la base de données, le stockage et les sauvegardes.
 

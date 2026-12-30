@@ -3,7 +3,7 @@
 // Limite : analyse statique. Le comportement réel (isolement, sauvegarde, retour) se prouve sur un serveur : verifier.sh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -224,4 +224,15 @@ test('contre-épreuve : chaque protection retirée est signalée', () => {
     const vus = defauts(new Map([...FICHIERS, [fichier, altere]]));
     assert.ok(vus.some((d) => attendu.test(d)), `non détecté : ${fichier}, ${avant} (vu : ${vus.join(' ; ') || 'rien'})`);
   }
+});
+
+test('réglages du client : gardés à la reprise et à la mise à jour, ceux du lot si le modèle change', () => {
+  const r = spawnSync('bash', ['tests/installation-reglages.sh'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const fin = (nom: string): string | undefined => new RegExp(`^${nom} -> fichier : (.*)$`, 'm').exec(r.stdout)?.[1];
+  assert.equal(fin('neuve'), '3B 5g 16384 port=443 gpu=non fils=8 capacite=2 tls=internal');
+  assert.equal(fin('reprise sans option'), '3B 7g 8192 port=8443 gpu=oui fils=4 capacite=1 tls=internal');
+  assert.match(r.stdout, /démarrage : 3B 7g 8192/);
+  assert.match(r.stdout, /démarrage : 14B 13g 16384/);
+  assert.match(fin('reprise autre modèle') ?? '', /^8B 9g 16384 /);
 });

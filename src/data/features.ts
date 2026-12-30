@@ -190,7 +190,7 @@ export const features: Feature[] = [
       "La première difficulté quand on suit plusieurs affaires, c'est de savoir lesquelles sont en cours et où chacune en est. ClairDossier répond à ce besoin avec une liste claire de vos dossiers, dans votre espace de compte.",
       "Après création de votre compte, gratuite et confirmée par e-mail, vous accédez à votre espace. Chaque dossier que vous créez s'y ajoute, identifié par le nom que vous lui avez donné. Vous ouvrez celui que vous voulez d'un clic.",
       "Depuis la liste, vous entrez sur le suivi de chaque dossier : ses quatre états, ses pièces, ses échéances. Vous passez d'un dossier à l'autre sans rien perdre de vue.",
-      "Vos dossiers restent isolés : un autre compte ne les voit pas, sauf si vous ouvrez un dossier à un collaborateur. Vous choisissez alors ses droits et pouvez les retirer.",
+      "Vos dossiers restent isolés : un autre compte ne les voit pas, sauf accès ouvert par vous. Vous choisissez alors les droits accordés et pouvez les retirer.",
     ],
     bullets: [
       "Création de compte gratuite, confirmée par e-mail",

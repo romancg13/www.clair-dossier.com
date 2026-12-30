@@ -14,7 +14,7 @@ Après création de votre compte, gratuite et confirmée par e-mail, vous accéd
 
 Depuis la liste, vous entrez sur le suivi de chaque dossier : ses quatre états, ses pièces, ses échéances. Vous passez d'un dossier à l'autre sans rien perdre de vue.
 
-Vos dossiers restent isolés : un autre compte ne les voit pas, sauf si vous ouvrez un dossier à un collaborateur. Vous choisissez alors ses droits et pouvez les retirer.
+Vos dossiers restent isolés : un autre compte ne les voit pas, sauf accès ouvert par vous. Vous choisissez alors les droits accordés et pouvez les retirer.
 
 ## Concrètement
 
