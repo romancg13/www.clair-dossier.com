@@ -1,6 +1,6 @@
 // Serveur unique des fonctions de l'installation du client. Il monte les fonctions du dépôt SANS les modifier :
 // chacune appelle Deno.serve(traitement) à son chargement ; ce traitement est retenu ici au lieu d'ouvrir un port.
-// Absentes volontairement : notify-lead, submit-prospect, courriels, Stripe (elles joignent des services externes).
+// Absentes volontairement : delete-account (un salarié n'efface pas les dossiers de l'entreprise : compte.sh et purger.sh), notify-lead, submit-prospect, courriels, Stripe (elles joignent des services externes).
 
 type Traitement = (req: Request) => Response | Promise<Response>;
 
@@ -8,7 +8,6 @@ const FONCTIONS: Record<string, () => Promise<unknown>> = {
   'ai-worker': () => import('../../../supabase/functions/ai-worker/index.ts'),
   assistant: () => import('../../../supabase/functions/assistant/index.ts'),
   fichier: () => import('../../../supabase/functions/fichier/index.ts'),
-  'delete-account': () => import('../../../supabase/functions/delete-account/index.ts'),
 };
 const PREFIXE = '/functions/v1/';
 const SITE = new URL(Deno.env.get('SITE_URL') ?? '').origin;

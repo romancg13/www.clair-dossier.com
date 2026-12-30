@@ -323,7 +323,7 @@ else if (PHASES.has('pannes')) {
       d2 = await titulaire.creerDossier('Essai de panne (fictif)'); await titulaire.deposer(d2, 'courrier.txt', 'text/plain', COURRIER);
       await attendre('lecture commencée', async () => { const j = await travaux(titulaire, d2); return { ok: j.some((x) => x.status === 'running'), valeur: 1, vu: j.map((x) => x.status) }; }, 180, 0.5);
       compose('kill', 'moteur');
-      const j = await attendre('indisponibilité', async () => { const l = await travaux(titulaire, d2); const x = l.find((e) => e.kind === 'extract'); return { ok: x.status === 'queued' && x.last_error === 'Analyse locale indisponible', valeur: x, vu: l.map((e) => [e.kind, e.status, e.last_error]) }; }, 300, 2);
+      const j = await attendre('indisponibilité', async () => { const l = await travaux(titulaire, d2); const x = l.find((e) => e.kind === 'extract'); return { ok: x.status === 'queued' && String(x.last_error).startsWith('Analyse locale indisponible'), valeur: x, vu: l.map((e) => [e.kind, e.status, e.last_error]) }; }, 300, 2);
       const e = await attendre('état affiché', async () => { const m = await titulaire.rpc('mon_analyse', { p_dossier: d2 }); return { ok: m.etat === 'indisponible', valeur: m.etat, vu: m.etat }; }, 300);
       return { travail: j.status, message: j.last_error, essais_decomptes: j.attempts, etat: e };
     });

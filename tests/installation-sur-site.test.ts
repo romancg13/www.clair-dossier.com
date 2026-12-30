@@ -17,7 +17,7 @@ const SERVICES = ['facade', 'base', 'auth', 'api', 'stockage', 'fonctions', 'ord
 const SOURCES_OFFICIELLES = ['huggingface.co', 'github.com', 'snapshot.debian.org'];
 /** Chemins que la façade laisse passer vers les services. Tout ajout se décide ici aussi. */
 const OUVERTS = ['/auth/v1/token', '/auth/v1/user', '/auth/v1/logout', '/auth/v1/settings', '/rest/v1/*', '/storage/v1/object/*',
-  '/functions/v1/assistant', '/functions/v1/fichier', '/functions/v1/fichier/*', '/functions/v1/delete-account'];
+  '/functions/v1/assistant', '/functions/v1/fichier', '/functions/v1/fichier/*'];
 
 const FICHIERS: ReadonlyMap<string, string> = new Map(
   readdirSync(SUR_SITE, { recursive: true, withFileTypes: true })

@@ -191,11 +191,13 @@ sudo ./compte.sh desactiver b@cabinet.fr       # puis reactiver
 
 - Le mot de passe est écrit dans `secrets/comptes/<identifiant>`, jamais affiché. Le remettre en main propre ou par un
   canal sûr, puis effacer le fichier.
-- **Limite actuelle** : l'application n'a pas d'écran pour changer son mot de passe ; il faut repasser par
-  `compte.sh mot-de-passe`. Il n'y a pas non plus de double authentification sur site.
+- Chacun change son mot de passe provisoire dans « Mon compte », « Changer mon mot de passe » ; ses autres sessions sont
+  alors fermées. Mot de passe oublié : `compte.sh mot-de-passe`.
+- **Limite actuelle** : pas de double authentification sur site. L'application n'efface pas un compte : retirer la
+  personne, puis `desactiver`.
 - **Départ d'une personne** : la retirer d'abord des membres dans l'application (effet dès la requête suivante), puis
   `desactiver` son compte. Seul, `desactiver` empêche une nouvelle session, mais une session ouverte peut durer jusqu'à
-  une heure.
+  dix minutes.
 
 Dans l'application, « Mon compte », rubrique « La confidentialité de vos données » puis « Droits d'accès » :
 
@@ -220,9 +222,16 @@ Par défaut, personne chez l'éditeur n'a accès. Le client peut accorder un acc
 L'intervenant se connecte **à l'instance du client** : il lui faut un compte sur l'instance et l'accès au réseau (VPN),
 que le client ouvre et ferme lui-même.
 
-**Limite actuelle** : `compte.sh` ne sait pas désigner un intervenant. À l'installation, la liste est vide et aucune
-assistance ne peut être accordée tant que l'intervenant n'a pas été inscrit dans la base par son administrateur, avec
-l'éditeur. Pour un incident technique, préférer un partage d'écran conduit par le client ou des journaux relus.
+À l'installation, la liste des intervenants est vide. Pour en désigner un, depuis `lots/<version>/` :
+
+```bash
+sudo ./compte.sh assistance s@editeur.fr       # ne voit rien tant qu'aucun accès n'est accordé
+sudo ./compte.sh desactiver s@editeur.fr       # à la fin de l'intervention
+```
+
+L'intervenant se connecte ; dans « Mon compte », il demande un accès, suit ses demandes et ouvre les dossiers accordés.
+Il n'y a pas de console d'administration sur site. Pour un incident technique, préférer un partage d'écran conduit par le
+client ou des journaux relus.
 
 ## 12. Sauvegarder et restaurer
 

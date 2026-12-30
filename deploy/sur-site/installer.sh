@@ -125,9 +125,6 @@ appliquer_base
 demarrer_tout
 
 if [ "$(psql_admin -At -c 'select count(*) from auth.users')" = 0 ]; then "$LOT/compte.sh" --instance "$INSTANCE" titulaire "$COURRIEL"; fi
-[ "$CD_TLS" != internal ] || {
-  cp "$INSTANCE/donnees/facade/caddy/pki/authorities/local/root.crt" "$INSTANCE/certificat-racine.crt"; chmod 644 "$INSTANCE/certificat-racine.crt"
-  dire "certificat racine à déployer sur les postes : $INSTANCE/certificat-racine.crt"
-}
+publier_certificat
 "$LOT/verifier.sh" --instance "$INSTANCE"
 dire "installation terminée : $CD_ADRESSE"

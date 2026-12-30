@@ -28,7 +28,8 @@ ouvrir() { "$LOT/age" -d -i "$IDENTITE" "$S/$1"; }
 ouvrir secrets.tar.age | tar -C "$N" --numeric-owner -xpf -
 ouvrir fichiers.tar.age | tar -C "$N" --xattrs --xattrs-include='user.*' --numeric-owner -xpf -
 ouvrir base.tar.age | tar -C "$N/base" --numeric-owner -xpf -
-chown "$UID_BASE" "$N/base"; chmod 700 "$N/base"
+# Le manifeste sort de pg_basebackup avec un propriétaire arbitraire (2048) : tout est rendu à la base.
+chown -R "$UID_BASE" "$N/base"; chmod 700 "$N/base"
 if [ -f "$LOT/images.tar" ]; then controler_lot; poser_lot; fi
 docker run --rm --network none --read-only --user "$UID_BASE" --cap-drop ALL -v "$N/base:/b:ro" "clairdossier/base:$VERSION" pg_verifybackup -q /b || mourir "base restaurée non conforme à son manifeste"
 
@@ -43,7 +44,7 @@ mv "$N/base" "$N/fichiers" "$N/facade" "$INSTANCE/donnees/"; mv "$N/secrets" "$I
 charger_instance
 regler CD_INSTANCE "$INSTANCE"
 poser_application
-demarrer_base; demarrer_socle; demarrer_tout
+demarrer_base; demarrer_socle; demarrer_tout; publier_certificat
 
 dire "contrôle : chaque pièce enregistrée a son fichier"
 manque=0 total=0

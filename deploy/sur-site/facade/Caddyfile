@@ -62,7 +62,7 @@ https://{$CD_NOM}:8443 {
 	# de stockage, protocole S3, graphql, temps réel, analyses, description de l'API, worker).
 	@services path /auth/* /rest/* /storage/* /functions/* /graphql/* /realtime/* /analytics/* /pg/* /api/* /mcp*
 	@ouvert {
-		path /auth/v1/token /auth/v1/user /auth/v1/logout /auth/v1/settings /rest/v1/* /storage/v1/object/* /functions/v1/assistant /functions/v1/fichier /functions/v1/fichier/* /functions/v1/delete-account
+		path /auth/v1/token /auth/v1/user /auth/v1/logout /auth/v1/settings /rest/v1/* /storage/v1/object/* /functions/v1/assistant /functions/v1/fichier /functions/v1/fichier/*
 		# Racine : description de l'API.
 		not path /rest/v1/
 	}

@@ -71,6 +71,7 @@ services:
       - cron.log_statement=off
     volumes:
       - ${CD_INSTANCE:?}/donnees/base:/var/lib/postgresql/data
+      - ./sql/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
       - ${CD_INSTANCE:?}/secrets/cle-base:/etc/postgresql-custom/pgsodium_root.key:ro
     tmpfs: ["/tmp:size=64m", "/var/run/postgresql:uid=100,gid=101,mode=0775,size=8m"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"], interval: 5s, timeout: 5s, retries: 24 }
@@ -94,7 +95,8 @@ services:
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_JWT_EXP: "3600"
+      # Un compte désactivé garde au plus dix minutes d'accès ; un droit retiré, lui, cesse à la requête suivante.
+      GOTRUE_JWT_EXP: "600"
       # Inscription publique fermée : les comptes sont créés par outils/compte.sh.
       GOTRUE_DISABLE_SIGNUP: "true"
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
@@ -163,7 +165,6 @@ services:
   fonctions:
     <<: *commun
     image: clairdossier/fonctions:${CD_VERSION:?}
-    init: true
     networks: [fonctions, ordonnancement, lecture, analyse]
     mem_limit: ${CD_MEM_FONCTIONS:-1536m}
     environment: &fonctions
@@ -183,7 +184,6 @@ services:
   ordonnanceur:
     <<: *commun
     image: clairdossier/fonctions:${CD_VERSION:?}
-    init: true
     networks: [ordonnancement]
     mem_limit: 128m
     environment: { AI_WORKER_TOKEN: "${CD_JETON_MOTEUR:?}" }

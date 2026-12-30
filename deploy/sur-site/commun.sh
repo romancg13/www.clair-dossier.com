@@ -76,7 +76,7 @@ poser_lot() {
     mkdir -p "$INSTANCE/lots/$v"
     tar -C "$LOT" --exclude=./images.tar --exclude=./modeles -cf - . | tar -C "$INSTANCE/lots/$v" -xf -
   fi
-  chmod 755 "$INSTANCE/lots/$v" "$INSTANCE/lots/$v/facade"; chmod 644 "$INSTANCE/lots/$v/facade/Caddyfile"
+  chmod 755 "$INSTANCE/lots/$v" "$INSTANCE/lots/$v/facade" "$INSTANCE/lots/$v/sql"; chmod 644 "$INSTANCE/lots/$v/facade/Caddyfile" "$INSTANCE/lots/$v/sql/pg_hba.conf"
 }
 
 # Adresse et clé publique de l'instance inscrites dans une copie neuve de l'application.
@@ -139,6 +139,11 @@ demarrer_socle() { compose up -d --wait auth stockage >/dev/null 2>&1 || mourir 
 demarrer_tout() {
   dire "démarrage des services (chargement du modèle : jusqu'à quelques minutes)"
   compose up -d --wait --remove-orphans >/dev/null 2>&1 || { compose ps -a >&2; mourir "un service ne démarre pas"; }
+}
+publier_certificat() {
+  [ "$CD_TLS" = internal ] || return 0
+  cp "$INSTANCE/donnees/facade/caddy/pki/authorities/local/root.crt" "$INSTANCE/certificat-racine.crt"; chmod 644 "$INSTANCE/certificat-racine.crt"
+  dire "certificat racine à déployer sur les postes : $INSTANCE/certificat-racine.crt"
 }
 arreter_tout() { compose down --timeout 60 >/dev/null 2>&1 || mourir "arrêt des services impossible"; }
 
