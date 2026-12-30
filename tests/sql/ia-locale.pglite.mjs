@@ -132,6 +132,22 @@ await test('anciens retours arrière rejoués : la coupure tient', async () => {
   }
 });
 
+await test('console hébergée : suivi sans contenu, étape numérique modifiable et remise en automatique', async () => {
+  await maitre();
+  await q('update public.dossiers set submitted_at = now() where id = $1', [dAncien]);
+  await qui(SUPPORT);
+  const suivi = async () => (await q('select * from public.admin_dossiers_suivi()')).find((x) => x.id === dAncien);
+  await q(`select public.admin_dossier_suivre($1, null, '2', true, true)`, [dAncien]);
+  const r = await suivi();
+  assert.deepEqual([r.current_step, r.taken_by], ['2', SUPPORT]);
+  assert.ok(!JSON.stringify(r).includes('Dossier ancien accord'));
+  await q(`select public.admin_dossier_suivre($1, null, '')`, [dAncien]);
+  assert.equal((await suivi()).current_step, null);
+  await qui(REFUS);
+  await refuse(q(`select public.admin_dossier_suivre($1, null, '2')`, [dAncien]), /FORBIDDEN/);
+  assert.equal((await q('select * from public.admin_dossiers_suivi()')).length, 0);
+});
+
 console.log('Installation sur site');
 await q(`select public.installation_passer_sur_site('essai')`);
 await test('passage sur site : aucune réanalyse rétroactive', async () => {
@@ -315,6 +331,25 @@ await test('pendant : consultation limitée au dossier accordé, sans original n
   assert.equal((await q('select id from public.dossiers')).length, 0);
   assert.equal((await q('select name from storage.objects')).length, 0);
   assert.equal((await traces('dossier_consulte')).filter((x) => x.resultat === 'accorde' && x.acces_id === acces).length, 1);
+});
+await test('livrable non relu : invisible du support, du membre et du titulaire, même par identifiant', async () => {
+  await maitre();
+  await db.exec('begin');
+  await q(`update public.dossier_documents set kind = 'deliverable', review_status = 'pending' where id = $1`, [p1]);
+  assert.ok(!(await consulter(d1)).pieces.some((x) => x.id === p1));
+  for (const [id, usage] of [[SUPPORT, 'page'], [T1, 'page'], [T1, 'original']]) {
+    await qui(id);
+    assert.equal((await un('select public.piece_ouvrir($1, $2) r', [p1, usage])).r.autorise, false);
+  }
+  await db.exec('rollback');
+});
+await test('annuaire du support : réservé aux clients ayant un dossier, sans adresse e-mail', async () => {
+  await qui(T1);
+  const l = await q('select * from public.assistance_intervenants($1)', [T1]);
+  assert.ok(l.length > 0 && !JSON.stringify(l).includes('@'));
+  const sansDossier = await compte('sans-dossier@test.fr');
+  await qui(sansDossier);
+  assert.equal((await q('select * from public.assistance_intervenants($1)', [sansDossier])).length, 0);
 });
 await test('trace impossible : la consultation est refusée', async () => {
   await maitre();

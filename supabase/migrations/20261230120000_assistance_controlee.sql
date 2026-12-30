@@ -73,8 +73,12 @@ end $$;
 create or replace function public.assistance_intervenants(p_titulaire uuid)
 returns table (intervenant_id uuid, nom text)
 language sql stable security definer set search_path = public, pg_temp as $$
-  select a.user_id, public.nom_acteur(a.user_id) from public.app_admins a
-   where public.organisation_gere(p_titulaire) and a.user_id <> p_titulaire order by 2
+  -- Jamais l'adresse e-mail : le client choisit une personne, il n'a pas besoin de son contact.
+  select a.user_id, coalesce(nullif(btrim(p.full_name), ''), 'Assistance ClairDossier')
+    from public.app_admins a left join public.profiles p on p.id = a.user_id
+   where public.organisation_gere(p_titulaire) and a.user_id <> p_titulaire
+     and exists (select 1 from public.dossiers d where d.user_id = p_titulaire)
+   order by 2
 $$;
 
 -- Organisations auxquelles le support peut adresser une demande : le nom, rien d'autre.
@@ -245,7 +249,7 @@ begin
       'expire_at', (select a.expire_at from public.assistance_acces a where a.id = v_acces),
       'dossier', jsonb_build_object('id', d.id, 'intitule', d.title, 'typologie', d.typology, 'statut', d.status, 'cree_le', d.created_at),
       'pieces', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'nom', x.file_name, 'genre', x.kind, 'categorie', x.category, 'octets', x.size_bytes) order by x.created_at)
-                            from public.dossier_documents x where x.dossier_id = d.id and x.deleted_at is null), '[]'),
+                            from public.dossier_documents x where x.dossier_id = d.id and x.deleted_at is null and coalesce(x.review_status, 'approved') = 'approved'), '[]'),
       'echeances', coalesce((select jsonb_agg(jsonb_build_object('intitule', e.title, 'date', e.due_date, 'faite', e.done) order by e.due_date)
                                from public.dossier_deadlines e where e.dossier_id = d.id), '[]'),
       'analyse', (select jsonb_build_object('revision', n.revision, 'contenu', n.data, 'relue_le', n.reviewed_at)
@@ -278,9 +282,13 @@ begin
   if p_usage is null or p_usage not in ('original', 'page') then raise exception 'USAGE_INVALIDE'; end if;
   if auth.uid() is null then return jsonb_build_object('autorise', false, 'motif', 'ACCES_REFUSE'); end if;
   select * into x from public.dossier_documents where id = p_document;
-  if x.id is null then return jsonb_build_object('autorise', false, 'motif', 'ACCES_REFUSE'); end if;
+  -- Un livrable non relu ou rejeté n'existe pour personne ici, comme dans la politique de lecture.
+  if x.id is null or coalesce(x.review_status, 'approved') <> 'approved' then return jsonb_build_object('autorise', false, 'motif', 'ACCES_REFUSE'); end if;
   v_droit := case when p_usage = 'original' then 'telecharger' else 'consulter' end;
   if public.dossier_droit(x.dossier_id, v_droit) and (x.deleted_at is null or public.dossier_droit(x.dossier_id, 'supprimer')) then
+    if p_usage = 'original' and auth.uid() <> x.user_id then
+      perform public.journal_ecrire(x.user_id, 'membre', 'piece_telechargement', 'piece', x.id, 'accorde');
+    end if;
     return jsonb_build_object('autorise', true, 'role', case when auth.uid() = x.user_id then 'titulaire' else 'membre' end);
   end if;
   if coalesce(public.is_admin(), false) then

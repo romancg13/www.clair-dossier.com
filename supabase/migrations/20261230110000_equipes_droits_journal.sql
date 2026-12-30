@@ -1138,7 +1138,7 @@ returns table (id uuid, user_id uuid, reference text, status text, created_at ti
   deleted_at timestamptz, current_step text, admin_seen_at timestamptz, taken_by uuid, taken_at timestamptz, pieces integer)
 language sql stable security definer set search_path = public, pg_temp as $$
   select d.id, d.user_id, 'Dossier ' || upper(left(d.id::text, 8)), d.status, d.created_at, d.submitted_at, d.deleted_at,
-         d.current_step, d.admin_seen_at, d.taken_by, d.taken_at,
+         d.current_step::text, d.admin_seen_at, d.taken_by, d.taken_at,
          (select count(*)::int from public.dossier_documents x where x.dossier_id = d.id and x.kind = 'piece' and x.deleted_at is null)
     from public.dossiers d
    where coalesce(public.is_admin(), false) and not public.installation_sur_site()
@@ -1151,7 +1151,8 @@ begin
   if not coalesce(public.is_admin(), false) or public.installation_sur_site() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
   update public.dossiers d set
       status = coalesce(p_status, d.status),
-      current_step = coalesce(left(p_etape, 200), d.current_step),
+      -- '' = retour au suivi automatique ; null = inchangé.
+      current_step = case when p_etape is null then d.current_step else nullif(p_etape, '')::smallint end,
       taken_by = case when p_prendre then auth.uid() when p_prendre = false then null else d.taken_by end,
       taken_at = case when p_prendre then now() when p_prendre = false then null else d.taken_at end,
       admin_seen_at = case when p_vu then coalesce(d.admin_seen_at, now()) else d.admin_seen_at end
