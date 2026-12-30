@@ -51,3 +51,42 @@ test('administration : aucun titre ni lien de dossier client, aucune promesse de
   assert.doesNotMatch(lire('src/pages/Account.tsx'), /intégralité des dossiers|pour le récupérer|à tout moment/);
   assert.doesNotMatch(lire('src/pages/DemoDossier.tsx'), /Activer le traitement|Activez le traitement|conditions ia-/);
 });
+
+test('création : le propriétaire choisi est envoyé, puis celui rendu par la base sert aux fichiers et à l’écran de fin', () => {
+  const s = lire('src/pages/DossierFlow.tsx');
+  assert.match(s, /\.insert\(\{\s*user_id: proprietaire,/);
+  assert.match(s, /uploadFiles\(dossierId, titulaire\)/);
+  assert.match(s, /organisation: nomOrganisation\(titulaire\)/);
+  assert.match(s, /saved\.organisation\s*\?/);
+});
+
+test('Mon compte : la liste des dossiers est relue après un départ ou une invitation acceptée', () => {
+  assert.match(lire('src/pages/Account.tsx'), /usePanneauxAcces\([^\n]*setReloadKey\(\(k\) => k \+ 1\)\)/);
+  assert.match(lire('src/components/organisation/usePanneauxAcces.tsx'), /await lecture\.relire\(\);\s*onChange\(\);/);
+});
+
+test('console : une étape forcée peut revenir au suivi automatique', () => {
+  assert.match(lire('src/components/admin/AdminAutomation.tsx'), /<option value="">Étape : automatique<\/option>/);
+});
+
+test('dépôt au clavier : aucun champ de fichier retiré de l’ordre de tabulation, focus visible sur l’étiquette', () => {
+  for (const f of ['src/pages/DossierFlow.tsx', 'src/pages/DossierDetail.tsx']) {
+    const champs = [...lire(f).matchAll(/<label className="([^"]*)">(?:(?!<label)[^])*?<input\b(?:(?!<label)[^])*?type="file"([^]*?)\/>/g)];
+    assert.ok(champs.length, f);
+    for (const [, etiquette, champ] of champs) {
+      assert.match(champ, /className="sr-only"/, f);
+      assert.match(etiquette, /\brelative\b.*has-focus-visible:outline-2/, f);
+    }
+    assert.equal(champs.length, lire(f).split('type="file"').length - 1, `${f} : tous les champs sont vérifiés`);
+  }
+});
+
+test('textes : l’accès aux pièces est vérifié à chaque ouverture, plus de « lien signé » annoncé', () => {
+  for (const f of ['src/data/features.ts', 'src/data/segments.ts', 'src/components/sections/SecurityBlock.tsx', 'src/components/landing/TrustChapter.tsx']) {
+    assert.doesNotMatch(lire(f), /liens? (?:temporaires?|signés?)/i, f);
+    assert.match(lire(f), /vérifié à chaque ouverture/, f);
+  }
+  const mobile = lire('mobile/app/parametres/confidentialite.tsx');
+  assert.doesNotMatch(mobile, /administrateurs de la plateforme peuvent/);
+  assert.match(mobile, /votre accord/);
+});

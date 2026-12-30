@@ -40,8 +40,9 @@ Documents générés par intelligence artificielle, sans relecture humaine : ils
 
 ## Garanties
 
-- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) ; l'administration de ClairDossier peut y accéder pour l'assistance
-- Pièces en stockage privé, ouvertes par des liens signés temporaires
+- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) et ceux qu'un autre lui a ouverts, avec des droits choisis
+- L'assistance ne consulte un dossier qu'avec l'accord du client, pour une durée limitée ; ClairDossier administre l'infrastructure hébergée : un accès technique exceptionnel ne peut pas être exclu
+- Pièces en stockage privé, droit vérifié à chaque ouverture
 - Offre hébergée : données dans l'Union européenne (Francfort)
 - Aucune pièce envoyée à une intelligence artificielle externe ; secret professionnel : à apprécier avant dépôt
 - Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite/ ; conditions : https://www.clair-dossier.com/cgv/ et https://www.clair-dossier.com/politique-confidentialite/
@@ -89,7 +90,7 @@ Vous. ClairDossier vous guide en 5 étapes (profil, nature, informations, pièce
 
 ### Mes données sont-elles vraiment sécurisées ?
 
-Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.
+Les échanges et le stockage sont chiffrés. Vos pièces sont dans un espace privé. Par défaut, l'équipe ClairDossier n'en voit pas le contenu ; l'assistance y accède seulement avec votre accord. ClairDossier administre l'hébergement : un accès technique exceptionnel ne peut pas être exclu. Détails et sous-traitants : page Sécurité.
 
 ### Dois-je passer par un intermédiaire ?
 
@@ -97,7 +98,7 @@ Non. Vous transmettez vous-même votre dossier, à qui vous voulez, quand vous l
 
 ### Comment je récupère ou partage mes dossiers ?
 
-Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.
+Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement. Pour travailler à plusieurs, invitez vos collaborateurs dans « Mon compte », puis choisissez leurs droits dossier par dossier.
 
 ### Comment je suis l'avancement de mon dossier ?
 

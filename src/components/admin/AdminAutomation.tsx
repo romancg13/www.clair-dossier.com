@@ -163,8 +163,7 @@ export function NewDossiersSection({
                   }
                   className="max-w-[14rem] rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900"
                 >
-                  {/* admin_dossier_suivre ne sait pas revenir à l'automatique : état initial seulement. */}
-                  <option value="" disabled>Étape : automatique</option>
+                  <option value="">Étape : automatique</option>
                   {/* Étapes 3 et 4 : jamais forcées — documents publiés, clôture tracée. */}
                   {TIMELINE_STEPS.slice(0, 2).map((label, i) => (
                     <option key={label} value={i + 1}>Étape {i + 1} · {label}</option>

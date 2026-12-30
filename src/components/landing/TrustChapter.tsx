@@ -4,19 +4,19 @@ import { ArrowRightIcon, ComplianceRinIcon, EncryptionIcon, LockIcon, VaultIcon 
 /**
  * Sécurité — quatre faits vérifiables (src/data/trust.ts, SecurityBlock,
  * information du 30/12/2026 dans les CGV). Aucune pièce ne part vers une IA externe ;
- * l'accès de l'administration à l'offre hébergée est dit, avec le détail sur /securite.
+ * l'assistance exige un accord du client ; la limite de l'offre hébergée est dite, avec le détail sur /securite.
  * Rendu statique (pas de Reveal) : lisible dans le HTML pré-rendu.
  */
 const FACTS = [
   {
     Icon: LockIcon,
-    title: 'Chaque compte est cloisonné',
-    body: 'Un client ne voit que ses dossiers. La base de données l’impose. L’administration de ClairDossier peut y accéder pour vous aider.',
+    title: 'Vous choisissez qui accède',
+    body: 'Droits par dossier, refusés par défaut. L’administration de ClairDossier peut y accéder pour vous aider, avec votre accord. Hors de l’application, un accès technique exceptionnel ne peut pas être exclu.',
   },
   {
     Icon: VaultIcon,
     title: 'Pièces en stockage privé',
-    body: 'Elles s’ouvrent par des liens temporaires, jamais publics. Échanges chiffrés (HTTPS).',
+    body: 'L’accès est vérifié à chaque ouverture et peut être retiré. Échanges chiffrés (HTTPS).',
   },
   {
     Icon: EncryptionIcon,

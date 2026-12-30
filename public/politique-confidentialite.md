@@ -95,7 +95,7 @@ Pour exercer ces droits, contactez-nous à contact.clairdossier@icloud.com en pr
 
 ## Sécurité
 
-Précision du 30 décembre 2026 : dans l'offre hébergée, les comptes d'administration désignés par ClairDossier peuvent techniquement consulter les dossiers et les pièces pour l'assistance. Ces consultations ne sont pas encore enregistrées une par une. Détail sur la page Sécurité du site, rubrique « Assistance ».
+Précision du 30 décembre 2026 : dans l'offre hébergée, l'application ne montre par défaut à l'équipe ClairDossier ni le titre, ni les réponses, ni les pièces d'un dossier, mais un suivi sans contenu (numéro, statut, dates, nombre de pièces). Pour l'assistance, une personne nommée ne consulte un dossier qu'avec l'accord du client, pour un motif, des dossiers et une durée limités ; cet accord peut être retiré à tout moment. Un journal des accès, propre à chaque client, conserve le nom de la personne, l'action, la date et la référence du dossier ou de la pièce, jamais son contenu. ClairDossier administre toutefois la base de données et le stockage chez son hébergeur : une intervention technique exceptionnelle reste possible hors de l'application et ne figurerait pas dans ce journal. Détail sur la page Sécurité du site, rubrique « Assistance ».
 
 Vos données sont protégées par un chiffrement en transit (HTTPS) et au repos assuré par notre hébergeur. Les pièces sont conservées dans un espace de stockage privé, accessible uniquement par authentification. Les données sont isolées par utilisateur : chaque client n'accède qu'aux siennes. L'accès aux données côté support est strictement limité à un administrateur habilité.
 

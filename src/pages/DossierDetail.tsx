@@ -281,11 +281,11 @@ function DocRow({
             <>
               <span className="text-xs font-medium text-gold-700">Fichier à réimporter</span>
               {onReimport && (
-                <label className="inline-flex min-h-[40px] cursor-pointer items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700">
+                <label className="inline-flex min-h-[40px] cursor-pointer items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700 relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy-900">
                   Réimporter
                   <input
                     type="file"
-                    className="hidden"
+                    className="sr-only"
                     disabled={busy}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -1555,7 +1555,7 @@ export function DossierDetail() {
                         </button>
                       )}
                       {autorise("ajouter") && (
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5 relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy-900">
                         {uploading
                           ? uploadProgress
                             ? `Dépôt en cours… ${uploadProgress.done} / ${uploadProgress.total} déposées`
@@ -1566,7 +1566,7 @@ export function DossierDetail() {
                           type="file"
                           multiple
                           accept={`${ACCEPT_ATTR},.zip`}
-                          className="hidden"
+                          className="sr-only"
                           disabled={uploading}
                           onChange={(e) => {
                             void handleUpload(Array.from(e.target.files ?? []));
@@ -1966,13 +1966,13 @@ export function DossierDetail() {
 
                   {isAdmin && (
                     <div className="mt-6 border-t hairline pt-5">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-5 py-2.5 text-sm font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5 relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-navy-900">
                         {delivering ? "Envoi…" : "Déposer un document pour le client"}
                         {!delivering && <ArrowRightIcon width={14} height={14} strokeWidth={2} />}
                         <input
                           type="file"
                           multiple
-                          className="hidden"
+                          className="sr-only"
                           disabled={delivering}
                           onChange={(e) => {
                             void handleDeliver(e.target.files);

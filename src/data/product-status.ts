@@ -12,6 +12,8 @@
  * Chacun porte sa date ; la date générale attend une revue complète de la liste.
  * Le 2026-12-30 : fin de l'envoi des pièces à une IA externe (migration 20261230100000). Seules les lignes
  * sur l'analyse, l'installation sur site, les équipes et l'assistance ont été revues ; chacune porte sa date.
+ * Équipes, droits, journal et assistance (migrations 20261230110000 et 20261230120000) sont « opérationnels » :
+ * ces migrations sont installées en production dans la même fenêtre que ce site, jamais après lui.
  *
  * Règles de tenue :
  *  - toute évolution du produit met à jour cette liste ET la date ;
@@ -45,7 +47,7 @@ export const operational: ProductStatusEntry[] = [
   {
     label: 'Dépôt de pièces dans un espace privé',
     detail:
-      'Stockage dans un bucket privé, accès par liens temporaires signés, isolation par compte appliquée en base (Row Level Security).',
+      'Stockage dans un bucket privé, droit vérifié à chaque ouverture, isolation par compte appliquée en base (Row Level Security).',
     verification: '/fonctionnalites/depot-de-pieces',
   },
   {
@@ -64,6 +66,18 @@ export const operational: ProductStatusEntry[] = [
     label: 'Récapitulatif avant validation',
     detail: 'Relecture complète du dossier (profil, nature, informations, pièces) avant confirmation.',
     verification: '/fonctionnalites/recapitulatif-transmission',
+  },
+  {
+    label: 'Équipes et droits par dossier',
+    detail:
+      'Vous invitez des collaborateurs et créez des équipes dans « Mon compte ». Vous accordez les droits dossier par dossier : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer. Sans droit, l’accès est refusé ; un retrait vaut dès la requête suivante. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (Droits d’accès)',
+  },
+  {
+    label: 'Assistance avec votre accord et journal des accès',
+    detail:
+      'Par défaut, l’équipe ClairDossier ne voit qu’un suivi sans contenu. L’assistance consulte un dossier avec votre accord : une personne nommée, un motif, des dossiers choisis, 48 heures au plus. Ses consultations sont inscrites à votre journal, avec les pièces ouvertes par vos collaborateurs. ClairDossier administre toutefois l’infrastructure hébergée : une intervention technique exceptionnelle reste possible hors de l’application. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (Assistance)',
   },
   {
     label: 'Transmission déclenchée par vous, jamais automatique',
@@ -133,12 +147,6 @@ export const partial: ProductStatusEntry[] = [
     detail:
       'Depuis le 30 décembre 2026, aucune pièce n’est envoyée à une intelligence artificielle externe et aucune nouvelle analyse n’est lancée. Les dossiers et les résultats déjà produits restent accessibles. (Ligne revue le 30 décembre 2026 ; elle remplace la phase pilote.)',
     verification: '/cgv (information placée avant l’article 6)',
-  },
-  {
-    label: 'Équipes, droits par dossier, journal des accès, assistance autorisée par le client',
-    detail:
-      'Inclus dans l’installation sur site, en préparation pour l’offre hébergée. D’ici là, les comptes d’administration désignés par ClairDossier peuvent techniquement consulter les dossiers hébergés pour l’assistance. (Ligne ajoutée le 30 décembre 2026.)',
-    verification: '/securite (Droits d’accès, Assistance)',
   },
 ];
 

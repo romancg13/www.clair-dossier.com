@@ -15,7 +15,7 @@ export const homeFaq: FaqEntry[] = [
     id: "donnees-securisees",
     question: "Mes données sont-elles vraiment sécurisées ?",
     answer:
-      "Les échanges sont chiffrés (HTTPS) et les données chiffrées au repos chez l'hébergeur. Vos pièces sont dans un stockage privé, ouvertes par des liens temporaires après connexion. Chaque compte est isolé. Nos sous-traitants sont nommés sur la page Sécurité.",
+      "Les échanges et le stockage sont chiffrés. Vos pièces sont dans un espace privé. Par défaut, l'équipe ClairDossier n'en voit pas le contenu ; l'assistance y accède seulement avec votre accord. ClairDossier administre l'hébergement : un accès technique exceptionnel ne peut pas être exclu. Détails et sous-traitants : page Sécurité.",
   },
   {
     id: "obligation-avocat",
@@ -27,7 +27,7 @@ export const homeFaq: FaqEntry[] = [
     id: "compatible-cabinet",
     question: "Comment je récupère ou partage mes dossiers ?",
     answer:
-      "Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement.",
+      "Ouvrez la page du dossier et téléchargez vos pièces. Vous les transmettez ensuite vous-même au destinataire de votre choix. Rien ne part automatiquement. Pour travailler à plusieurs, invitez vos collaborateurs dans « Mon compte », puis choisissez leurs droits dossier par dossier.",
   },
   {
     id: "refus-avocat",

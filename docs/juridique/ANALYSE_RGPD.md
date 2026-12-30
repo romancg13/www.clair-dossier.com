@@ -21,6 +21,9 @@ production · **À CONFIRMER** = fait ou texte non vérifié · **À VALIDER** =
 « Envois arrêtés » suppose la migration `20261230100000_coupure_ia_externe.sql` appliquée et les fonctions publiées en
 production. Date réelle : **À CONFIRMER** au déploiement.
 
+De même, tout ce qui concerne les équipes, les droits, l'assistance et le journal de l'offre hébergée suppose les
+migrations `20261230110000` à `20261230130000` appliquées. Vérifié sur une base locale, pas en production.
+
 ## 2. Rôles (À VALIDER)
 
 | Situation | Client | ClairDossier | Point de vigilance |
@@ -44,10 +47,11 @@ production. Date réelle : **À CONFIRMER** au déploiement.
 | H4 | Preuve des acceptations passées | Compte, version, date | 6.1.f, ou 6.1.c avec 7.1 | Supabase | **À FIXER** | Non prévu |
 | H5 | Abonnement et facturation | Identité, offre, factures | 6.1.b et 6.1.c | Stripe ; Supabase | 10 ans (publié) | Stripe : garantie À CONFIRMER |
 | H6 | Rappels et alertes programmés | Échéances, états | 6.1.b | Supabase ; Resend pour l'avis | Avec le compte | Resend |
-| H7 | Assistance | Données du dossier consulté | 6.1.b ou instruction du client | Administration ClairDossier | Trace **absente** pour les lectures | Non |
+| H7 | Assistance | Suivi sans contenu par défaut ; avec accord : titre, échéances, résultats publiés, pages des pièces | 6.1.b ou instruction du client | Personne nommée chez ClairDossier | Accès : 48 heures au plus ; trace : voir H11 | Non |
 | H8 | Contact et prospection | Coordonnées, message | 6.1.a (publié), 6.1.b ou 6.1.f | Supabase, Resend, WhatsApp au choix | **À FIXER** | Resend, Meta |
 | H9 | Sécurité et journaux | IP, connexions, actions d'administration | 6.1.f | Supabase, Vercel | 12 mois (publié) ; purge À CONFIRMER | Vercel |
 | H10 | Audience sans cookie | Statistiques agrégées | 6.1.f ; exemption cookies À CONFIRMER | Plausible | 25 mois visés, À CONFIRMER | Non selon le fournisseur |
+| H11 | Équipes, droits et journal des accès | Nom, e-mail, équipe, droits ; auteur, action, date, référence, sans contenu | 6.1.b pour les équipes ; 6.1.f, ou instruction du client, pour le journal | Titulaire et responsables qu'il nomme ; Supabase | **À FIXER** : aucune purge programmée, lignes gardées après suppression du compte (CODE) | Non prévu |
 
 ### 3.2 Traitement terminé
 
@@ -68,15 +72,15 @@ production. Date réelle : **À CONFIRMER** au déploiement.
 
 | Article | Règle utile | Ce qui existe | Ce qui manque |
 |---|---|---|---|
-| **5** principes | Finalité, minimisation, exactitude, durée, sécurité, preuve | Envoi externe supprimé ; sources et incertitudes affichées ; durées publiées | Preuve que les purges tournent ; durées H4, H7, H8 |
+| **5** principes | Finalité, minimisation, exactitude, durée, sécurité, preuve | Envoi externe supprimé ; sources et incertitudes affichées ; durées publiées | Preuve que les purges tournent ; durées H4, H7, H8, H11 |
 | **6** base légale | Une base par finalité ; 6.4 en cas de nouvelle finalité | Base publiée, trop générale | Tableau § 3 à valider ; contradiction T1 |
 | **9** données sensibles | Interdites sauf exception. Pistes : 9.2.f (défense d'un droit), 9.2.a (consentement explicite) | Pas de tri automatique des pièces sensibles | Exception à retenir par le client ; 9.2.f ne couvre pas tout dossier administratif |
 | **10** infractions | Contrôle de l'autorité publique ou autorisation par la loi | Rien de propre | Vérifier la loi Informatique et Libertés (art. 46) : **non ouvert, À CONFIRMER** |
 | **13** information directe | Identité, finalités, bases, destinataires, transferts, durées, droits | Politique publiée, information datée ajoutée | Rôles, bases par finalité, durées manquantes ; projet rédigé |
 | **14** information des tiers | Un mois au plus ; exceptions, dont effort disproportionné et secret professionnel (14.5) | Phrase demandant de ne déposer que des pièces autorisées | Notice modèle pour les clients ; cas des particuliers |
-| **25** conception et défaut | Accès limité par défaut | Mode hébergé par défaut sans analyse ; droits refusés par défaut (CODE, sur site) | Droits par dossier absents de l'offre hébergée |
+| **25** conception et défaut | Accès limité par défaut | Mode hébergé par défaut sans analyse ; droits par dossier refusés par défaut, support sans contenu par défaut (CODE) | Un administrateur d'organisation peut s'accorder tous les droits : le dire au client |
 | **28** sous-traitance | Contrat écrit, instructions, confidentialité, sécurité, sous-traitants autorisés, aide, restitution, audit | Projet `docs/ia/DPA_PROJET.md` | Contrat validé et signé ; liste mise à jour sans Anthropic ; annexe assistance |
-| **32** sécurité | Mesures adaptées, rétablissement, tests | Isolation par compte, stockage privé, liens temporaires, tests | Second facteur pour l'administration, journal des lectures, test de restauration |
+| **32** sécurité | Mesures adaptées, rétablissement, tests | Isolation par compte, stockage privé, liens temporaires, tests | Second facteur pour l'administration ; règles et trace des interventions sur la base ; ouverture d'un dossier par un collaborateur non journalisée ; test de restauration |
 | **35** analyse d'impact | Avant un traitement à risque élevé ; à réviser si le risque change | Projet non signé pour l'ancien flux | Nouvelle AIPD, voir § 5 |
 | **44** principe | Un transfert exige une condition du chapitre V | Pièces stockées à Francfort | Accès distants des fournisseurs À CONFIRMER |
 | **45** adéquation | Décision de la Commission | — | Valeur actuelle du cadre UE-États-Unis et inscription de chaque fournisseur : À CONFIRMER |
@@ -109,8 +113,8 @@ trois sont plausibles : données sensibles ou très personnelles, usage innovant
 
 Conséquences à faire valider :
 
-1. **Offre hébergée** : l'envoi à une IA externe a cessé, mais l'administration ClairDossier peut encore lire les pièces.
-   Un professionnel soumis au secret doit le savoir **avant** de déposer un dossier. C'est écrit sur la page Sécurité.
+1. **Offre hébergée** : l'envoi à une IA externe a cessé et l'application ne montre plus le contenu à l'administration
+   sans accord. Mais ClairDossier administre la base et le stockage : un accès technique reste possible. Un professionnel soumis au secret doit le savoir **avant** de déposer un dossier. C'est écrit sur la page Sécurité.
 2. **Installation sur site** : le secret dépend aussi du client (droits, comptes, sauvegardes, poste, prestataire
    informatique). « Installé chez vous » ne suffit pas à le garantir.
 3. **Assistance** : préférer une aide sans accès aux pièces ou sur dossier fictif. Pour un avocat, faire valider toute
@@ -127,15 +131,16 @@ moins annuelle.
 
 | Point | Offre hébergée | Installation sur site (CODE) |
 |---|---|---|
-| Accès par défaut de l'éditeur | Possible techniquement | Aucun |
-| Accord du client | Non demandé | Par un responsable, pour une personne, un motif, des dossiers et une durée |
-| Trace des lectures | Non | Oui, avant l'accès |
-| Durée du journal | Sans objet | Purge manuelle à programmer ; proposer 12 mois |
+| Accès par défaut de l'éditeur | Aucun contenu dans l'application (CODE) ; possible par l'infrastructure | Aucun |
+| Accord du client | Exigé dans l'application, aux mêmes conditions (CODE) ; sans effet sur l'infrastructure | Par un responsable, pour une personne, un motif, des dossiers et une durée |
+| Trace des lectures de l'assistance | Oui, refus compris (CODE) ; aucune par l'infrastructure | Oui, avant l'accès |
+| Durée du journal | À fixer ; aucune purge programmée | Purge manuelle à programmer ; proposer 12 mois |
 
 ## 8. Actions, par ordre de priorité
 
 1. Contrat de sous-traitance (art. 28) : valider, signer, annexer la liste réelle des fournisseurs.
-2. Offre hébergée : second facteur pour l'administration, journal des lectures, puis autorisation d'assistance.
+2. Offre hébergée : second facteur pour l'administration, règles et trace des interventions sur la base, durée et purge
+   du journal des accès.
 3. Trancher les rôles et les bases légales (§ 2 et 3), puis publier le projet de politique.
 4. Obtenir d'Anthropic la confirmation de suppression et en garder la preuve.
 5. Prouver la garantie de transfert de Resend, Stripe et Vercel.

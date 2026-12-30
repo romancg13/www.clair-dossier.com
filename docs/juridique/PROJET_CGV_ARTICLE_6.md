@@ -40,11 +40,14 @@ modifie pas le contrat.
 > tout usage. Ils ne constituent ni un conseil juridique, ni un acte juridique, ni une garantie d'exhaustivité. Les
 > projets de relances restent des brouillons.
 >
-> **6.5 Assistance.** [VARIANTE A, à retenir quand l'autorisation d'assistance sera en service dans l'offre hébergée]
-> ClairDossier n'accède au contenu des dossiers qu'avec l'autorisation préalable du Client, donnée à une personne
-> nommée, pour un motif, des dossiers et une durée déterminés. Le Client peut la retirer à tout moment. Chaque accès
-> est enregistré.
-> [VARIANTE B, conforme à la situation du 30/12/2026] Les personnes habilitées par ClairDossier peuvent accéder aux
+> **6.5 Assistance.** [VARIANTE A, à retenir une fois les migrations `20261230100000` à `20261230130000` appliquées]
+> Dans l'application, ClairDossier ne consulte le contenu d'un dossier qu'avec l'autorisation préalable du Client,
+> donnée à une personne nommée, pour un motif, des dossiers et une durée déterminés. Le Client peut la retirer à tout
+> moment. Ces consultations sont enregistrées dans son journal. Dans l'offre hébergée, ClairDossier administre
+> l'infrastructure : une intervention technique exceptionnelle peut donner accès à des données hors de l'application.
+> [ENGAGEMENT NOUVEAU, À VALIDER] Elle est limitée à [CAS À DÉFINIR], tenue à la confidentialité et portée à la
+> connaissance du Client sous [DÉLAI À FIXER].
+> [VARIANTE B, situation avant ces migrations ou après un retour arrière] Les personnes habilitées par ClairDossier peuvent accéder aux
 > dossiers lorsque l'assistance ou la sécurité du Service l'exige. Elles sont tenues à la confidentialité.
 >
 > **6.6 Transmission.** La validation d'un dossier l'enregistre dans le compte du Client : le Service n'envoie pas le
@@ -54,15 +57,18 @@ modifie pas le contrat.
 
 Le 6.6 reprend le troisième paragraphe actuel sans changement.
 
+L'engagement nouveau de la variante A n'est appliqué par aucune procédure aujourd'hui. Ne pas le publier avant d'avoir
+écrit ces règles et mis en place la trace correspondante.
+
 ## 3. Vos arbitrages
 
 | N° | Question | Pourquoi elle compte |
 |---|---|---|
 | 1 | Des clients payants avaient-ils l'analyse activée ? Que leur propose-t-on : information seule, geste commercial, résiliation sans frais ? | Une fonction citée au contrat disparaît de l'offre hébergée. Au 28/11/2026, seuls des comptes d'essai étaient ouverts ; la suite est à vérifier |
 | 2 | Prix inchangés dans l'offre hébergée ? | Décision commerciale ; fichiers de tarifs gelés |
-| 3 | « Un abonnement correspond à un compte utilisateur » : les équipes sont-elles une option, une formule ou réservées à l'installation sur site ? | Les textes de tarifs annoncent 1 utilisateur ; les équipes existent dans l'installation |
+| 3 | « Un abonnement correspond à un compte utilisateur » : les équipes sont-elles une option, une formule ou réservées à l'installation sur site ? | Les textes de tarifs annoncent 1 utilisateur ; après les migrations, les équipes fonctionnent aussi dans l'offre hébergée |
 | 4 | Date d'effet et délai de prévenance | À fixer avec l'avocat |
-| 5 | Variante A ou B du 6.5 | La A serait fausse aujourd'hui dans l'offre hébergée |
+| 5 | Variante A ou B du 6.5 | La A est fausse tant que les migrations ne sont pas appliquées ; ensuite, la B ne décrit plus l'application. Dans les deux cas, l'accès par l'infrastructure doit être dit |
 | 6 | Contrat séparé pour l'installation : prix, garantie, assistance, responsabilité, licence | Aucun modèle n'existe à ce jour |
 
 ## 4. Mise en œuvre proposée, après validation

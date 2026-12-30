@@ -94,14 +94,15 @@ const CARDS: Card[] = [
     title: "Accès",
     lead: [
       "Votre espace n'est accessible qu'avec un compte dont l'adresse e-mail a été confirmée.",
-      "Chaque compte client ne voit que ses propres dossiers ; les comptes d'administration désignés par ClairDossier peuvent aussi les consulter pour l'assistance.",
+      "Vous choisissez qui accède à chaque dossier ; l'assistance ne le consulte qu'avec votre accord, pour une durée limitée.",
     ],
     details: (
       <Bullets
         items={[
           "Connexion par compte personnel, confirmé par e-mail avant la première connexion.",
           "Isolation entre comptes appliquée par la base de données elle-même (Row Level Security), y compris pour le stockage des pièces : c'est une propriété du système, pas une consigne d'usage.",
-          "Offre hébergée : les comptes d'administration désignés par ClairDossier peuvent techniquement lire les dossiers et les pièces. Ces consultations ne sont pas encore enregistrées une par une.",
+          "Collaborateurs : droits accordés dossier par dossier, refusés par défaut, revérifiés par la base à chaque requête.",
+          "Équipe ClairDossier : un suivi sans contenu par défaut. Limite de l'offre hébergée : elle administre la base et le stockage chez l'hébergeur ; un accès technique exceptionnel, hors de l'application, ne peut pas être exclu.",
           "Chemin d'une demande : votre navigateur → connexion chiffrée (HTTPS) → authentification → application, cloisonnée par compte → stockage privé des pièces.",
         ]}
       />
@@ -112,7 +113,7 @@ const CARDS: Card[] = [
     Icon: EncryptionIcon,
     title: "Protection des documents",
     lead: [
-      "Vos pièces sont conservées dans un stockage privé, chiffré au repos par l'hébergeur, et ne s'ouvrent que par des liens signés et temporaires.",
+      "Vos pièces sont conservées dans un stockage privé, chiffré au repos par l'hébergeur, et ne s'ouvrent jamais par une adresse publique.",
       `Depuis le ${COUPURE_IA}, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique.`,
     ],
     details: (
@@ -121,7 +122,7 @@ const CARDS: Card[] = [
           items={[
             "Échanges entre votre navigateur et l'application chiffrés (HTTPS).",
             "Un espace privé par dossier : vos pièces restent consultables et téléchargeables depuis la liste de vos dossiers et la page d'avancement.",
-            "Liens de téléchargement signés et temporaires.",
+            "Droit vérifié à chaque ouverture d'une pièce, pour vous comme pour vos collaborateurs.",
             <>
               Aucune nouvelle analyse automatique des pièces dans l'offre hébergée depuis le {COUPURE_IA} (information placée avant
               l'article 6 des <Link to="/cgv/" className={linkClass}>CGV</Link>).
@@ -135,9 +136,10 @@ const CARDS: Card[] = [
             Rien ne sort de votre espace sans votre action : vous choisissez le destinataire et le
             canal. Pour des échanges couverts par le secret professionnel, le professionnel
             destinataire, choisi par vous, reste responsable de son propre cadre déontologique. Dans
-            l'offre hébergée, vos pièces sont conservées chez un prestataire et l'administration peut
-            techniquement les consulter : si elles sont couvertes par un secret professionnel, il vous
-            appartient d'apprécier si vous pouvez les y déposer.
+            l'offre hébergée, vos pièces sont conservées chez un prestataire et ClairDossier administre
+            cette infrastructure : un accès technique exceptionnel ne peut pas être exclu. Si vos pièces
+            sont couvertes par un secret professionnel, il vous appartient d'apprécier si vous pouvez les
+            y déposer.
           </p>
         </div>
       </>
@@ -302,14 +304,14 @@ const DOCUMENTS = [
 
 // Synthèse en tête : le détail de chaque point reste plus bas (ancres).
 const SUMMARY = [
-  { href: "#acces", label: "Accès", text: "un compte confirmé par e-mail ; chaque compte client ne voit que ses dossiers." },
+  { href: "#acces", label: "Accès", text: "un compte confirmé par e-mail ; des droits par dossier, refusés par défaut." },
   {
     href: "#protection-documents",
     label: "Documents",
-    text: "stockage privé, liens signés temporaires ; aucune pièce envoyée à une intelligence artificielle externe.",
+    text: "stockage privé, aucune adresse publique ; aucune pièce envoyée à une intelligence artificielle externe.",
   },
   { href: "#sous-traitants", label: "Données", text: `ni vendues ni cédées ; ${subprocessors.length} prestataires techniques nommés.` },
-  { href: "#assistance", label: "Assistance", text: "qui peut consulter vos dossiers, dans l'offre hébergée et dans une installation sur vos serveurs." },
+  { href: "#assistance", label: "Assistance", text: "seulement avec votre accord, pour une durée limitée ; la limite de l'offre hébergée est expliquée." },
   { href: "#exercice-droits", label: "Vos droits", text: "accès, export et suppression sur demande, sous 30 jours." },
   { href: "#journal", label: "À confirmer", text: "ce qui n'est pas encore vérifié est marqué comme tel." },
 ];

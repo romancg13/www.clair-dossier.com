@@ -18,6 +18,8 @@ import {
   filtrerDossiers,
   journalCsv,
   messageErreur,
+  organisationsOuCreer,
+  proprietaireCreation,
   siInstallee,
   type LigneJournal,
   type Organisation,
@@ -145,4 +147,17 @@ test('export CSV : aucune formule exécutable, guillemets doublés, ni titre ni 
   assert.ok(csv.startsWith('\uFEFF"N°";'));
   assert.equal(csv.trimEnd().split('\r\n').length, 2);
   assert.match(csv, /"Consultation du dossier";"dossier";"0f000000-[^"]+";"refusé";"'=cmd\|calc";"abc"/);
+});
+
+test('création : proposée seulement au membre actif autorisé ; l’organisation par défaut, son propre compte sur choix', () => {
+  const peut = org({ peut_creer: true });
+  const autre = org({ organisation_id: 'o2', titulaire_id: 't2', nom: 'Entreprise Deux', peut_creer: true });
+  for (const o of [org({}), org({ peut_creer: true, statut: 'invite', titulaire_id: null }), org({ peut_creer: true, role: 'titulaire', titulaire_id: 'moi' })]) assert.deepEqual(organisationsOuCreer([o]), []);
+  for (const absente of [null, undefined, []]) assert.equal(proprietaireCreation(organisationsOuCreer(absente), null, 'moi'), 'moi', 'sans organisation, rien ne change');
+  const ouvertes = organisationsOuCreer([peut, autre]);
+  assert.deepEqual(ouvertes.map((o) => o.titulaire_id), ['t1', 't2']);
+  assert.equal(proprietaireCreation(ouvertes, null, 'moi'), 't1');
+  assert.equal(proprietaireCreation(ouvertes, 't2', 'moi'), 't2');
+  assert.equal(proprietaireCreation(ouvertes, 'moi', 'moi'), 'moi');
+  assert.equal(proprietaireCreation([], 't1', 'moi'), 'moi', 'droit retiré : jamais un titulaire qui n’est plus proposé');
 });

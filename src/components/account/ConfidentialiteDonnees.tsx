@@ -8,9 +8,9 @@ type Props = {
   pending: boolean;
   error: string | null;
   onRegler: (active: boolean) => void;
-  /** Contenu de « Droits d'accès » (gestion des équipes) ; à défaut, l'état actuel est décrit. */
+  /** Contenu de « Droits d'accès » (gestion des équipes) ; à défaut, un texte vrai que la gestion soit installée ou non. */
   droitsAcces?: ReactNode;
-  /** Contenu de « Assistance » (accès temporaires) ; à défaut, l'état actuel est décrit. */
+  /** Contenu de « Assistance » (accès temporaires) ; à défaut, les moyens de contact. */
   assistance?: ReactNode;
 };
 
@@ -35,8 +35,9 @@ export function ConfidentialiteDonnees({ analyse, pending, error, onRegler, droi
         <Rubrique id="confidentialite-acces" titre="Droits d'accès">
           {droitsAcces ?? (
             <p className={paragraphe}>
-              Vos dossiers sont rattachés à votre compte : les autres clients n'y ont pas accès. Les administrateurs de la plateforme peuvent
-              les consulter pour en assurer le suivi, tant que la gestion des accès n'est pas installée.
+              La gestion des accès n'a pas pu être lue. Vos dossiers restent rattachés à votre compte : aucun autre client n'y accède sans un
+              droit donné par vous ou par un responsable que vous avez nommé. Si cette gestion n'est pas installée ici, les administrateurs de la
+              plateforme peuvent consulter vos dossiers pour en assurer le suivi.
             </p>
           )}
         </Rubrique>

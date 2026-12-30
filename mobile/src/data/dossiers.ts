@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { qk } from '../lib/query';
 import { log } from '../lib/logger';
 import { hasDossierTrash, hasEvents } from './capabilities';
+import { verifierCreation } from './creation';
 
 export type DossierListItem = Pick<
   Dossier,
@@ -87,8 +88,12 @@ export type CreateDossierInput = {
   legalReviewRequested?: boolean;
 };
 
-/** Crée un dossier — mêmes colonnes et même statut initial que le tunnel web. */
+/** Crée un dossier — mêmes colonnes et même statut initial que le tunnel web. Refus possible : voir creation.ts. */
 export async function createDossier(input: CreateDossierInput): Promise<string> {
+  await verifierCreation({
+    organisations: () => supabase.rpc('mes_organisations'),
+    dossiers: () => supabase.from('dossiers').select('id', { count: 'exact', head: true }).eq('user_id', input.userId),
+  });
   const { data, error } = await supabase
     .from('dossiers')
     .insert({

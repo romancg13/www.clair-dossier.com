@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isGenericTitle } from '../lib/dossier-workspace';
 import {
@@ -30,10 +30,14 @@ import { ConfidentialiteDonnees } from '../components/account/ConfidentialiteDon
 import { useAnalyseLocale } from '../lib/use-analyse-locale';
 import { usePanneauxAcces } from '../components/organisation/usePanneauxAcces';
 import { SUR_SITE } from '../lib/flags';
+import ChangerMotDePasse from '../components/account/ChangerMotDePasse';
 
 // ClairDossier Intelligence (centre d'actions, automatisations, préférences) : build VITE_INTELLIGENCE=1 + migration 20261126120000.
 const INTELLIGENCE = import.meta.env.VITE_INTELLIGENCE === '1';
 import { greeting } from '../../packages/core/src/index';
+
+// Sur site, /admin n'existe pas : l'intervenant d'assistance travaille ici. Chargé seulement pour lui.
+const AssistanceIntervenant = lazy(() => import('../components/assistance/AssistanceIntervenant').then((m) => ({ default: m.AssistanceIntervenant })));
 
 type DossierRow = {
   id: string;
@@ -87,7 +91,7 @@ export function Account() {
   const [reloadKey, setReloadKey] = useState(0);
   const { profile, extended, reload: reloadProfile } = useMyProfile(user?.id);
   const { analyse, pending: reglageEnCours, error: reglageErreur, regler } = useAnalyseLocale(user?.id);
-  const panneaux = usePanneauxAcces(user?.id, dossiers.some((d) => d.user_id === user?.id));
+  const panneaux = usePanneauxAcces(user?.id, dossiers.some((d) => d.user_id === user?.id), () => setReloadKey((k) => k + 1));
 
   useEffect(() => {
     let active = true;
@@ -258,7 +262,7 @@ export function Account() {
       <section className="bg-cream-50">
         <div className="mx-auto max-w-4xl px-5 py-16 sm:px-8 lg:px-12">
 
-          {isAdmin && (
+          {!SUR_SITE && isAdmin && (
             <div className="mb-8 rounded-2xl border border-navy-900 bg-navy-900 p-5 text-cream-50">
               <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-500">
                 Espace administrateur
@@ -302,7 +306,7 @@ export function Account() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="font-mono text-[0.72rem] uppercase tracking-[0.2em] text-gold-700">
-                {isAdmin ? 'Administration' : 'Mon compte'}
+                {isAdmin ? (SUR_SITE ? 'Assistance' : 'Administration') : 'Mon compte'}
               </p>
               <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.05] text-navy-900">
                 {greeting(profile)}
@@ -316,6 +320,12 @@ export function Account() {
               Se déconnecter
             </button>
           </div>
+
+          {SUR_SITE && isAdmin && (
+            <Suspense fallback={<p role="status" className="mt-8 text-sm text-slate-500">Chargement…</p>}>
+              <AssistanceIntervenant dossiers={[]} />
+            </Suspense>
+          )}
 
           {profile && extended && (
             <ProfilePanel profile={profile} accountEmail={user?.email ?? null} onSaved={() => void reloadProfile()} />
@@ -333,6 +343,8 @@ export function Account() {
               <ConfidentialiteDonnees analyse={analyse} pending={reglageEnCours} error={reglageErreur} onRegler={(active) => void regler(active)} {...panneaux} />
             </div>
           )}
+
+          {SUR_SITE && user?.email && <ChangerMotDePasse email={user.email} />}
 
           {INTELLIGENCE && (
             <div className="mt-6">

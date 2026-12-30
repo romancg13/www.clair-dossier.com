@@ -13,6 +13,7 @@ Mis à jour le 30 décembre 2026. Les informations ci-dessous reprennent les pag
 - Dépôt de pièces (contrats, courriers, factures, devis) dans un espace privé, rangées par catégorie d'après leur nom de fichier ; téléchargement pièce par pièce ou en .zip.
 - Suivi de chaque dossier en 4 états (dossier créé, traitement en cours, documents disponibles, dossier clôturé), avec pièces et échéances renseignées sur la même page.
 - Liste de tous les dossiers du compte dans « Mon compte ».
+- Travail à plusieurs : collaborateurs et équipes invités dans « Mon compte », droits accordés dossier par dossier (consulter, ajouter, modifier, télécharger, partager, supprimer, gérer), refusés par défaut.
 - Récapitulatif avant validation ; le dossier validé est enregistré dans le compte, jamais envoyé automatiquement : l'utilisateur le transmet lui-même, au destinataire de son choix.
 - Cas d'usage publiés : factures et impayés (devis, facture, relances), justificatifs comptables, dossiers clients d'un cabinet, pièces d'une affaire immobilière, dossiers administratifs d'une TPE/PME.
 
@@ -47,10 +48,11 @@ Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis
 
 ## Sécurité et données
 
-- Offre hébergée : données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
+- Offre hébergée : données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, jamais ouvertes par une adresse publique ; chaque compte isolé (Row Level Security), sauf accès ouvert par le client à un collaborateur.
 - Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.
 - Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
-- Assistance : dans l'offre hébergée, les comptes d'administration désignés par ClairDossier peuvent techniquement consulter les dossiers et les pièces. Équipes, droits par dossier et autorisation d'assistance temporaire : inclus dans l'installation sur site, en préparation pour l'offre hébergée.
+- Assistance : par défaut, l'équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces d'un dossier, seulement un suivi sans contenu (numéro, statut, dates, nombre de pièces). Pour consulter, une personne nommée doit avoir l'accord du client : motif, dossiers choisis, 48 heures au plus, révocable, inscrit au journal du client.
+- Limite de l'offre hébergée : ClairDossier administre la base et le stockage chez l'hébergeur ; une intervention technique exceptionnelle reste possible hors de l'application. Seule une installation sur les serveurs du client l'exclut.
 - Accès, export et suppression des données sur demande, réponse sous 30 jours.
 - Détails : https://www.clair-dossier.com/securite/ et https://www.clair-dossier.com/politique-confidentialite/
 

@@ -5,6 +5,7 @@ import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { FormulaireAccord, VueAssistance } from '../src/components/organisation/AssistancePanel.tsx';
+import { ChoixProprietaire } from '../src/components/organisation/ChoixProprietaire.tsx';
 import { DossierAcces, VueAcces } from '../src/components/organisation/DossierAcces.tsx';
 import { EditeurDroits } from '../src/components/organisation/EditeurDroits.tsx';
 import { Equipes } from '../src/components/organisation/Equipes.tsx';
@@ -154,4 +155,14 @@ test('journal : français, refus visible, texte d’un tiers échappé, résulta
   assert.match(rendre(LignesJournal, { lignes: [], noms: new Map() }), /Aucune ligne/);
   assert.match(rendre(ResultatVerification, { verification: { intact: true, lignes: 12 } }), /role="status"[^>]*>Journal intact : 12 lignes vérifiées/);
   assert.match(rendre(ResultatVerification, { verification: { intact: false, lignes: 2, rupture_au_rang: 3 } }), /role="alert"[^>]*>Altération détectée à la ligne n° 3/);
+});
+
+test('création d’un dossier : « Pour <organisation> » coché par défaut, « Pour mon compte » ; rien sans organisation', () => {
+  const organisations = [{ organisation_id: 'o1', membre_id: 'm1', nom: 'Entreprise Un', titulaire_id: 't1', role: 'membre' as const, statut: 'actif' as const, peut_creer: true }];
+  const props = { organisations, userId: 'moi', proprietaire: 't1', disabled: false, onChange: () => {} };
+  const h = rendre(ChoixProprietaire, props);
+  assert.match(h, /<fieldset[^]*<legend/);
+  assert.match(h, /<input[^>]*checked=""[^>]*value="t1"[^>]*>[^]*Pour Entreprise Un[^]*Pour mon compte/);
+  assert.equal((h.match(/checked=""/g) ?? []).length, 1);
+  assert.equal(rendre(ChoixProprietaire, { ...props, organisations: [] }), '');
 });

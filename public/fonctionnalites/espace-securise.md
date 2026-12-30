@@ -10,9 +10,9 @@ url: https://www.clair-dossier.com/fonctionnalites/espace-securise/
 
 Combien de pièces circulent encore par SMS, par e-mail personnel, par WhatsApp ? C'est un risque de confidentialité et une charge mentale dès qu'il faut retrouver le bon document. ClairDossier rassemble pièces et informations dans un espace privé, rattaché à votre dossier.
 
-L'accès à votre espace passe par une authentification : aucun autre client ne voit vos dossiers. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.
+L'accès à votre espace passe par une authentification : aucun autre client ne voit vos dossiers. Vous pouvez ouvrir un dossier à un collaborateur ou à une équipe, avec des droits choisis ; sans droit, l'accès est refusé. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.
 
-Le stockage des pièces est privé : les fichiers ne sont accessibles que via des liens temporaires signés, jamais en accès libre. Vos documents restent rangés là où vous les avez déposés, dossier par dossier.
+Le stockage des pièces est privé : l'accès est vérifié à chaque ouverture d'un fichier, jamais libre. Un droit que vous retirez cesse dès l'ouverture suivante ; un fichier déjà téléchargé ne peut pas être repris. Vos documents restent rangés là où vous les avez déposés, dossier par dossier.
 
 Quand vous le décidez, vous téléchargez vos pièces et transmettez le dossier à la personne de votre choix, par le canal qui vous convient. Le partage n'a lieu que sur votre action explicite — rien ne sort de votre espace sans votre validation.
 
@@ -20,7 +20,7 @@ Quand vous le décidez, vous téléchargez vos pièces et transmettez le dossier
 
 - Accès à l'espace par authentification
 - Chiffrement en transit (HTTPS) et au repos côté hébergeur
-- Stockage privé des pièces, liens temporaires signés
+- Stockage privé des pièces, accès vérifié à chaque ouverture et révocable
 - Partage uniquement sur transmission validée par vous
 
 

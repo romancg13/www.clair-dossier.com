@@ -1,7 +1,7 @@
 /**
  * Textes publics après la fin de l'envoi des pièces à une IA externe (30/12/2026) :
- * le contrat publié n'est pas réécrit, l'information datée est là, l'accès réel de
- * l'administration n'est pas passé sous silence, et plus rien ne demande d'accord.
+ * le contrat publié n'est pas réécrit, l'information datée est là, la limite de l'offre
+ * hébergée n'est pas passée sous silence, et plus rien ne demande d'accord pour une IA externe.
  */
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -9,10 +9,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { blogPosts } from '../src/data/blog';
+import { homeFaq } from '../src/data/faq';
 import { legalPages } from '../src/data/legal';
 import { operational, partial, planned } from '../src/data/product-status';
 import { segmentPages } from '../src/data/segments';
-import { ANCIEN_SOUS_TRAITANT_IA, CONFIDENTIALITE, subprocessors } from '../src/data/trust';
+import { ANCIEN_SOUS_TRAITANT_IA, CONFIDENTIALITE, openTodos, subprocessors } from '../src/data/trust';
 
 const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const section = (page: string, id: string) => legalPages[page].sections.find((s) => s.id === id);
@@ -52,17 +53,54 @@ test('Sous-traitants actifs : plus d’IA externe ; le traitement passé reste a
   assert.ok(lire('public/securite.md').includes(ANCIEN_SOUS_TRAITANT_IA));
 });
 
-test('« La confidentialité de vos données » : trois rubriques, deux situations, accès réel de l’administration', () => {
+test('« La confidentialité de vos données » : trois rubriques, deux situations, accord du client et limite de l’offre hébergée', () => {
   assert.deepEqual(CONFIDENTIALITE.map((r) => r.title), ['Stockage et analyse', 'Droits d’accès', 'Assistance']);
   for (const r of CONFIDENTIALITE) assert.ok(r.hebergee.length > 0 && r.surSite.length > 0, r.id);
   const assistance = CONFIDENTIALITE[2].hebergee.join(' ');
-  assert.match(assistance, /peuvent techniquement consulter vos dossiers/);
-  assert.match(assistance, /pas encore enregistrées/);
+  assert.match(assistance, /Par défaut, l’équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces/);
+  assert.match(assistance, /votre accord : une personne nommée, un motif, des dossiers choisis et une durée de 48 heures au plus/);
+  assert.match(assistance, /ClairDossier administre la base de données et le stockage[^]*intervention technique exceptionnelle reste donc possible hors de l’application, sans cet accord et sans trace dans votre journal/);
+  const droits = CONFIDENTIALITE[1].hebergee.join(' ');
+  assert.match(droits, /consulter, ajouter, modifier, télécharger, partager, supprimer, gérer/);
+  assert.match(droits, /Vos propres lectures n’y figurent pas, ni les ajouts et modifications/);
   assert.match(CONFIDENTIALITE[0].surSite.join(' '), /cas par cas/);
   const page = lire('src/pages/Security.tsx');
   for (const ancre of ['conformite', 'dpa', 'sous-traitants', 'conservation', 'secret-professionnel', 'continuite', 'journal']) {
     assert.ok(page.includes(`id="${ancre}"`), `ancre conservée : #${ancre}`);
   }
+});
+
+test('Droits et assistance : les textes suivent ce que les migrations imposent', () => {
+  const equipes = lire('supabase/migrations/20261230110000_equipes_droits_journal.sql');
+  const assistance = lire('supabase/migrations/20261230120000_assistance_controlee.sql');
+  // Suivi sans contenu : ni titre, ni réponses, ni nom de pièce dans les colonnes rendues à l'administration.
+  const suivi = /function public\.admin_dossiers_suivi\(\)\s*returns table \(([^]*?)\)\s*language/.exec(equipes)?.[1] ?? '';
+  assert.match(suivi, /reference text[^]*status text[^]*pieces integer/);
+  assert.doesNotMatch(suivi, /title|titre|answers|file_name/);
+  // 48 heures au plus ; aucun original au support ; lectures du titulaire hors journal.
+  assert.match(assistance, /duree_minutes between 5 and 2880/);
+  assert.match(assistance, /v_acces := case when x\.deleted_at is null and p_usage = 'page'/);
+  assert.match(assistance, /if auth\.uid\(\) <> x\.user_id then\s*perform public\.journal_ecrire/);
+});
+
+test('Limite de l’offre hébergée : dite partout où l’assistance sur accord est annoncée', () => {
+  const limite = /(accès|intervention) technique exceptionnel/;
+  const confidentialite = JSON.stringify(section('politique-confidentialite', 'securite')?.blocks[0]);
+  const textes: Record<string, string> = {
+    confidentialite,
+    faq: homeFaq.find((f) => f.id === 'donnees-securisees')?.answer ?? '',
+    etat: operational.find((e) => /^Assistance/.test(e.label))?.detail ?? '',
+    accueil: lire('src/components/landing/TrustChapter.tsx'),
+    securite: lire('src/pages/Security.tsx'),
+    ...Object.fromEntries(['llms.txt', 'index.md', 'securite.md'].map((f) => [f, lire(`public/${f}`)])),
+  };
+  for (const [nom, t] of Object.entries(textes)) {
+    assert.match(t, /accord/, nom);
+    assert.match(t, limite, nom);
+    assert.doesNotMatch(t, /peuvent techniquement (lire|consulter)|peut techniquement (les )?consulter|pas encore enregistrées/, nom);
+  }
+  assert.ok(openTodos.some((t) => /second facteur/.test(t)));
+  assert.doesNotMatch(JSON.stringify([CONFIDENTIALITE, operational, partial, planned]) + textes['llms.txt'], /en préparation/);
 });
 
 test('Aucun autre texte public n’annonce de pilote, d’accord à donner ou d’administrateur unique', () => {

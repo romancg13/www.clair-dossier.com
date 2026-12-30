@@ -88,8 +88,9 @@ export const ANCIEN_SOUS_TRAITANT_IA =
 
 /**
  * « La confidentialité de vos données » : trois rubriques affichées sur /securite et reprises dans securite.md.
- * Offre hébergée et installation sur les serveurs du client sont toujours distinguées ; ce qui n’est pas
- * encore en service dans l’offre hébergée est dit « en préparation ».
+ * Offre hébergée et installation sur les serveurs du client sont toujours distinguées. Vérifié contre les migrations
+ * 20261230110000 (droits, journal, suivi sans contenu) et 20261230120000 (assistance, piece_ouvrir), qui sont
+ * installées dans la même fenêtre que ce site. Ne rien annoncer que ces migrations n’imposent pas.
  */
 export type RubriqueConfidentialite = { id: string; title: string; hebergee: string[]; surSite: string[] };
 
@@ -113,27 +114,33 @@ export const CONFIDENTIALITE: RubriqueConfidentialite[] = [
     id: 'droits-acces',
     title: 'Droits d’accès',
     hebergee: [
-      'Chaque compte client ne voit que ses propres dossiers. La base de données l’impose, y compris pour les pièces.',
-      'Les équipes et les droits par dossier sont en préparation.',
+      'Par défaut, aucun autre client ne voit vos dossiers. La base de données l’impose, y compris pour les pièces.',
+      'Dans « Mon compte », vous invitez des collaborateurs et créez des équipes. Pour chaque dossier, vous accordez les droits un par un : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer.',
+      'Sans droit accordé, l’accès est refusé. Un retrait vaut dès la requête suivante ; un fichier déjà téléchargé ne peut pas être repris.',
+      'Si vous nommez un administrateur, il voit l’intitulé de vos dossiers et peut régler tous ces droits, y compris les siens.',
+      'Votre journal enregistre les changements d’équipe et de droits, les pièces ouvertes ou téléchargées par vos collaborateurs et les gestes de l’assistance, sans le contenu des pièces. Vos propres lectures n’y figurent pas, ni les ajouts et modifications de vos collaborateurs.',
     ],
     surSite: [
-      'Le client crée ses équipes et accorde les droits dossier par dossier : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer.',
+      'Les équipes, les droits par dossier et le journal fonctionnent de la même façon.',
       'Sans droit accordé, l’accès est refusé.',
-      'Un journal enregistre les accès, sans le contenu des pièces.',
+      'Le client décide qui administre la base de données, le stockage et les sauvegardes.',
     ],
   },
   {
     id: 'assistance',
     title: 'Assistance',
     hebergee: [
-      'Les comptes d’administration désignés par ClairDossier peuvent techniquement consulter vos dossiers et vos pièces pour vous aider.',
-      'Ces consultations ne sont pas encore enregistrées une par une et vous ne pouvez pas encore en voir la liste.',
-      'L’autorisation d’assistance temporaire, donnée par vous, est en préparation.',
+      'Par défaut, l’équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces de vos dossiers. Elle voit votre compte et un suivi sans contenu : numéro, statut, dates et nombre de pièces.',
+      'Pour consulter un dossier, l’assistance doit avoir votre accord : une personne nommée, un motif, des dossiers choisis et une durée de 48 heures au plus. Vous pouvez retirer cet accès à tout moment.',
+      'Cette personne voit alors le titre, les échéances, les résultats déjà publiés et les pièces, page par page. L’application ne lui remet pas le fichier d’origine et ne lui propose aucun export.',
+      'Chaque dossier et chaque page de pièce ouverts par l’assistance sont inscrits à votre journal, comme ses tentatives refusées.',
+      'Limite à connaître : ClairDossier administre la base de données et le stockage chez son hébergeur. Une intervention technique exceptionnelle reste donc possible hors de l’application, sans cet accord et sans trace dans votre journal. Seule une installation sur vos serveurs l’exclut.',
     ],
     surSite: [
       'Par défaut, l’assistance ne voit aucun dossier.',
       'Un responsable du client peut autoriser une personne nommée, pour un motif, des dossiers choisis et une durée limitée. Il peut retirer cet accès à tout moment.',
       'Chaque ouverture est inscrite au journal du client.',
+      'ClairDossier n’administre ni la base de données ni le stockage, sauf si le client lui en donne l’accès.',
     ],
   },
 ];
@@ -154,7 +161,7 @@ export const securityChangelog: Array<{ date: string; entry: string }> = [
   {
     date: '2026-12-30',
     entry:
-      'Envoi de pièces vers une intelligence artificielle externe supprimé : dans l’offre hébergée, la base refuse toute nouvelle analyse. Les acceptations passées et les résultats déjà produits sont conservés. Équipes, droits par dossier, journal des accès et autorisation d’assistance temporaire : inclus dans l’installation sur site, en préparation pour l’offre hébergée.',
+      'Envoi de pièces vers une intelligence artificielle externe supprimé : dans l’offre hébergée, la base refuse toute nouvelle analyse. Les acceptations passées et les résultats déjà produits sont conservés. Accès de l’équipe ClairDossier au contenu des dossiers fermé par défaut : elle garde un suivi sans contenu, et l’assistance exige un accord du client, limité et inscrit à son journal. Équipes et droits par dossier ouverts dans l’offre hébergée.',
   },
   {
     date: '2026-09-18',
@@ -187,7 +194,9 @@ export const securityChangelog: Array<{ date: string; entry: string }> = [
 export const openTodos: string[] = [
   'DPA ClairDossier téléchargeable directement depuis cette page (aujourd’hui : envoyé par e-mail sur simple demande).',
   'Analyse d’impact (AIPD) : projet à reprendre pour le moteur local et l’installation chez le client, conclusion à signer.',
-  'Offre hébergée : consultations des dossiers par l’administration non enregistrées une par une, connexion d’administration sans second facteur.',
+  'Connexion d’administration : second facteur non exigé par l’application à ce jour.',
+  'Intervention technique exceptionnelle sur la base ou le stockage hébergés : règles écrites et trace séparée à établir.',
+  'Journal des accès : durée de conservation à fixer.',
   'CGV, article 6, et politique de confidentialité : révision en préparation après la fin des envois vers une IA externe.',
   'Procédure d’incident rédigée et publiée (l’engagement réglementaire s’applique déjà — voir Continuité).',
   'Test de restauration des sauvegardes : à réaliser puis dater ici.',

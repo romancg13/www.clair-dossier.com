@@ -95,11 +95,17 @@ test('installation sur site : pause, reprise, panne et droits', () => {
   assert.match(rendre(site, { error: 'Échec' }), /role="alert"[^>]*>Échec</);
 });
 
+test('texte par défaut des droits : vrai avec ou sans la gestion des accès', () => {
+  const h = rendre(site);
+  assert.match(h, /gestion des accès n'a pas pu être lue/);
+  assert.match(h, /Si cette gestion n'est pas installée ici, les administrateurs de la plateforme peuvent consulter vos dossiers/);
+});
+
 test('emplacements « Droits d’accès » et « Assistance » : contenu fourni à la place du texte par défaut', () => {
   const h = rendre(site, { droitsAcces: 'EQUIPES', assistance: 'ACCES_TEMPORAIRES' });
   assert.match(h, /EQUIPES/);
   assert.match(h, /ACCES_TEMPORAIRES/);
-  assert.doesNotMatch(h, /Les administrateurs de la plateforme|mailto:/);
+  assert.doesNotMatch(h, /administrateurs de la plateforme|gestion des accès n'a pas|mailto:/);
 });
 
 test('panneau et assistant du dossier : analyse seulement avec le moteur local, jamais d’activation', () => {

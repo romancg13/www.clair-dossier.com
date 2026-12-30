@@ -231,6 +231,15 @@ export function comptesGeres(organisations: Organisation[], userId: string, poss
   return [...propre, ...administrees];
 }
 
+export type OrganisationOuCreer = Organisation & { titulaire_id: string };
+/** Organisations pour lesquelles la personne peut créer un dossier (même règle que organisation_peut_creer). */
+export const organisationsOuCreer = (organisations: Organisation[] | null | undefined): OrganisationOuCreer[] =>
+  (organisations ?? []).filter((o): o is OrganisationOuCreer => o.role !== 'titulaire' && o.statut === 'actif' && o.peut_creer && o.titulaire_id !== null);
+
+/** Propriétaire du dossier à créer : le choix fait, sinon la première organisation, sinon la personne elle-même. */
+export const proprietaireCreation = (ouvertes: OrganisationOuCreer[], choisi: string | null, userId: string): string =>
+  choisi !== null && (choisi === userId || ouvertes.some((o) => o.titulaire_id === choisi)) ? choisi : (ouvertes.at(0)?.titulaire_id ?? userId);
+
 const ordonner = (droits: readonly Droit[]): Droit[] => DROITS.map((d) => d.id).filter((d) => droits.includes(d));
 
 /** « Consulter » est imposé : les six autres droits n'ont aucun effet sans lui. */

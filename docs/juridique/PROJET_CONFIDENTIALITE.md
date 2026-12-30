@@ -6,6 +6,9 @@ aucune conformité. Raisonnement et sources : `ANALYSE_RGPD.md`.
 
 Les passages entre crochets sont des décisions ou des faits qui manquent.
 
+Les passages sur les équipes, les droits et l'assistance décrivent l'offre hébergée **après** l'application des quatre
+migrations `20261230100000` à `20261230130000`. Avant, ils seraient faux.
+
 ## 1. Ce qui changerait
 
 - L'analyse par Anthropic sort des traitements actuels et passe dans une rubrique « Traitements terminés ».
@@ -39,7 +42,9 @@ Les passages entre crochets sont des décisions ou des faits qui manquent.
 > | Facturer | Identité, offre, factures ; le moyen de paiement reste chez Stripe | Contrat, puis obligation légale | 10 ans |
 > | Vous envoyer les e-mails du Service | Adresse e-mail, message sans contenu de dossier | Contrat | [À FIXER] |
 > | Répondre à vos demandes | Coordonnées, message | [Consentement, comme aujourd'hui, ou mesures précontractuelles] | [À FIXER] |
-> | Vous assister | Données nécessaires à votre demande | Contrat | [À FIXER] |
+> | Vous assister | Données nécessaires à votre demande ; contenu d'un dossier seulement avec votre accord | Contrat | Accès : 48 heures au plus. Échanges : [À FIXER] |
+> | Gérer les équipes et les droits par dossier | Nom, e-mail, équipe, droits accordés | Contrat | [À FIXER] |
+> | Tenir le journal des accès | Nom, action, date, référence du dossier ou de la pièce ; jamais le contenu | Intérêt légitime | [À FIXER : aucune purge n'est programmée à ce jour] |
 > | Protéger le Service | Adresse IP, journaux de connexion et d'administration | Intérêt légitime | Journaux de connexion : 12 mois |
 > | Mesurer l'audience du site public, sans cookie | Statistiques agrégées | Intérêt légitime | [25 mois au plus, à confirmer] |
 >
@@ -61,9 +66,14 @@ Les passages entre crochets sont des décisions ou des faits qui manquent.
 > - Vercel : diffusion du site public, journaux techniques.
 > - Plausible : mesure d'audience sans cookie.
 > - WhatsApp : seulement si vous choisissez ce canal.
-> - Les personnes habilitées par ClairDossier. Elles peuvent techniquement consulter vos dossiers et vos pièces pour
->   vous assister. Ces consultations ne sont pas encore enregistrées une par une. [À remplacer quand l'autorisation
->   d'assistance sera en service dans l'offre hébergée.]
+> - Les personnes que vous invitez, selon les droits réglés pour chaque dossier.
+> - Les personnes habilitées par ClairDossier. Par défaut, l'application leur montre votre compte et un suivi sans
+>   contenu : numéro, statut, dates et nombre de pièces. Pour consulter un dossier, il leur faut votre accord, donné à
+>   une personne nommée, pour un motif, des dossiers et une durée de 48 heures au plus. Vous pouvez le retirer à tout
+>   moment. Ces consultations sont inscrites à votre journal.
+> - Limite : ClairDossier administre la base de données et le stockage chez son hébergeur. Une intervention technique
+>   exceptionnelle reste possible hors de l'application, sans cet accord et sans trace dans votre journal.
+>   [Règles écrites et trace séparée de ces interventions : À ÉTABLIR.]
 >
 > Dans une installation sur les serveurs du client, ces prestataires ne reçoivent pas les dossiers. [À VALIDER pour
 > chaque installation : envoi d'e-mails, sauvegardes et mises à jour choisis par le client.]
@@ -99,7 +109,8 @@ Les passages entre crochets sont des décisions ou des faits qui manquent.
 
 1. Rôle de ClairDossier par type de client (voir `ANALYSE_RGPD.md`, § 2).
 2. Base légale de chaque finalité, surtout le formulaire de contact et l'analyse passée.
-3. Durées : preuves d'acceptation, assistance, demandes de contact, journaux d'envoi.
+3. Durées : preuves d'acceptation, assistance, demandes de contact, journaux d'envoi, journal des accès. Ce journal
+   garde le nom des personnes et ses lignes restent après la suppression du compte : durée et purge à décider.
 4. Garantie de transfert effectivement signée pour Resend, Stripe et Vercel.
 5. Délai pendant lequel des données peuvent encore exister chez Anthropic : prendre la **dernière** transmission réelle,
    lue dans le registre d'usage, puis ajouter 30 jours. Demander une confirmation écrite au fournisseur.

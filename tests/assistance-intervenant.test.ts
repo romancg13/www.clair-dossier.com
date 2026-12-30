@@ -85,3 +85,14 @@ test('visionneuse : ni téléchargement, ni export, ni impression, ni stockage l
   assert.match(source, /URL\.revokeObjectURL/);
   assert.match(source, /photo de l'écran reste possible/);
 });
+
+test('sur site : l’intervenant trouve son écran dans Mon compte, seule page ouverte, et le mode d’emploi le dit', () => {
+  const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const compte = lire('src/pages/Account.tsx');
+  assert.match(compte, /SUR_SITE && isAdmin && \([^]{0,200}<AssistanceIntervenant dossiers=\{\[\]\} \/>/);
+  assert.match(compte, /!SUR_SITE && isAdmin && \([^]*?to="\/admin"/, 'aucun renvoi vers une page fermée');
+  const section = lire('deploy/sur-site/README.md').split(/^## /m).find((s) => s.startsWith('11.')) ?? '';
+  assert.match(section, /compte\.sh assistance/);
+  assert.doesNotMatch(section, /ne sait pas désigner/);
+  assert.match(lire('deploy/sur-site/compte.sh'), /assistance/);
+});

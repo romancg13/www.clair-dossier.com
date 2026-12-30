@@ -34,12 +34,12 @@ export const TRUST = [
   {
     Icon: BackupIcon,
     title: "Stockage privé des pièces",
-    body: "Vos documents sont déposés dans un espace privé. Le téléchargement passe par des liens signés temporaires.",
+    body: "Vos documents sont déposés dans un espace privé. L'accès est vérifié à chaque ouverture, et vous pouvez retirer un droit donné.",
   },
   {
     Icon: AuditIcon,
     title: "Isolation par utilisateur",
-    body: "Chaque compte ne voit que ses propres dossiers. L'accès est protégé par authentification et isolé entre utilisateurs.",
+    body: "Chaque compte ne voit que ses dossiers et ceux auxquels on lui a donné accès. L'accès est protégé par authentification et isolé entre utilisateurs.",
   },
 ];
 

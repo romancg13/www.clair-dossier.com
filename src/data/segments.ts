@@ -91,9 +91,9 @@ const PROOF_NO_AI_READING: SegmentProof = {
 };
 
 const PROOF_STORAGE: SegmentProof = {
-  title: 'Pièces dans un espace privé, accès par liens signés',
+  title: 'Pièces dans un espace privé, accès vérifié à chaque ouverture',
   body:
-    "Les documents sont stockés dans un bucket privé, jamais exposés publiquement : l'accès passe par des liens temporaires signés, compte par compte.",
+    "Les documents sont stockés dans un bucket privé, jamais exposés publiquement : l'accès est vérifié à chaque ouverture, et un droit donné à un collaborateur peut être retiré.",
   verification: 'Vérifiable : /fonctionnalites/depot-de-pieces et politique de stockage (migrations du bucket documents).',
 };
 

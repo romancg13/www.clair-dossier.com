@@ -106,13 +106,13 @@ export const features: Feature[] = [
     hero: "Vos pièces ne sont pas un fourre-tout. ClairDossier les range dans un espace privé, dossier par dossier.",
     body: [
       "Un dossier vit par ses pièces. La première cause de désordre, ce sont des documents éparpillés entre l'e-mail, le téléphone et les fichiers locaux. ClairDossier les rassemble en un seul endroit, rattaché au dossier concerné.",
-      "À l'étape de dépôt du tunnel de création, vous ajoutez vos documents — PDF, scans, photos de courriers. Chaque pièce est stockée dans un espace privé propre à votre compte. L'accès passe par des liens temporaires signés : les fichiers ne sont jamais exposés publiquement.",
+      "À l'étape de dépôt du tunnel de création, vous ajoutez vos documents — PDF, scans, photos de courriers. Chaque pièce est stockée dans un espace privé propre à votre compte. L'accès est vérifié à chaque ouverture : les fichiers n'ont pas d'adresse publique.",
       "Une fois déposées, vos pièces apparaissent sur la page d'avancement du dossier. Vous les consultez et les téléchargez à tout moment, depuis la liste des pièces du dossier.",
       "Le stockage est isolé par utilisateur : un dossier ne voit que ses propres pièces. Vous gardez la maîtrise de ce que vous déposez, et vous le retrouvez toujours au même endroit.",
     ],
     bullets: [
       "Dépôt des pièces à l'étape dédiée du tunnel de création",
-      "Espace de stockage privé, accès par liens temporaires signés",
+      "Espace de stockage privé, accès vérifié à chaque ouverture",
       "Pièces consultables et téléchargeables depuis le dossier",
       "Isolation des données par utilisateur",
     ],
@@ -214,21 +214,21 @@ export const features: Feature[] = [
     hero: "Un dossier mérite mieux qu'un fil de SMS. ClairDossier le garde dans un espace privé, sous votre compte.",
     body: [
       "Combien de pièces circulent encore par SMS, par e-mail personnel, par WhatsApp ? C'est un risque de confidentialité et une charge mentale dès qu'il faut retrouver le bon document. ClairDossier rassemble pièces et informations dans un espace privé, rattaché à votre dossier.",
-      "L'accès à votre espace passe par une authentification : aucun autre client ne voit vos dossiers. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.",
-      "Le stockage des pièces est privé : les fichiers ne sont accessibles que via des liens temporaires signés, jamais en accès libre. Vos documents restent rangés là où vous les avez déposés, dossier par dossier.",
+      "L'accès à votre espace passe par une authentification : aucun autre client ne voit vos dossiers. Vous pouvez ouvrir un dossier à un collaborateur ou à une équipe, avec des droits choisis ; sans droit, l'accès est refusé. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.",
+      "Le stockage des pièces est privé : l'accès est vérifié à chaque ouverture d'un fichier, jamais libre. Un droit que vous retirez cesse dès l'ouverture suivante ; un fichier déjà téléchargé ne peut pas être repris. Vos documents restent rangés là où vous les avez déposés, dossier par dossier.",
       "Quand vous le décidez, vous téléchargez vos pièces et transmettez le dossier à la personne de votre choix, par le canal qui vous convient. Le partage n'a lieu que sur votre action explicite — rien ne sort de votre espace sans votre validation.",
     ],
     bullets: [
       "Accès à l'espace par authentification",
       "Chiffrement en transit (HTTPS) et au repos côté hébergeur",
-      "Stockage privé des pièces, liens temporaires signés",
+      "Stockage privé des pièces, accès vérifié à chaque ouverture et révocable",
       "Partage uniquement sur transmission validée par vous",
     ],
     group: "valider",
     benefit:
       "Vos pièces quittent les SMS et les e-mails dispersés pour un espace privé, fermé aux autres clients.",
     example:
-      "La photo d'un courrier prise avec votre téléphone rejoint le dossier. Pour la revoir, vous vous connectez : le fichier s'ouvre par un lien temporaire, jamais par une adresse publique.",
+      "La photo d'un courrier prise avec votre téléphone rejoint le dossier. Pour la revoir, vous vous connectez : l'accès est vérifié à chaque ouverture, jamais donné par une adresse publique.",
   },
   {
     slug: "donnees-protegees",
@@ -240,7 +240,7 @@ export const features: Feature[] = [
     hero: "Vos données n'appartiennent qu'à vous. Vous pouvez en demander l'accès, l'export ou la suppression.",
     body: [
       "Le RGPD n'est pas une case à cocher. ClairDossier traite vos informations avec le souci de la protection des données, et vous conservez vos droits sur ce qui vous concerne.",
-      "Vos données sont hébergées chez notre sous-traitant technique, chiffrées au repos côté hébergeur et transmises en HTTPS. L'isolation par utilisateur assure que vos dossiers restent séparés de ceux des autres comptes ; l'accès se fait par authentification.",
+      "Vos données sont hébergées chez notre sous-traitant technique, chiffrées au repos côté hébergeur et transmises en HTTPS. L'isolation par utilisateur assure que vos dossiers restent séparés de ceux des autres comptes ; l'accès se fait par authentification. L'assistance ne consulte un dossier qu'avec votre accord, pour une durée limitée.",
       "Vous gardez la main sur vos droits : accès, export et suppression de vos données. Ces demandes se font par e-mail, à l'adresse de contact, et sont traitées dans un délai raisonnable (jusqu'à 30 jours), sauf obligation légale de conservation.",
       "Tant que vous ne demandez pas de modification, vos données restent là où vous les avez placées, dans votre espace privé. Vous décidez de ce que vous transmettez, et à qui.",
     ],

@@ -106,8 +106,9 @@ function generateHome(): void {
     '',
     '## Garanties',
     '',
-    '- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) ; l\'administration de ClairDossier peut y accéder pour l\'assistance',
-    '- Pièces en stockage privé, ouvertes par des liens signés temporaires',
+    '- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) et ceux qu\'un autre lui a ouverts, avec des droits choisis',
+    '- L\'assistance ne consulte un dossier qu\'avec l\'accord du client, pour une durée limitée ; ClairDossier administre l\'infrastructure hébergée : un accès technique exceptionnel ne peut pas être exclu',
+    '- Pièces en stockage privé, droit vérifié à chaque ouverture',
     '- Offre hébergée : données dans l\'Union européenne (Francfort)',
     '- Aucune pièce envoyée à une intelligence artificielle externe ; secret professionnel : à apprécier avant dépôt',
     `- Sous-traitants techniques nommés sur ${pageUrl('/securite')} ; conditions : ${pageUrl('/cgv')} et ${pageUrl('/politique-confidentialite')}`,
@@ -451,7 +452,8 @@ function generateSecurity(): void {
     '## Ce qui est en place',
     '',
     '- Connexion chiffrée (HTTPS) entre le navigateur et l\'application ; données chiffrées au repos côté hébergeur.',
-    '- Isolation des données par utilisateur appliquée en base (Row Level Security) — y compris pour le stockage des pièces (bucket privé, liens signés temporaires).',
+    '- Isolation des données par utilisateur appliquée en base (Row Level Security) — y compris pour le stockage des pièces (bucket privé ; droit vérifié à chaque ouverture).',
+    "- Équipes et droits par dossier, refusés par défaut ; assistance seulement avec l'accord du client, pour une durée limitée.",
     "- Accès à l'espace par authentification (compte confirmé par e-mail).",
     `- Depuis le ${COUPURE_IA}, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique.`,
     "- Aucun envoi d'un dossier à un tiers par le service : l'utilisateur le transmet lui-même.",
@@ -498,7 +500,7 @@ function generateSecurity(): void {
   lines.push('## Secret professionnel');
   lines.push('');
   lines.push(
-    "Dans l'offre hébergée, les pièces sont conservées chez un prestataire et l'administration peut techniquement les consulter : il appartient au professionnel soumis au secret d'apprécier s'il peut les y déposer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique."
+    "Dans l'offre hébergée, les pièces sont conservées chez un prestataire et ClairDossier administre cette infrastructure : un accès technique exceptionnel ne peut pas être exclu. Il appartient au professionnel soumis au secret d'apprécier s'il peut les y déposer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique."
   );
   lines.push('');
   lines.push('## Sauvegarde, restauration & incident');

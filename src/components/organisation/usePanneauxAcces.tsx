@@ -10,14 +10,19 @@ import { OrganisationPanel } from './OrganisationPanel';
  * Contenu des rubriques « Droits d'accès » et « Assistance » de ConfidentialiteDonnees.
  * undefined = garder le texte par défaut (migration absente, ou personne qui ne gère aucun accès pour l'assistance).
  * `possedeDossiers` : au moins un dossier dont user_id est la personne connectée.
+ * `onChange` : l'appartenance a pu changer (départ, invitation acceptée), la liste des dossiers est à relire.
  */
-export function usePanneauxAcces(userId: string | undefined, possedeDossiers: boolean): { droitsAcces?: ReactNode; assistance?: ReactNode } {
+export function usePanneauxAcces(userId: string | undefined, possedeDossiers: boolean, onChange: () => void = () => {}): { droitsAcces?: ReactNode; assistance?: ReactNode } {
   const lecture = useLecture(userId ?? null, lireOrganisations);
   const [choisi, setChoisi] = useState<string | null>(null);
   const organisations = lecture.valeur;
   if (!userId || organisations === null) return {};
   if (organisations === undefined) return { droitsAcces: <EtatLecture lecture={lecture} quoi="droits d'accès" /> };
 
+  const relire = async () => {
+    await lecture.relire();
+    onChange();
+  };
   const comptes = comptesGeres(organisations, userId, possedeDossiers);
   const compte = comptes.find((c) => c.titulaireId === choisi) ?? comptes.at(0) ?? null;
   const choix = compte && comptes.length > 1 ? <ChoixCompte comptes={comptes} compte={compte} onChange={setChoisi} /> : null;
@@ -25,7 +30,7 @@ export function usePanneauxAcces(userId: string | undefined, possedeDossiers: bo
     droitsAcces: (
       <div className="space-y-5">
         {choix}
-        <OrganisationPanel organisations={organisations} compte={compte} relire={lecture.relire} />
+        <OrganisationPanel organisations={organisations} compte={compte} relire={relire} />
       </div>
     ),
     assistance: compte ? (

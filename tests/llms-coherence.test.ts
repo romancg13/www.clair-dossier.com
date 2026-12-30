@@ -47,6 +47,12 @@ test('llms.txt et Markdown de l’accueil : aucune pièce envoyée à une IA ext
   }
 });
 
+test('llms.txt : droits par dossier, assistance sur accord et limite de l’offre hébergée', () => {
+  assert.match(llms, /droits accordés dossier par dossier[^\n]*refusés par défaut/);
+  assert.match(llms, /une personne nommée doit avoir l'accord du client[^\n]*48 heures au plus/);
+  assert.match(llms, /intervention technique exceptionnelle reste possible hors de l'application/);
+});
+
 test('llms.txt : la validation par un professionnel du droit, si elle est mentionnée, est annoncée comme prévue', () => {
   const lines = llms.split('\n').filter((l) => /validation (juridique|[^.]*?par un (avocat|professionnel du droit))/i.test(l));
   for (const line of lines) assert.match(line, /prévue/i, line);

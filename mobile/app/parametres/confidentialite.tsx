@@ -26,11 +26,19 @@ const RUBRIQUES: { titre: string; faits: string[] }[] = [
   },
   {
     titre: "Droits d'accès",
-    faits: ["Vos dossiers sont rattachés à votre compte : les autres clients n'y ont pas accès. Les administrateurs de la plateforme peuvent encore les consulter pour en assurer le suivi."],
+    faits: [
+      'Par défaut, aucun autre client ne voit vos dossiers. La base de données l’impose, y compris pour les pièces.',
+      'Vous réglez les équipes et les droits par dossier sur le site. Cette application n’affiche que vos propres dossiers.',
+    ],
   },
   {
     titre: 'Assistance',
-    faits: ["Joignez l'assistance depuis « Aide et diagnostic ». Ne joignez aucune pièce de dossier à votre message."],
+    faits: [
+      'Par défaut, l’équipe ClairDossier ne voit ni le titre, ni les réponses, ni les pièces de vos dossiers. Elle voit votre compte et un suivi sans contenu : numéro, statut, dates et nombre de pièces.',
+      'Pour consulter un dossier, l’assistance doit avoir votre accord, donné sur le site pour une durée de 48 heures au plus. Vous pouvez le retirer à tout moment.',
+      'Limite à connaître : ClairDossier administre la base de données et le stockage chez son hébergeur. Une intervention technique exceptionnelle reste possible hors de l’application, sans cet accord et sans trace dans votre journal.',
+      "Joignez l'assistance depuis « Aide et diagnostic ». Ne joignez aucune pièce de dossier à votre message.",
+    ],
   },
 ];
 
