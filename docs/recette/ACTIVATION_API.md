@@ -1,5 +1,7 @@
 # Activer l'API Claude sur la recette — une seule manipulation
 
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+
 Tout le code est prêt et testé avec un modèle simulé. Il manque uniquement la clé, que seul le propriétaire
 peut créer (aucun outil de cette session ne peut ouvrir la Claude Console ni y lire un solde).
 

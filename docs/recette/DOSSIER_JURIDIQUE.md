@@ -1,5 +1,7 @@
 # Dossier juridique à valider — avant toute activation commerciale de l'IA
 
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+
 Tous ces textes sont des **projets non publiés**. Aucun n'est en ligne ; le site affiche toujours les CGV actuelles
 (art. 6 : aucune lecture automatique), ce qui reste exact tant que l'IA n'est pas activée en production.
 Ils doivent être relus par un avocat, puis publiés **dans la même mise en ligne** que l'activation.

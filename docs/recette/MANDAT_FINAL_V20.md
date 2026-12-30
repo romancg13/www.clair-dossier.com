@@ -1,5 +1,7 @@
 # Mandat final V20 — référence jusqu'à la livraison
 
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+
 Reçu le 28/11/2026. Ce fichier est la référence de reprise : en cas de compactage ou d'interruption, relire
 d'abord le **journal d'exécution** ci-dessous, puis le mandat. Aucun secret ici.
 

@@ -1,5 +1,18 @@
 # Analyse d'impact (AIPD) — analyse automatique et assistant — PROJET NON SIGNÉ
 
+> **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
+> hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
+> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+>
+> Ce projet décrit l'**ancien traitement**. Il est gardé pour l'historique et **ne doit plus être signé en l'état**.
+>
+> - Obsolètes pour tout nouveau traitement : § 2 (flux vers Anthropic), § 5 (transfert vers les États-Unis), § 6
+>   (interrupteur « pilote ») et tableau de décision du § 7.
+> - Toujours utiles : risques sur les pièces, les tiers, les données sensibles et le secret professionnel (§ 1, 4, 4 bis).
+> - À refaire : une analyse d'impact du moteur local, portée par le client, avant tout dossier réel. Cadre :
+>   `docs/juridique/ANALYSE_RGPD.md`, § 5.
+
 **Statut au 28/11/2026 : projet mis à jour d'après le produit réellement en service. Aucune validation ni
 signature n'a été donnée : la conclusion (§ 7) appartient au responsable de traitement. Tant qu'elle n'est pas
 signée, l'analyse automatique reste limitée aux essais sur pièces fictives (interrupteur serveur en mode
