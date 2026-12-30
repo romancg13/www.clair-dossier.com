@@ -1,12 +1,12 @@
 ---
-title: "ClairDossier — Gestion administrative et juridique par IA"
+title: "ClairDossier — Gestion de vos dossiers administratifs et juridiques"
 description: "Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs."
 url: https://www.clair-dossier.com/
 ---
 
 # Vos documents. Nos analyses. Votre temps retrouvé.
 
-Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances.
+Déposez vos documents. ClairDossier les organise, les analyse et vous aide à suivre vos échéances. L’analyse se fait uniquement dans une installation sur vos serveurs.
 
 Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 

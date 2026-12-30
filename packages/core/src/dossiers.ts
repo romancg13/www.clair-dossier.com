@@ -89,15 +89,15 @@ export const TIMELINE_STEPS = ['Dossier créé', 'Traitement en cours', 'Documen
 
 export const STEP_PANELS: string[] = [
   'Le dossier est créé : informations clés et premières pièces sont réunies dans un espace sécurisé unique.',
-  'Le dossier est en cours de traitement : les pièces sont étudiées et organisées ; chaque nouvelle pièce est prise en compte.',
+  'Le dossier est ouvert : ses pièces sont rangées et restent accessibles ; vous pouvez en ajouter à tout moment.',
   'Vos documents sont disponibles : résumé, tableau de bord, chronologie, dates, échéances et projets de relance — à consulter et télécharger.',
   'Le dossier est clôturé : pièces et documents restent consultables et téléchargeables ; il peut être rouvert à tout moment.',
 ];
 
 export const STEP_MESSAGES: Record<number, string> = {
-  1: "Votre dossier est créé. Déposez vos pièces : elles sont prises en compte dès leur dépôt.",
-  2: 'Votre dossier est en cours de traitement. Vous pouvez continuer à ajouter des pièces.',
-  3: "Vos documents sont disponibles dans l'onglet Tableau de bord ; ils sont actualisés à chaque nouvelle pièce.",
+  1: "Votre dossier est créé. Déposez vos pièces : elles sont rangées et accessibles dès leur dépôt.",
+  2: 'Votre dossier est ouvert. Vous pouvez continuer à ajouter des pièces.',
+  3: "Vos documents sont disponibles dans l'onglet Tableau de bord.",
   4: 'Votre dossier est clôturé. Ses pièces et ses documents restent accessibles.',
 };
 

@@ -73,7 +73,8 @@ Les tests se lancent avec `node --import tsx --test tests/<nom>.test.ts`.
 | Fin automatique | SQL, « expiration automatique » | laisser finir un accord, heure relevée | à compléter |
 | Pas de consultation sans trace | SQL, « trace impossible » ; `fichier`, « trace impossible ou panne » | sans objet | sans objet |
 
-Préalable : un intervenant doit être inscrit dans la base ; aucune commande ne le fait à ce jour (README, section 11).
+Préalable : créer le compte de l'intervenant par `compte.sh assistance` (README, section 11). Une lecture directe refusée par la
+base ne laisse pas de ligne au journal ; une ouverture refusée dans l'application en laisse une.
 
 ## 4. Hors ligne et isolement
 

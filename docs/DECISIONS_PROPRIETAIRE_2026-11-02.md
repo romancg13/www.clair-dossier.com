@@ -1,6 +1,6 @@
 # Décisions et actions réservées au propriétaire — 2026-11-02
 
-> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Application en production : À CONFIRMER.
+> **Note du 30/12/2026 — historique et remplacé.** Tout ce qui concerne ici une IA externe (clé `ANTHROPIC_API_KEY`, `npm run ia:commission`, faux serveur `faux-anthropic`, activation du moteur hébergé) n'est plus à suivre : l'analyse se fait avec un moteur local, sur les serveurs du client (`deploy/sur-site/README.md`). Envois coupés en production le 30/12/2026 à 04:49.
 
 > **Mise à jour 2026-11-04 :** pour le moteur IA, utiliser uniquement `npm run ia:commission` (voir
 > `docs/ia/CHECKLIST_PROPRIETAIRE.md`). Ne pas lancer le script sans `--ia-seulement` : il appliquerait aussi

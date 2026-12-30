@@ -53,6 +53,7 @@ set +e
   # shellcheck source=/dev/null
   . "$LOT/lot.env"
   regler CD_MODELE_FICHIER "$CD_MODELE_FICHIER"; regler CD_MODELE_LIBELLE "$CD_MODELE_LIBELLE"
+  charger_instance # le lot vient de masquer la mémoire et le contexte choisis par le client
   poser_application
   demarrer_base; demarrer_socle; appliquer_base; demarrer_tout
   "$LOT/verifier.sh" --instance "$INSTANCE"

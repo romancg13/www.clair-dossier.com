@@ -2,8 +2,8 @@
 
 > **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
 > hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
-> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
-> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+> installation sur les serveurs du client, avec un moteur local. La migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production depuis le 30/12/2026 à 04:49, heure de Paris.
 >
 > | Écart | Situation |
 > |---|---|
@@ -13,7 +13,7 @@
 > | E11 (accord de traitement) | Toujours ouvert |
 > | E15 (hébergement) | Vercel d'après les textes publiés |
 > | E16 (signalement de l'IA) | Toujours valable pour les résultats existants et le moteur local |
-> | Nouveau : accès de l'administration | Lecture possible, non enregistrée : écrit sur la page Sécurité et dans la politique |
+> | Nouveau : accès de l'administration | Fermée par défaut depuis le 30/12/2026 : accord du client, personne nommée, 48 heures au plus, chaque ouverture au journal. Reste possible hors de l'application : intervention technique sur la base ou le stockage hébergés |
 > | Nouveau : tarifs « 1 utilisateur » | En contradiction avec les équipes de l'installation sur site ; textes gelés, décision attendue |
 >
 > Suite : `docs/juridique/ANALYSE_RGPD.md`, § 8.

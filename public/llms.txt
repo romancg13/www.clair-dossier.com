@@ -22,7 +22,7 @@ Ce qui est partiel ou prévu est publié, daté, sur https://www.clair-dossier.c
 ## Analyse automatique des documents (IA)
 
 - Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse n'est lancée ; les dossiers et les résultats déjà produits restent accessibles (information placée avant le texte des CGV, article 6).
-- L'analyse se fait seulement dans une installation sur les serveurs du client, par un moteur local. Distribution installable, mise en service au cas par cas.
+- L'analyse se fait seulement dans une installation sur les serveurs du client, par un moteur local. Distribution essayée hors ligne sur un serveur d'essai, avec des données fictives ; mise en service au cas par cas.
 - Dans une telle installation, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
 - Ces documents sont générés par intelligence artificielle, signalés comme tels, sans relecture humaine préalable : ils citent les pièces sur lesquelles ils reposent, signalent les informations incertaines et doivent être vérifiés par l'utilisateur. Ce ne sont ni un conseil juridique, ni un acte juridique.
 

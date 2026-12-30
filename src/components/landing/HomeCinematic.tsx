@@ -59,7 +59,7 @@ const faqSchema = {
   })),
 };
 
-const HOME_TITLE = 'ClairDossier — Gestion administrative et juridique par IA';
+const HOME_TITLE = 'ClairDossier — Gestion de vos dossiers administratifs et juridiques';
 const HOME_DESCRIPTION =
   'Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs.';
 

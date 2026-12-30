@@ -82,8 +82,8 @@ $M inventaire $ORG                                                # 5. copies r�
 3. `importer` contrôle tout avant d'écrire, dépose les pièces, puis insère les lignes en une transaction. Après une
    coupure, relancer la même commande : le travail fait est reconnu par empreinte. Une ligne ou une pièce
    différente déjà présente arrête tout, rien n'est écrasé.
-4. Faire définir les mots de passe par l'outil de comptes de l'installation, relier à nouveau les boîtes e-mail,
-   puis vérifier un dossier avec le titulaire et avec un collaborateur.
+4. Faire définir les mots de passe par l'outil de comptes de l'installation, prévenir
+   que les boîtes e-mail reliées et l'adresse de dépôt n'existent pas sur site, puis vérifier un dossier avec le titulaire et avec un collaborateur.
 5. Annoncer la nouvelle adresse seulement ensuite.
 
 ## Retour arrière

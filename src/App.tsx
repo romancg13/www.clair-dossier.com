@@ -2,7 +2,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { RequireAuth } from './components/RequireAuth';
-import { PAGE_SUR_SITE, SUR_SITE } from './lib/flags';
+import { NOTICE_SUR_SITE, PAGE_SUR_SITE, SUR_SITE } from './lib/flags';
 
 // Keep Home eager so the first paint is immediate on the most visited route.
 import { Home } from './pages/Home';
@@ -43,7 +43,9 @@ export async function preloadAllRoutes(): Promise<void> {
  */
 export async function preloadForPath(pathname: string): Promise<void> {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  const name = /^\/fonctionnalites\/[^/]+$/.test(clean)
+  const name = SUR_SITE && NOTICE_SUR_SITE.test(clean)
+    ? 'NoticeSurSite'
+    : /^\/fonctionnalites\/[^/]+$/.test(clean)
     ? 'FeatureDetail'
     : clean === '/fonctionnalites'
       ? 'FeaturesIndex'
@@ -126,6 +128,7 @@ function LegalPage(props: { slug: string }) {
   if (Resolved) return <Resolved {...props} />;
   return <LegalLazy {...props} />;
 }
+const NoticeSurSite = named(() => import('./pages/NoticeSurSite'), 'NoticeSurSite');
 const NotFound = named(() => import('./pages/NotFound'), 'NotFound');
 const Signup = named(() => import('./pages/Signup'), 'Signup');
 const Login = named(() => import('./pages/Login'), 'Login');
@@ -171,6 +174,23 @@ export default function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="*" element={<Navigate to="/compte" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
+  // Les textes publics décrivent l'offre hébergée (éditeur, hébergeur, paiement) : sur site, une notice d'installation les remplace.
+  if (SUR_SITE && NOTICE_SUR_SITE.test(pathname)) {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route
+            path="*"
+            element={
+              <Suspense fallback={<RouteFallback />}>
+                <NoticeSurSite />
+              </Suspense>
+            }
+          />
         </Route>
       </Routes>
     );

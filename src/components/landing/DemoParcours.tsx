@@ -53,7 +53,7 @@ export function DemoParcours() {
           </h2>
           <p className="mt-4 text-base leading-relaxed text-slate-600">
             Si votre organisation actuelle vous fait gagner du temps, gardez-la. Si elle vous en fait perdre,
-            découvrez ClairDossier. Choisissez une étape.
+            découvrez ClairDossier. L’analyse montrée ici se fait dans une installation sur vos serveurs. Choisissez une étape.
           </p>
           <p className="mt-3 text-[0.9rem] leading-relaxed text-slate-500">
             Pour les entreprises et indépendants,{' '}

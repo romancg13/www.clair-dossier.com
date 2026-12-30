@@ -2,8 +2,8 @@
 
 > **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
 > hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
-> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
-> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+> installation sur les serveurs du client, avec un moteur local. La migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production depuis le 30/12/2026 à 04:49, heure de Paris.
 >
 > Les § 1, 2, 3 et 5 ci-dessous ont été corrigés à cette date (l'ancien texte reste dans Git). Le projet couvre l'offre
 > hébergée. Une installation sur site demande un contrat distinct et une annexe pour l'assistance autorisée.

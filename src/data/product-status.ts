@@ -134,12 +134,12 @@ export const partial: ProductStatusEntry[] = [
   {
     label: 'Suppression du compte en libre-service',
     detail:
-      'La fonction serveur de suppression est écrite, mais pas déployée à ce jour. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
+      'La fonction serveur de suppression est en place, mais aucun bouton ne la propose encore. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
   },
   {
     label: 'Installation sur les serveurs du client, avec moteur d’analyse local',
     detail:
-      'Distribution installable, mise en service au cas par cas. Les pièces y sont conservées et analysées sur les serveurs du client. Les documents générés citent leurs sources et restent à vérifier. Aucune mise en service chez un client n’est annoncée à ce jour. (Ligne ajoutée le 30 décembre 2026.)',
+      'Distribution installée et essayée hors ligne sur un serveur d’essai, avec des données fictives ; mise en service au cas par cas. Les pièces y sont conservées et analysées sur les serveurs du client. Les documents générés citent leurs sources et restent à vérifier. Aucune mise en service chez un client n’est annoncée à ce jour. (Ligne ajoutée le 30 décembre 2026.)',
     verification: '/securite (La confidentialité de vos données)',
   },
   {

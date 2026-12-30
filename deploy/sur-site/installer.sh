@@ -99,15 +99,17 @@ if [ -n "$CERTIFICAT" ]; then
   cp "$CERTIFICAT" "$INSTANCE/secrets/tls/certificat.pem"; cp "$CLE" "$INSTANCE/secrets/tls/cle.pem"
   regler CD_TLS "/tls/certificat.pem /tls/cle.pem"
 else
-  regler CD_TLS internal
+  regler CD_TLS "${CD_TLS:-internal}"
 fi
+# Reprise : les réglages déjà choisis par le client priment sur ceux du lot, une option de la commande sur les deux.
+CONTEXTE="${CONTEXTE:-${CD_CONTEXTE:-}}"; MEMOIRE="${MEMOIRE:-${CD_MEM_MOTEUR:-}}"
 # shellcheck source=/dev/null
 . "$LOT/lot.env"
 for v in CD_MODELE_FICHIER CD_MODELE_LIBELLE; do regler "$v" "${!v}"; done
 regler CD_CONTEXTE "${CONTEXTE:-${CD_CONTEXTE:-16384}}"
 regler CD_MEM_MOTEUR "${MEMOIRE:-${CD_MEM_MOTEUR:?}}"
-regler CD_FILS "${FILS:-$(nproc)}"
-regler CD_CAPACITE "${CAPACITE:-2}"
+regler CD_FILS "${FILS:-${CD_FILS:-$(nproc)}}"
+regler CD_CAPACITE "${CAPACITE:-${CD_CAPACITE:-2}}"
 
 poser_lot
 for d in base fichiers facade; do mkdir -p "$INSTANCE/donnees/$d"; done

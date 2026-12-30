@@ -44,3 +44,6 @@ export const SUR_SITE: boolean = import.meta.env?.VITE_INSTALLATION === 'sur_sit
 /** Pages d'une installation sur site : les mêmes que sa façade (deploy/sur-site/facade/Caddyfile). */
 export const PAGE_SUR_SITE =
   /^\/(connexion|compte(\/dossier\/[^/]+)?|dossier\/nouveau|securite|mentions-legales|cgv|politique-confidentialite|cookies)\/?$/;
+
+/** Parmi elles, celles que la notice d'installation remplace. */
+export const NOTICE_SUR_SITE = /^\/(securite|mentions-legales|cgv|politique-confidentialite|cookies)\/?$/;

@@ -14,6 +14,7 @@ import { legalPages } from '../src/data/legal';
 import { operational, partial, planned } from '../src/data/product-status';
 import { segmentPages } from '../src/data/segments';
 import { ANCIEN_SOUS_TRAITANT_IA, CONFIDENTIALITE, openTodos, subprocessors } from '../src/data/trust';
+import { NOTICE_SUR_SITE, PAGE_SUR_SITE } from '../src/lib/flags.ts';
 
 const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const section = (page: string, id: string) => legalPages[page].sections.find((s) => s.id === id);
@@ -111,4 +112,12 @@ test('Aucun autre texte public n’annonce de pilote, d’accord à donner ou d�
   ].join('\n');
   assert.doesNotMatch(textes, /phase pilote|en pilote|acceptation expresse|accord exprès|accepté l'analyse|administrateur unique/i);
   assert.doesNotMatch(textes, /Anthropic/);
+});
+
+test('installation sur site : une notice remplace les textes publics de l’offre hébergée', () => {
+  for (const p of ['/securite', '/mentions-legales/', '/cgv', '/politique-confidentialite', '/cookies']) {
+    assert.ok(NOTICE_SUR_SITE.test(p) && PAGE_SUR_SITE.test(p), p);
+  }
+  for (const p of ['/compte', '/connexion', '/dossier/nouveau']) assert.ok(!NOTICE_SUR_SITE.test(p), p);
+  for (const r of CONFIDENTIALITE) assert.doesNotMatch(r.surSite.join(' '), /Supabase|Vercel|Stripe|Francfort/, r.id);
 });

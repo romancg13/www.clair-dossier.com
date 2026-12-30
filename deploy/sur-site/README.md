@@ -89,8 +89,9 @@ Un plafond est une limite imposée au conteneur par `compose.yml`, pas une conso
 - Aucun courriel, aucune mesure d'audience, aucune recherche de mise à jour.
 
 **Ce que Docker ne garantit pas.** Un réseau « interne » empêche de sortir, mais un conteneur peut encore joindre des
-services du serveur qui écoutent sur l'adresse du pont Docker ; et la façade, sans traduction d'adresse ni DNS, peut
-encore émettre vers le réseau local. À faire côté client, en plus :
+services du serveur qui écoutent sur l'adresse du pont Docker. Pour la façade, reliée à l'extérieur, `installer.sh` pose une
+règle du serveur (`DOCKER-USER`) qui jette toute connexion qu'elle ouvrirait ; `verifier.sh` la contrôle. À faire côté client,
+en plus :
 
 1. bloquer toute sortie de ce serveur vers Internet au pare-feu de l'entreprise ;
 2. n'autoriser l'entrée sur 443 que depuis les postes concernés. Docker publie ses ports avant les règles habituelles de
@@ -363,8 +364,20 @@ avant de le transmettre.
 
 ## 19. Limites connues
 
+- La page « Sécurité » de l'installation est une notice générale. Les mentions propres au client (contact, durées, délégué à
+  la protection des données) sont à diffuser par le client.
 - Un seul serveur : pas de bascule automatique ; la reprise se fait par restauration.
 - Pas de changement prévu des secrets internes (clés de service valables dix ans).
-- `verifier.sh` suppose le nom de projet Docker `clairdossier` : ne pas définir `CD_PROJET`, sinon le contrôle « réseau
-  fermé » ne porte sur rien.
+- Nom du projet Docker : `clairdossier`. Si `CD_PROJET` est défini, le définir de la même façon pour **tous** les scripts.
+- Entre le navigateur et la façade, les échanges sont chiffrés (HTTPS). Entre les services, ils ne le sont pas : ils restent
+  sur les réseaux Docker internes de ce seul serveur.
+- Pas de réception d'e-mails : ni adresse de dépôt, ni boîte reliée. Un e-mail se dépose comme fichier (`.eml`). Les e-mails
+  déjà importés sont conservés lors d'un transfert.
+- Pas d'export de toute l'organisation dans l'application : « Tout télécharger » se fait dossier par dossier. La sauvegarde
+  chiffrée, elle, contient tout.
+- Les champs de recherche filtrent les titres et les noms de fichiers. La recherche dans le contenu des pièces passe par
+  l'assistant : elle s'arrête avec le moteur.
+- Pas de second facteur à la connexion : limiter l'accès au réseau de l'entreprise ou au VPN.
+- Une ouverture refusée est inscrite au journal quand elle passe par l'application ; une lecture directe refusée par la base
+  ne laisse pas de ligne.
 - L'analyse peut se tromper ou oublier un élément. Chaque résultat reste à vérifier par une personne, pièce en main.

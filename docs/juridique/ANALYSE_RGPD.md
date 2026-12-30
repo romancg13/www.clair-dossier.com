@@ -18,11 +18,11 @@ production · **À CONFIRMER** = fait ou texte non vérifié · **À VALIDER** =
 | [Code pénal, art. 226-13](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006417945), [loi n° 71-1130, art. 66-5](https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000023780802) | Légifrance a refusé l'accès (403). Extraits de recherche seulement : **À CONFIRMER** |
 | [CNB, déontologie et IA, 2026](https://cnb.avocat.fr/medias/guide-deontologie-ia-6a4cef5ea1d577.28126431.pdf) | Extraits de recherche seulement : **À CONFIRMER** |
 
-« Envois arrêtés » suppose la migration `20261230100000_coupure_ia_externe.sql` appliquée et les fonctions publiées en
-production. Date réelle : **À CONFIRMER** au déploiement.
+« Envois arrêtés » : migration `20261230100000_coupure_ia_externe.sql` appliquée en production le 30/12/2026 à 04:49, heure
+de Paris, puis fonctions publiées à 04:50.
 
-De même, tout ce qui concerne les équipes, les droits, l'assistance et le journal de l'offre hébergée suppose les
-migrations `20261230110000` à `20261230130000` appliquées. Vérifié sur une base locale, pas en production.
+Équipes, droits, assistance et journal de l'offre hébergée : migrations `20261230110000` à `20261230130000` appliquées le
+même jour à 04:50, contrôlées en production avec deux comptes d'essai fictifs.
 
 ## 2. Rôles (À VALIDER)
 

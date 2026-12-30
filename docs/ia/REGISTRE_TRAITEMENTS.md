@@ -2,12 +2,13 @@
 
 > **Mise à jour du 30/12/2026.** Aucune pièce n'est plus envoyée à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre
 > hébergée, la base refuse toute nouvelle analyse et plus aucun accord n'est demandé. L'analyse n'existe que dans une
-> installation sur les serveurs du client, avec un moteur local. Vrai dès que la migration
-> `20261230100000_coupure_ia_externe.sql` est appliquée en production : date réelle À CONFIRMER.
+> installation sur les serveurs du client, avec un moteur local. La migration
+> `20261230100000_coupure_ia_externe.sql` est appliquée en production depuis le 30/12/2026 à 04:49, heure de Paris.
 >
 > Lignes A4, A5, B2 et B3 : **arrêtées** dans l'offre hébergée ; gardées comme traces d'un traitement passé. Les résultats
-> déjà produits restent conservés avec les dossiers (A3, B1). Ligne A10 : les consultations de dossiers par
-> l'administration **ne sont pas** enregistrées une par une. Ligne A12 : le site public est diffusé par **Vercel**, plus par
+> déjà produits restent conservés avec les dossiers (A3, B1). Ligne A10 : depuis le
+> 30/12/2026, l'administration ne lit plus un dossier sans accord du client ; chaque ouverture autorisée est inscrite au
+> journal du client. Une intervention technique directe sur la base, elle, n'y laisse pas de trace. Ligne A12 : le site public est diffusé par **Vercel**, plus par
 > GitHub (`src/data/trust.ts`). Traitements à ajouter pour une installation sur site, dans le registre **du client** :
 > équipes et droits, analyse locale, journal des accès, assistance autorisée (`docs/juridique/ANALYSE_RGPD.md`, § 3.3).
 

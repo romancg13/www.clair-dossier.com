@@ -43,7 +43,7 @@ export function Footer() {
     return (
       <footer className="border-t hairline bg-cream-100/60">
         <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12">
-          <FooterCol title="Informations" items={[{ to: "/securite", label: "Sécurité" }, ...LEGAL]} />
+          <FooterCol title="Informations" items={[{ to: "/securite", label: "Sécurité et confidentialité de cette installation" }]} />
         </div>
       </footer>
     );
