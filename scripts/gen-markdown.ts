@@ -30,6 +30,9 @@ import { TIMELINE_STEPS } from '../packages/core/src/dossiers';
 import { TUNNEL_STEPS } from '../src/components/landing/demo-dossier';
 import { DELIVERABLES, JOURNEY } from '../src/components/landing/demo-ultratech';
 import {
+  ANCIEN_SOUS_TRAITANT_IA,
+  CONFIDENTIALITE,
+  COUPURE_IA,
   TRUST_UPDATED,
   openTodos,
   retentionRows,
@@ -72,7 +75,7 @@ function generateHome(): void {
   const lines: string[] = [
     '---',
     'title: "ClairDossier — Gestion administrative et juridique par IA"',
-    'description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."',
+    'description: "Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs."',
     `url: ${pageUrl('/')}`,
     '---',
     '',
@@ -82,13 +85,13 @@ function generateHome(): void {
     '',
     'Vous n\'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.',
     '',
-    '> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n\'est lue.',
+    `> Depuis le ${COUPURE_IA}, aucune pièce n'est envoyée à une intelligence artificielle externe. L'offre hébergée organise les dossiers et garde les résultats déjà produits, sans nouvelle analyse. L'analyse utilise un moteur local, dans une installation sur les serveurs du client, au cas par cas.`,
     '',
     '## Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.',
     '',
     ...JOURNEY.map((s, i) => `${i + 1}. **${s.title}** ${s.body}`),
     '',
-    '## Les six documents (comptes où l\'analyse est activée)',
+    '## Les six documents (installation avec moteur local)',
     '',
     ...DELIVERABLES.map((d) => `- **${d.label}** (${d.formats.join(', ').toUpperCase()}) — ${d.use}. ${d.description}`),
     '',
@@ -103,10 +106,10 @@ function generateHome(): void {
     '',
     '## Garanties',
     '',
-    '- Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)',
+    '- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) ; l\'administration de ClairDossier peut y accéder pour l\'assistance',
     '- Pièces en stockage privé, ouvertes par des liens signés temporaires',
-    '- Données hébergées dans l\'Union européenne (Francfort)',
-    '- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l\'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt',
+    '- Offre hébergée : données dans l\'Union européenne (Francfort)',
+    '- Aucune pièce envoyée à une intelligence artificielle externe ; secret professionnel : à apprécier avant dépôt',
     `- Sous-traitants techniques nommés sur ${pageUrl('/securite')} ; conditions : ${pageUrl('/cgv')} et ${pageUrl('/politique-confidentialite')}`,
     '',
     `Création guidée en ${TUNNEL_STEPS.length} étapes : ${TUNNEL_STEPS.join(', ').toLowerCase()}.`,
@@ -449,10 +452,24 @@ function generateSecurity(): void {
     '',
     '- Connexion chiffrée (HTTPS) entre le navigateur et l\'application ; données chiffrées au repos côté hébergeur.',
     '- Isolation des données par utilisateur appliquée en base (Row Level Security) — y compris pour le stockage des pièces (bucket privé, liens signés temporaires).',
-    "- Accès à l'espace par authentification (compte confirmé par e-mail) ; consultation support limitée à un administrateur unique.",
-    "- Aucune lecture, extraction ou analyse automatique des documents déposés sans votre acceptation expresse — engagement contractuel (CGV, art. 6).",
-    "- Transmission d'un dossier uniquement sur action explicite de l'utilisateur (e-mail ou WhatsApp).",
+    "- Accès à l'espace par authentification (compte confirmé par e-mail).",
+    `- Depuis le ${COUPURE_IA}, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique.`,
+    "- Aucun envoi d'un dossier à un tiers par le service : l'utilisateur le transmet lui-même.",
     '',
+    '## La confidentialité de vos données',
+    '',
+    ...CONFIDENTIALITE.flatMap((r) => [
+      `### ${r.title}`,
+      '',
+      '**Offre hébergée**',
+      '',
+      ...r.hebergee.map((t) => `- ${t}`),
+      '',
+      '**Installation sur les serveurs du client**',
+      '',
+      ...r.surSite.map((t) => `- ${t}`),
+      '',
+    ]),
     '## Sous-traitants',
     '',
   ];
@@ -468,6 +485,10 @@ function generateSecurity(): void {
     lines.push('');
   }
 
+  lines.push('### Traitement passé');
+  lines.push('');
+  lines.push(ANCIEN_SOUS_TRAITANT_IA);
+  lines.push('');
   lines.push('## Durées de conservation (politique publiée)');
   lines.push('');
   for (const r of retentionRows) {
@@ -477,7 +498,7 @@ function generateSecurity(): void {
   lines.push('## Secret professionnel');
   lines.push('');
   lines.push(
-    "Aucune lecture automatique des pièces sans acceptation expresse du titulaire du compte (CGV, art. 6) ; l'analyse, lorsqu'elle est acceptée, est confiée à un sous-traitant d'intelligence artificielle (Anthropic, États-Unis) : il appartient au professionnel soumis au secret d'apprécier s'il peut l'activer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique. Accès support limité à un administrateur unique et identifié."
+    "Dans l'offre hébergée, les pièces sont conservées chez un prestataire et l'administration peut techniquement les consulter : il appartient au professionnel soumis au secret d'apprécier s'il peut les y déposer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique."
   );
   lines.push('');
   lines.push('## Sauvegarde, restauration & incident');

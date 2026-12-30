@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { fixture, stack } from './helpers/recette.ts';
 import { sha256 } from '../recette/server/engine-deps.ts';
 import { drain, REREAD_DELAYS_MS, rulesProvider } from '../supabase/functions/_shared/engine/runner.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 
 type Pile = ReturnType<typeof stack>;
 const LOT = '11111111-1111-4111-8111-111111111111';
@@ -113,7 +113,7 @@ test('relecture : refus définitif du fournisseur sur un scan : relu plus tard p
   let refuse = true;
   const appels: string[] = [];
   const ia: ModelProvider = {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: true,
     async extract(p, f, b) {
       appels.push(f);

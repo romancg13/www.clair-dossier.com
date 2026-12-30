@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { stack } from './helpers/recette.ts';
 import { drain, rulesProvider } from '../supabase/functions/_shared/engine/runner.ts';
 import { costCents } from '../supabase/functions/_shared/engine/cost.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 
 const LOT = '11111111-1111-4111-8111-111111111111';
 
@@ -18,7 +18,7 @@ const UNIT = costCents('claude-sonnet-5-5', 2_000, 300);
 function ia(tokens = { in: 2_000, out: 300 }) {
   const appels = { extract: [] as string[], consolidate: 0 };
   const provider: ModelProvider = {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: true,
     async extract(p, f, b) {
       appels.extract.push(f);
@@ -87,11 +87,11 @@ test('budget global épuisé : pièces texte lues par les règles, résultat par
   assert.deepEqual([...appels.extract].sort(), ['Avis-echeance-T4-2026.pdf', 'Courrier-bailleur-2026-10-12.pdf', 'Releve-charges-2025.xlsx'], 'un appel par pièce');
   for (const id of [courrier, releve, scan]) {
     const x = await s.store.getExtraction(id);
-    assert.equal(x?.provider, 'anthropic');
+    assert.equal(x?.provider, 'local');
     assert.equal(x?.fallback, undefined);
   }
   const complet = await s.store.lastAnalysis('D1');
-  assert.equal(complet?.provider, 'anthropic');
+  assert.equal(complet?.provider, 'local');
   assert.deepEqual([complet?.coverage.total, complet?.coverage.extracted, complet?.coverage.fallback, complet?.coverage.complete], [3, 3, undefined, true]);
   assert.ok(!complet?.data.attention_points.some((p) => /Résultat partiel/.test(p)));
   // Coût du nouveau mois = exactement les appels faits (3 lectures + les synthèses), rien de compté deux fois.
@@ -138,7 +138,7 @@ test('budget atteint après les lectures : synthèse rendue par les règles, ann
   assert.equal(appels.extract.length, 2, 'pièces déjà lues : aucun nouvel appel de lecture');
   const complet = await s.store.lastAnalysis('D1');
   assert.equal(complet?.revision, (partiel?.revision ?? 0) + 1);
-  assert.equal(complet?.provider, 'anthropic');
+  assert.equal(complet?.provider, 'local');
   assert.equal(complet?.budget_fallback, undefined);
   assert.equal(complet?.coverage.complete, true);
   assert.equal((await s.store.mailbox('A')).length, 1);
@@ -178,7 +178,7 @@ test('budget du dépôt atteint : pièce suivante lue par les règles (partiel m
   const [p1, p2] = await s.depose('D1', 'A', LOT, ['Courrier-bailleur-2026-10-12.pdf', 'Releve-charges-2025.xlsx']);
   await s.run();
   assert.deepEqual(appels.extract, ['Courrier-bailleur-2026-10-12.pdf']);
-  assert.equal((await s.store.getExtraction(p1))?.provider, 'anthropic');
+  assert.equal((await s.store.getExtraction(p1))?.provider, 'local');
   const x2 = await s.store.getExtraction(p2);
   assert.deepEqual([x2?.status, x2?.provider, x2?.fallback], ['ok', 'regles', 'lot']);
   assert.match(x2?.reason ?? '', /budget de traitement de ce dépôt atteint/);

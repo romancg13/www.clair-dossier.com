@@ -1,12 +1,10 @@
-// Synthèse par le modèle : la grammaire envoyée au fournisseur doit rester compilable (recette 25/11/2026 :
-// « The compiled grammar is too large » avec des champs nullable). Garde : aucun type multiple, aucun champ facultatif,
+// Synthèse par le moteur : la grammaire dérivée du schéma doit rester simple (« compiled grammar is too large » avec
+// des champs nullable). Garde : aucun type multiple, aucun champ facultatif,
 // et la conversion rend exactement la forme stockée.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type Anthropic from '@anthropic-ai/sdk';
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
 import { AnalysisOutputSchema, AnalysisWireSchema, fromWire, validate, type AnalysisWire } from '../supabase/functions/_shared/engine/schemas.ts';
-import { createAnthropicProvider, relireChampsJson } from '../supabase/functions/_shared/engine/anthropic.ts';
 
 function mesure(schema: unknown) {
   let unions = 0, facultatifs = 0;
@@ -33,8 +31,7 @@ const wire: AnalysisWire = {
 };
 
 test('grammaire de synthèse : aucun type multiple ni champ facultatif', () => {
-  const f = zodOutputFormat(AnalysisWireSchema as never) as unknown as { schema: unknown };
-  assert.deepEqual(mesure(f.schema), { unions: 0, facultatifs: 0 });
+  assert.deepEqual(mesure(z.toJSONSchema(AnalysisWireSchema)), { unions: 0, facultatifs: 0 });
 });
 
 test('forme filaire → forme stockée : vides et pages 0 redeviennent null, valide pour le moteur', () => {
@@ -49,39 +46,8 @@ test('forme filaire → forme stockée : vides et pages 0 redeviennent null, val
   assert.ok(validate(AnalysisOutputSchema, a).ok);
 });
 
-test('fournisseur : synthèse rendue par un outil non strict, validée strictement, sans grammaire ; sortie absente ou non conforme = nouvelle tentative', async () => {
-  const envois: { system: string; output_config?: unknown; tools: { name: string; strict?: boolean; input_schema: unknown }[]; tool_choice: { type: string } }[] = [];
-  let contenu: unknown[] = [{ type: 'tool_use', id: 't1', name: 'enregistrer_synthese', input: wire }];
-  const client = { messages: {
-    create: async (req: (typeof envois)[number]) => {
-      envois.push(req);
-      return { model: 'claude-sonnet-5-5', stop_reason: 'tool_use', content: contenu, usage: { input_tokens: 10, output_tokens: 10 } };
-    },
-    parse: async () => { throw new Error('la synthèse ne doit pas passer par une grammaire'); },
-  } } as unknown as Anthropic;
-  const p = createAnthropicProvider({ client, modelExtract: 'claude-sonnet-5-5', modelConsolidate: 'claude-sonnet-5-5' });
-  const entree = { today: '2026-11-25', title: 'D', typology: null, objective: null, pieces: [], events: [], total: 0, unreadable: [], others: [] } as never;
-  const r = await p.consolidate(entree, 'B');
-  assert.ok(r.ok);
-  if (r.ok) assert.equal(r.data.deadlines[0].date, null);
-  assert.equal(envois[0].output_config, undefined, 'aucune grammaire de sortie');
-  assert.equal(envois[0].tools[0].strict, undefined, 'outil non strict (aucune grammaire)');
-  assert.equal(envois[0].tool_choice.type, 'auto', 'choix forcé refusé par les modèles récents');
-  assert.equal(mesure(envois[0].tools[0].input_schema).unions, 0);
-  contenu = [{ type: 'tool_use', id: 't2', name: 'enregistrer_synthese', input: { situation: 12 } }];
-  const r2 = await p.consolidate(entree, 'B');
-  assert.ok(!r2.ok && r2.kind === 'invalid' && r2.retryable);
-  contenu = [{ type: 'text', text: 'Voici la synthèse…' }];
-  const r3 = await p.consolidate(entree, 'B');
-  assert.ok(!r3.ok && r3.kind === 'invalid');
-});
-
-test('outil non strict : tableaux rendus en texte JSON relus, texte ordinaire conservé, validation toujours stricte', () => {
-  const brut = { ...wire, parties: JSON.stringify(wire.parties), amounts: JSON.stringify(wire.amounts), primary_action: JSON.stringify(wire.primary_action), situation: '[sic] texte' };
-  const relu = relireChampsJson(brut) as typeof wire;
-  assert.deepEqual(relu.parties, wire.parties);
-  assert.deepEqual(relu.primary_action, wire.primary_action);
-  assert.equal(relu.situation, '[sic] texte', 'un texte qui n’est pas du JSON reste un texte');
-  assert.ok(validate(AnalysisWireSchema, relu).ok);
-  assert.ok(!validate(AnalysisWireSchema, relireChampsJson({ ...wire, facts: '[{"text": 1}]' })).ok, 'contenu relu mais non conforme : refusé');
+test('forme filaire : une sortie non conforme est refusée', () => {
+  assert.ok(validate(AnalysisWireSchema, wire).ok);
+  assert.ok(!validate(AnalysisWireSchema, { situation: 12 }).ok);
+  assert.ok(!validate(AnalysisWireSchema, { ...wire, facts: [{ text: 1 }] }).ok);
 });

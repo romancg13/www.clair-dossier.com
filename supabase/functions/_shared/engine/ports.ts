@@ -1,9 +1,23 @@
 // Ports du moteur : ce que l'exécuteur attend d'un stockage durable. Le worker
 // Supabase (SQL) et l'adaptateur de recette (Vercel Blob) en fournissent chacun
 // une mise en œuvre ; le cœur ne connaît ni base ni fournisseur.
-import type { AnalysisOutput } from './schemas.ts';
+import type { AnalysisOutput, ExtractionOutput } from './schemas.ts';
+import type { PreparedPiece } from './reading.ts';
+import type { ConsolidationInput } from './rules.ts';
 import type { StoredExtraction } from './verify.ts';
 import type { ChronoEvent, DeliverableKey, EventOverride, DeadlineRow } from '../analysis-model.ts';
+
+export type ModelResult<T> =
+  | { ok: true; data: T; model: string | null; input_tokens: number; output_tokens: number }
+  | { ok: false; kind: 'refusal' | 'invalid' | 'unavailable' | 'timeout'; message: string; retryable: boolean; model?: string | null; input_tokens?: number; output_tokens?: number };
+
+/** Moteur de lecture LOCAL (installation du client). Aucun fournisseur externe n'est livré ni admis. */
+export interface ModelProvider {
+  readonly name: string;
+  readonly canReadImages: boolean;
+  extract(piece: PreparedPiece, fileName: string, boundary: string): Promise<ModelResult<ExtractionOutput>>;
+  consolidate(input: ConsolidationInput, boundary: string): Promise<ModelResult<AnalysisOutput>>;
+}
 
 export type JobKind = 'extract' | 'consolidate' | 'render';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';

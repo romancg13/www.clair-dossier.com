@@ -14,16 +14,18 @@ import { checkPassword, emailKey, hashPassword, safeEqual, sha, signEvent, signL
 import { update } from './kv.ts';
 import { RecetteStore, jobEnCours, type DossierRec, type Subscription, type UserRec } from './store.ts';
 import { sha256 } from './engine-deps.ts';
-import { handleMcp, handleOAuth, listConnections } from './mcp.ts';
+import { accesExterneFerme, listConnections } from './mcp.ts';
 import { handleAutomations, onPieceRecue, tickAutomations } from './automations.ts';
-import { addPreference, answer, forget, history, preferences, remember, removePreference, viewToContext, type AssistantDeps } from './assistant.ts';
-import { alerteBudget, centreActions, coupeCircuit, noterPassage, passages, reglerCoupeCircuit } from './pilotage.ts';
+import { addPreference, forget, history, preferences, remember, removePreference, viewToContext, type Finops } from './assistant.ts';
+import { centreActions, coupeCircuit, noterPassage, passages, reglerCoupeCircuit } from './pilotage.ts';
+import { runAssistant } from '../../supabase/functions/_shared/intelligence/core.ts';
+import { INDISPONIBLE, type AssistantReply } from '../../supabase/functions/_shared/intelligence/assistant-model.ts';
 import { DOMAINE_RECETTE, seedDemo } from './seed.ts';
 
 export interface ApiEnv {
   store: RecetteStore;
   deps: () => Promise<EngineDeps>;
-  /** Secret serveur des liens signés, des sessions OAuth et du webhook de paiement de recette. */
+  /** Secret serveur des liens signés et du webhook de paiement de recette. */
   secret: string;
   workerToken: string;
   cronSecret: string;
@@ -33,9 +35,9 @@ export interface ApiEnv {
   /** Relance une invocation de l'exécuteur (chaînage au-delà de la durée d'une fonction). */
   kickWorker: () => Promise<void>;
   aiLabel: string;
-  /** ClairDossier Intelligence : modèle (ou null = règles), carte des modèles, registre des coûts. Absent : assistant non servi. */
-  assistant?: AssistantDeps;
-  /** Contrôle privé du fournisseur IA (authentification, modèles accessibles) : aucun jeton consommé. */
+  /** Assistant par règles et registre des consommations passées. Absent : assistant non servi. */
+  assistant?: { finops: Finops };
+  /** État du moteur d'analyse (administration) : aucun moteur sur la recette. */
   aiHealth?: () => Promise<unknown>;
 }
 
@@ -174,8 +176,8 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
   // Protection CSRF : toute écriture de l'interface exige un en-tête que seul le site peut poser (contrôle d'origine du navigateur).
   if (m !== 'GET' && path.startsWith('/api/') && !path.startsWith('/api/worker') && !path.startsWith('/api/cron') && !path.startsWith('/api/abonnement/webhook') && req.headers.get('x-clairdossier') !== '1') return err(403, 'Requête refusée.');
 
-  if (path.startsWith('/.well-known/') || path.startsWith('/oauth/')) return handleOAuth(env, req, url);
-  if (path === '/mcp') return handleMcp(env, req);
+  if (path.startsWith('/.well-known/') || path.startsWith('/oauth/')) return accesExterneFerme(req);
+  if (path === '/mcp') return accesExterneFerme(req);
 
   /* ── Exécuteur ─────────────────────────────────────────────────────── */
   if (path === '/api/worker' && m === 'POST') {
@@ -266,11 +268,6 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
   }
 
   const user = await currentUser(env, req);
-  // Diagnostic de la passerelle IA (aperçu seulement) : réservé à l'administration, car chaque appel interroge le modèle hors budget.
-  if (path === '/api/diag/ia' && m === 'GET' && process.env.VERCEL_ENV === 'preview' && user?.role === 'admin') {
-    const { diagnosticIa } = await import('./runtime.ts');
-    return json(await diagnosticIa());
-  }
   if (path === '/api/moi' && m === 'GET') {
     if (!user) return json({ user: null });
     return json({ user: publicUser(user), abonnement: entitlementView(await store.getSub(user.id), now), ia: env.aiLabel });
@@ -434,7 +431,7 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
     if (sub.startsWith('/assistant')) {
       // Titulaire uniquement (même un administrateur ne converse pas à sa place) ; assistant servi seulement si configuré.
       if (d.user_id !== user.id || !env.assistant) return err(404, 'Dossier introuvable.');
-      if (sub === '/assistant' && m === 'GET') return json({ historique: await history(store.kv, user.id, d.id), actif: ent.active, mode: env.assistant.client ? 'modele' : 'regles' });
+      if (sub === '/assistant' && m === 'GET') return json({ historique: await history(store.kv, user.id, d.id), actif: ent.active, mode: 'regles' });
       if (sub === '/assistant/effacer' && m === 'POST') {
         await forget(store.kv, user.id, d.id);
         return json({ ok: true });
@@ -445,7 +442,7 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
         const message = typeof b.message === 'string' ? b.message.trim().slice(0, 2000) : '';
         if (!message) return err(400, 'Message vide.');
         if (!(await consume(store, `limites/ia-msg/${user.id}.json`, 40, 60 * MINUTE))) return err(429, 'Trop de demandes en peu de temps : réessayez dans quelques minutes.');
-        // Une demande à la fois par compte (verrou court) : pas de dépenses simultanées.
+        // Une demande à la fois par compte (verrou court) : pas d'écritures simultanées de l'historique.
         if (!(await consume(store, `limites/ia-verrou/${user.id}.json`, 1, 50_000))) return err(429, 'Une demande est déjà en cours : patientez un instant.');
         try {
           const v = await store.getView(d.id);
@@ -456,11 +453,7 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
           const ctx = v && v.status === 'approved'
             ? viewToContext(v.view as RenduView, { rights, available })
             : { title: d.title, today: now.toISOString().slice(0, 10), analysis: null, pieces: pieces.map((x) => ({ id: x.id, file_name: x.file_name })), attention: null, available, processing: null, rights };
-          const past = await history(store.kv, user.id, d.id);
-          // Coupe-circuit de l'exploitant : réponse par les règles, sans appel de modèle.
-          const deps = env.assistant.client && (await coupeCircuit(store)).ia ? { ...env.assistant, client: null } : env.assistant;
-          const r = await answer(deps, user.id, message, ctx, past, { preferences: (await preferences(store.kv, user.id)).map((x) => x.text) });
-          if (r.mode === 'modele') env.waitUntil(env.assistant.finops.palier().then((p) => alerteBudget(store, p)).then(() => undefined, () => undefined));
+          const r: AssistantReply = { ...runAssistant(message, ctx), mode: 'regles', notice: INDISPONIBLE };
           await remember(store.kv, user.id, d.id, [{ from: 'vous', text: message, at: now.toISOString() }, { from: 'ia', text: r.text.slice(0, 4000), at: store.now().toISOString() }]);
           return json({ reponse: r });
         } finally {
@@ -672,10 +665,10 @@ export async function handle(env: ApiEnv, req: Request): Promise<Response> {
     return json({ ok: true });
   }
 
-  /* ── Supervision des coûts IA et santé du fournisseur (administration : aucun contenu client) ── */
+  /* ── Consommations IA passées et état du moteur (administration : aucun contenu client) ── */
   if (path === '/api/admin/ia' && m === 'GET') {
     if (user.role !== 'admin') return err(404, 'introuvable');
-    return json({ couts: env.assistant ? await env.assistant.finops.overview() : null, sante: env.aiHealth ? await env.aiHealth() : { configure: false }, modeles: env.assistant?.models ?? null });
+    return json({ couts: env.assistant ? await env.assistant.finops.overview() : null, sante: env.aiHealth ? await env.aiHealth() : { configure: false } });
   }
   if (path === '/api/admin/coupe-circuit') {
     if (user.role !== 'admin') return err(404, 'introuvable');

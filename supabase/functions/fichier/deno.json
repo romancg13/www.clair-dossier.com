@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@hyzyla/pdfium/inline": "npm:@hyzyla/pdfium@3.0.1/inline",
+    "pdf-lib": "npm:pdf-lib@1.17.1",
+    "fflate": "npm:fflate@0.8.3"
+  }
+}

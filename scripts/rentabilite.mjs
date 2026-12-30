@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Calculateur PRIVÉ de rentabilité (outil interne, rien de commercial n'est modifié).
+ * HISTORIQUE depuis le 30/12/2026 : chiffre l'ancien moteur externe, qui n'est plus appelé (moteur local, coût d'API nul).
  *
  *   node scripts/rentabilite.mjs            → tableau dans le terminal
  *   node scripts/rentabilite.mjs --md       → Markdown (docs/recette/RENTABILITE.md)

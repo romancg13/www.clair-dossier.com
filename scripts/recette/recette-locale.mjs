@@ -11,21 +11,18 @@
 //   - est relançable : les comptes fictifs « @recette.clairdossier.test » et
 //     leurs fichiers sont purgés puis recréés à chaque exécution ;
 //   - sert lui-même les fonctions Edge (`supabase functions serve`) avec des
-//     fichiers d'environnement écrits HORS dépôt, et les laisse servies en
-//     mode « sans clé » en sortant ;
-//   - n'emploie aucune clé Anthropic : le moteur est prouvé sans clé (503) puis
-//     branché sur un FAUX serveur local (ANTHROPIC_BASE_URL) — tout ce qui en
-//     dépend est étiqueté SIMULÉ, jamais VÉRIFIÉ.
+//     fichiers d'environnement écrits HORS dépôt, et les laisse servies en sortant ;
+//   - n'emploie AUCUN moteur d'IA et prouve qu'une instance hébergée ne peut rien
+//     transmettre : activation refusée, file vide, exécuteur sans travail.
 //
-// Sortie : une ligne par test « test → VÉRIFIÉ / ÉCHEC / SIMULÉ / BLOQUÉ »,
+// Sortie : une ligne par test « test → VÉRIFIÉ / ÉCHEC / BLOQUÉ »,
 // puis un récapitulatif. Code de sortie : 1 si au moins un ÉCHEC, sinon 0.
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ECHEANCE_SIMULEE, FAUX_MODELE, demarrerFauxAnthropic } from './lib/faux-anthropic.mjs';
 import { creerServiceFonctions, creerSql, ecartsAvecDepot, ecrireFichierEnv, gardeEnPlace, lireEnvironnement, poserGardeReseau, projetLocal, repertoireExecution } from './lib/pile-locale.mjs';
 
 const DEPOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -36,13 +33,10 @@ const NETTOYER = ARGS.includes('--nettoyer');
 
 const DOMAINE_COMPTES = 'recette.clairdossier.test';
 const BUCKET = 'documents';
-const CONDITIONS_IA = 'ia-2026-10'; // AI_TERMS_VERSION (src/components/dossier/AiPanel.tsx)
+const CONDITIONS_IA = 'ia-2026-10'; // anciennes conditions : ne doivent plus rien ouvrir
 const JETON_WORKER = 'jeton-recette-local';
 const DOMAINE_RECEPTION = 'recu.recette.test';
 const NB_IMPORT = 250;
-// Coût attendu d'un appel simulé : estimateCostCents(claude-opus-5-5, 1000, 500) = 1,29 centime.
-const COUT_APPEL = 1.29;
-
 // Grille attendue (migrations 20260917120000, 20261118120000, 20261118130000).
 const GRILLE = {
   'essentiel': { dossiers: 5, pages: 50, actions: 0, email: false },
@@ -86,7 +80,6 @@ async function test(section, nom, fn) {
   console.log(`[${String(lignes.length).padStart(2, '0')}] ${section} | ${nom} → ${statut} (${ms(duree)})${detail ? ` — ${detail}` : ''}`);
   return statut;
 }
-const simule = (detail) => ({ statut: 'SIMULÉ', detail });
 const bloque = (detail) => ({ statut: 'BLOQUÉ', detail });
 
 /* ── Aides « comme le site » ────────────────────────────────────────────── */
@@ -169,26 +162,10 @@ async function principal() {
   const service = createClient(API, env.SERVICE_ROLE_KEY, options);
   const anonyme = createClient(API, env.ANON_KEY, options);
   const execution = randomBytes(4).toString('hex');
-  const marqueurCron = path.join(repertoireExecution(), 'pg_cron.cree-par-recette');
   console.log(`Recette locale ClairDossier — pile ${API} (projet « ${projet} ») — exécution ${execution}\n`);
 
   const secretWebhook = `whsec_${randomBytes(24).toString('base64')}`;
-  const communs = { AI_WORKER_TOKEN: JETON_WORKER, AI_BUDGET_CENTS_PER_USER_MONTH: '100000', AI_BUDGET_CENTS_GLOBAL_MONTH: '1000000' };
-  const envSansCle = ecrireFichierEnv('fonctions-sans-cle.env', { ...communs, RESEND_INBOUND_WEBHOOK_SECRET: secretWebhook, RESEND_API_KEY: 're_recette_cle_fictive', INBOUND_EMAIL_DOMAIN: DOMAINE_RECEPTION }, WORKDIR);
-
-  const retirerCron = () => {
-    try {
-      if (sql("select count(*) from pg_extension where extname = 'pg_cron'") !== '1') return;
-      sql("select cron.unschedule(jobid) from cron.job where jobname = 'recette-locale-ai-worker'");
-      if (existsSync(marqueurCron)) {
-        sql("delete from vault.secrets where name = 'clairdossier_ai_worker_token'");
-        sql('drop extension pg_cron');
-        unlinkSync(marqueurCron);
-      }
-    } catch (e) {
-      console.warn(`(nettoyage pg_cron incomplet : ${e instanceof Error ? e.message.slice(0, 200) : e})`);
-    }
-  };
+  const envFonctions = ecrireFichierEnv('fonctions.env', { AI_WORKER_TOKEN: JETON_WORKER, RESEND_INBOUND_WEBHOOK_SECRET: secretWebhook, RESEND_API_KEY: 're_recette_cle_fictive', INBOUND_EMAIL_DOMAIN: DOMAINE_RECEPTION }, WORKDIR);
 
   const comptes = {}; // nom → { id, email, client }
   const purger = async () => {
@@ -223,7 +200,6 @@ async function principal() {
     return '7 fichiers identiques';
   });
   await test('0 Préparation', 'purge des exécutions précédentes (relançable)', async () => {
-    retirerCron();
     return purger();
   });
   await test('0 Préparation', 'schéma : 7 offres et grille conforme aux migrations', async () => {
@@ -237,7 +213,7 @@ async function principal() {
     }
     return Object.keys(GRILLE).join(', ');
   });
-  await test('0 Préparation', 'fonctions Edge servies localement (mode sans clé Anthropic)', async () => `prêtes en ${ms(await fonctions.servir(envSansCle))}`);
+  await test('0 Préparation', 'fonctions Edge servies localement (aucun moteur d’IA)', async () => `prêtes en ${ms(await fonctions.servir(envFonctions))}`);
 
   /* ── 1. Authentification ──────────────────────────────────────────────── */
   const creerCompte = async (nom) => {
@@ -485,7 +461,7 @@ async function principal() {
     return 'sans abonnement : aucune limite d’offre résolue (le moteur IA reste fermé : voir 4) ; anonyme refusé';
   });
 
-  /* ── 4a. Moteur IA : mise en file réelle, comportement sans clé ────────── */
+  /* ── 4. Instance hébergée : aucune analyse, aucun envoi ─────────────────── */
   let dossierIa = null;
   const piecesIa = [];
   const travaux = async (filtre = {}) => {
@@ -508,7 +484,7 @@ async function principal() {
       }
     }
   };
-  await test('4a IA sans clé', 'dossier non activé : un dépôt ne met rien en file (jamais lu)', async () => {
+  await test('4 IA fermée', 'un dépôt ne met rien en file (jamais lu)', async () => {
     await abonner(A.id, 'entrepreneur');
     const d = await creerDossier(A.client, A.id, 'Dossier fictif A — moteur IA');
     attendu(!d.error, erreur(d.error));
@@ -519,48 +495,37 @@ async function principal() {
     attendu((await travaux()).length === 0, 'travaux créés sans activation');
     return '3 pièces déposées (1 PDF de 2 pages, 2 textes), 0 travail en file';
   });
-  await test('4a IA sans clé', 'activation refusée : sans abonnement (SUBSCRIPTION_REQUIRED) et par un tiers (FORBIDDEN)', async () => {
+  await test('4 IA fermée', 'activation refusée pour tous : titulaire abonné, sans abonnement, tiers, anonyme', async () => {
     attendu(dossierIa, 'prérequis absent');
     const dB = await creerDossier(B.client, B.id, 'Dossier fictif B — sans abonnement');
     attendu(!dB.error, erreur(dB.error));
-    const sans = await B.client.rpc('enable_ai_processing', { p_dossier: dB.data.id, p_terms_version: CONDITIONS_IA });
-    attendu(sans.error && /SUBSCRIPTION_REQUIRED/.test(sans.error.message), `activation sans abonnement : ${erreur(sans.error) || 'acceptée'}`);
-    const tiers = await B.client.rpc('enable_ai_processing', { p_dossier: dossierIa, p_terms_version: CONDITIONS_IA });
-    attendu(tiers.error && /FORBIDDEN/.test(tiers.error.message), `activation par un tiers : ${erreur(tiers.error) || 'acceptée'}`);
-    const an = await anonyme.rpc('enable_ai_processing', { p_dossier: dossierIa, p_terms_version: CONDITIONS_IA });
-    attendu(an.error, 'activation anonyme acceptée');
-    return 'trois refus serveur';
-  });
-  await test('4a IA sans clé', 'mise en file réelle : activation par A (RPC du site) puis dépôt (déclencheur)', async () => {
-    attendu(dossierIa, 'prérequis absent');
-    const act = await A.client.rpc('enable_ai_processing', { p_dossier: dossierIa, p_terms_version: CONDITIONS_IA });
-    attendu(!act.error, erreur(act.error));
-    let t = await travaux();
-    attendu(t.filter((j) => j.kind === 'extract' && j.status === 'queued').length === 3 && t.filter((j) => j.kind === 'consolidate').length === 1, `file après activation : ${JSON.stringify(t.map((j) => [j.kind, j.status]))}`);
-    piecesIa.push(await deposer(A.client, A.id, dossierIa, 'courrier fictif 3.txt', texteFictif(3), 'text/plain'));
-    t = await travaux();
-    const conso = t.find((j) => j.kind === 'consolidate');
-    const delai = (new Date(conso.run_after).getTime() - Date.now()) / 1000;
-    attendu(t.filter((j) => j.kind === 'extract').length === 4 && t.length === 5, `file après dépôt : ${t.length} travaux`);
-    attendu(delai > 60 && delai <= 91, `temporisation de consolidation ${delai.toFixed(0)} s`);
-    const vus = await A.client.from('ai_jobs').select('id').eq('dossier_id', dossierIa);
-    const vusB = await B.client.from('ai_jobs').select('id').eq('dossier_id', dossierIa);
-    attendu(vus.data.length === 5 && vusB.data.length === 0, 'visibilité de la file incorrecte');
+    for (const [qui, client, dossier] of [['titulaire abonné', A.client, dossierIa], ['sans abonnement', B.client, dB.data.id], ['tiers', B.client, dossierIa], ['anonyme', anonyme, dossierIa]]) {
+      const r = await client.rpc('enable_ai_processing', { p_dossier: dossier, p_terms_version: CONDITIONS_IA });
+      attendu(r.error, `activation acceptée : ${qui}`);
+      if (qui === 'titulaire abonné') attendu(/ANALYSE_FERMEE/.test(r.error.message), `motif inattendu : ${erreur(r.error)}`);
+    }
     const forcer = await A.client.from('ai_jobs').insert({ dossier_id: dossierIa, user_id: A.id, kind: 'extract' });
     attendu(forcer.error, 'le titulaire peut écrire dans la file');
-    return `4 extractions + 1 consolidation (temporisée ${delai.toFixed(0)} s, réarmée au dépôt) ; file lisible par A seul, non inscriptible`;
+    attendu((await travaux()).length === 0, 'travaux créés malgré le refus');
+    return 'quatre refus serveur, file toujours vide et non inscriptible';
   });
-  await test('4a IA sans clé', 'worker sans jeton : 401 ; avec jeton mais SANS clé Anthropic : 503, rien réclamé', async () => {
+  await test('4 IA fermée', 'exécuteur : 401 sans jeton ; avec jeton, aucun travail ni résultat', async () => {
     attendu(dossierIa, 'prérequis absent');
     const sans = await appelerWorker(false);
     attendu(sans.status === 401, `sans jeton : HTTP ${sans.status}`);
     const avec = await appelerWorker(true);
-    attendu(avec.status === 503 && /ANTHROPIC_API_KEY absent/.test(avec.corps.error ?? ''), `avec jeton : HTTP ${avec.status} ${JSON.stringify(avec.corps)}`);
-    const t = await travaux();
-    attendu(t.length === 5 && t.every((j) => j.status === 'queued' && j.attempts === 0), 'file modifiée alors que le moteur est inactif');
-    const ext = await service.from('ai_extractions').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa);
-    attendu(ext.count === 0, 'extraction créée sans clé');
-    return `401 puis 503 « ${avec.corps.error} » ; 5 travaux toujours en file, 0 tentative, 0 extraction`;
+    attendu(avec.status === 503 || !avec.corps.processed, `avec jeton : HTTP ${avec.status} ${JSON.stringify(avec.corps)}`);
+    for (const table of ['ai_extractions', 'ai_analyses']) {
+      const r = await service.from(table).select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa);
+      attendu(r.count === 0, `résultat créé dans ${table}`);
+    }
+    return `401 puis HTTP ${avec.status}, aucun résultat`;
+  });
+  await test('4 IA fermée', 'B ne peut pas injecter une pièce dans le dossier de A', async () => {
+    attendu(dossierIa && piecesIa.length === 3, 'prérequis absent');
+    const ins = await B.client.from('dossier_documents').insert({ dossier_id: dossierIa, user_id: B.id, file_name: 'piece injectee par B.txt', file_path: piecesIa[1].chemin, kind: 'piece' });
+    attendu(ins.error, 'DÉFAUT RLS : B a inséré une pièce dans le dossier de A');
+    return `refusé (${erreur(ins.error)})`;
   });
 
   /* ── 5. E-mail entrant ─────────────────────────────────────────────────── */
@@ -646,62 +611,7 @@ async function principal() {
     return '200 sans détail, aucune ligne ajoutée';
   });
 
-  /* ── 4b. Moteur IA sur FAUX modèle (tout est SIMULÉ) ───────────────────── */
-  const faux = await demarrerFauxAnthropic(Number(process.env.RECETTE_PORT_FAUX_MODELE || 0));
-  const envFaux = ecrireFichierEnv('fonctions-faux-modele.env', { ...communs, ANTHROPIC_API_KEY: 'cle-fictive-recette-locale', ANTHROPIC_BASE_URL: `http://host.docker.internal:${faux.port}` }, WORKDIR);
-  let moteurPret = false;
-  await test('4b IA simulée', 'fonctions resservies avec ANTHROPIC_BASE_URL → faux serveur local', async () => {
-    const d = await fonctions.servir(envFaux);
-    moteurPret = true;
-    return simule(`prêtes en ${ms(d)} ; faux modèle sur le port ${faux.port} (aucune clé réelle)`);
-  });
-  const prerequisIa = () => attendu(moteurPret && dossierIa && piecesIa.length === 4, 'prérequis absent (moteur simulé ou dossier IA)');
-  await test('4b IA simulée', 'claim → extraction : 4 pièces lues, extractions sourcées enregistrées', async () => {
-    prerequisIa();
-    const debut = performance.now();
-    const r = await appelerWorker(true);
-    const duree = performance.now() - debut;
-    attendu(r.status === 200 && r.corps.processed === 4, `worker : HTTP ${r.status} ${JSON.stringify(r.corps)}`);
-    const { data: ext } = await service.from('ai_extractions').select('document_id,status,pages,model,input_tokens,output_tokens,cost_cents,data').eq('dossier_id', dossierIa);
-    attendu(ext.length === 4 && ext.every((e) => e.status === 'ok' && e.model === FAUX_MODELE && e.input_tokens === 1000 && e.output_tokens === 500 && Math.abs(Number(e.cost_cents) - COUT_APPEL) < 0.001), `extractions : ${JSON.stringify(ext.map((e) => [e.status, e.pages, e.cost_cents]))}`);
-    const pdf = ext.find((e) => e.document_id === piecesIa[0].id);
-    attendu(pdf.pages === 2 && ext.filter((e) => e.pages === null).length === 3, 'nombre de pages incorrect (PDF = 2, textes = null)');
-    attendu(ext.every((e) => Array.isArray(e.data?.verification?.evidence_problems) && e.data.verification.evidence_problems.length === 0), 'vérification des références non enregistrée');
-    const t = await travaux({ kind: 'extract' });
-    attendu(t.every((j) => j.status === 'done' && j.attempts === 1), 'travaux d’extraction non clos');
-    attendu(faux.journal.length === 4 && faux.journal.every((q) => q.nature === 'extraction' && q.outils === 0 && q.formatStructure), `requêtes reçues : ${JSON.stringify(faux.journal)}`);
-    attendu(faux.journal.some((q) => q.typesDeBlocs.includes('document')), 'le PDF n’a pas été transmis comme bloc document');
-    return simule(`4 extractions en ${ms(duree)} (${(4 / (duree / 1000)).toFixed(1)} pièces/s, faux modèle) ; requêtes du worker : format structuré, 0 outil exposé, PDF en bloc « document »`);
-  });
-  await test('4b IA simulée', 'compteurs : pages IA du mois = 5 (PDF 2 + 3 textes), coût = 4 appels', async () => {
-    prerequisIa();
-    const q = await A.client.rpc('get_my_ai_quota');
-    attendu(!q.error && q.data[0].pages_used === 5 && q.data[0].pages_limit === 150 && q.data[0].plan_id === 'entrepreneur', JSON.stringify(q.data));
-    const cout = await service.rpc('ai_month_cost_cents', { p_user: A.id });
-    attendu(Math.abs(Number(cout.data) - 4 * COUT_APPEL) < 0.001, `coût du mois ${cout.data}`);
-    return simule(`pages 5 / 150 ; coût ${Number(cout.data).toFixed(2)} centime(s)`);
-  });
-  let cronActif = false;
-  await test('4b IA simulée', 'déclenchement planifié : pg_cron + pg_net + Vault (navigateur fermé)', async () => {
-    prerequisIa();
-    try {
-      if (sql("select count(*) from pg_available_extensions where name in ('pg_cron','pg_net')") !== '2') throw new Bloque('pg_cron ou pg_net indisponible dans l’image locale');
-      if (sql("select count(*) from pg_extension where extname = 'pg_cron'") !== '1') {
-        writeFileSync(marqueurCron, execution);
-        sql('create extension pg_cron');
-      }
-      sql(`select vault.create_secret('${JETON_WORKER}', 'clairdossier_ai_worker_token') where not exists (select 1 from vault.secrets where name = 'clairdossier_ai_worker_token')`);
-      // Même requête que la migration 20261102120000 (§7), URL remplacée par la passerelle LOCALE.
-      sql(`select cron.schedule('recette-locale-ai-worker', '* * * * *', $cron$ select net.http_post(url := 'http://supabase_kong_${projet}:8000/functions/v1/ai-worker', headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ${env.ANON_KEY}', 'x-worker-token', coalesce((select decrypted_secret from vault.decrypted_secrets where name = 'clairdossier_ai_worker_token' limit 1), '')), body := '{"source":"pg_cron"}'::jsonb) $cron$)`);
-      cronActif = true;
-      return simule('tâche planifiée chaque minute vers la passerelle locale (jeton lu dans Vault) — effet constaté plus bas');
-    } catch (e) {
-      if (e instanceof Bloque) throw e;
-      throw new Bloque(`planification locale impossible : ${e instanceof Error ? e.message.slice(0, 200) : e}`);
-    }
-  });
-
-  /* ── 6. Import massif (pendant la temporisation de consolidation) ─────── */
+  /* ── 6. Import massif ─────── */
   let dossierImport = null;
   await test('6 Import massif', `${NB_IMPORT} fichiers fictifs déposés un à un (chemin du site : objet → présence → ligne)`, async () => {
     const d = await creerDossier(B.client, B.id, 'Dossier fictif B — import massif');
@@ -738,169 +648,11 @@ async function principal() {
     return `251ᵉ dépôt (même nom, même contenu) accepté : la détection de doublons n’existe que dans l’interface (duplicateWarning, packages/core) ; même chemin refusé (${erreur(memeChemin.error)}) ; doublon retiré`;
   });
 
-  /* ── 4b (suite). Consolidation, rendus, idempotence, publication ──────── */
-  let nbLivrables = 0;
-  await test('4b IA simulée', 'consolidation après temporisation → analyse révision 1 → rendus stockés (en attente de relecture)', async () => {
-    prerequisIa();
-    const debut = performance.now();
-    let via = cronActif ? 'pg_cron (aucun appel du script)' : 'appel direct (pg_cron indisponible)';
-    for (;;) {
-      const [conso] = await travaux({ kind: 'consolidate' });
-      if (conso.status === 'done') break;
-      attendu(conso.status !== 'failed', `consolidation en échec : ${conso.last_error}`);
-      const ecoule = performance.now() - debut;
-      attendu(ecoule < 330_000, `consolidation non terminée après ${ms(ecoule)} (statut ${conso.status})`);
-      const due = new Date(conso.run_after).getTime() <= Date.now();
-      if (due && (!cronActif || ecoule > 200_000)) {
-        if (cronActif) via = 'appel direct (pg_cron sans effet après 200 s)';
-        await appelerWorker(true);
-      } else await pause(3000);
-    }
-    const attente = performance.now() - debut;
-    const ticks = cronActif ? sql("select count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'recette-locale-ai-worker'") : '0';
-    retirerCron();
-    cronActif = false;
-    const { data: analyses } = await service.from('ai_analyses').select('revision,review_status,model,coverage,cost_cents,data').eq('dossier_id', dossierIa);
-    attendu(analyses.length === 1 && analyses[0].revision === 1 && analyses[0].review_status === 'pending', `analyses : ${JSON.stringify(analyses.map((a) => [a.revision, a.review_status]))}`);
-    const a = analyses[0];
-    attendu(a.coverage.total === 4 && a.coverage.extracted === 4 && a.coverage.complete === true && a.coverage.stripped_references === 1, `couverture : ${JSON.stringify(a.coverage)}`);
-    attendu(a.data.facts.some((f) => f.unverified === true) && a.data.events.length > 0, 'référence inventée non marquée ou chronologie vide');
-    const { data: docs } = await service.from('dossier_documents').select('id,file_name,file_path,size_bytes,review_status,ai_revision,generated_by').eq('dossier_id', dossierIa).eq('kind', 'deliverable');
-    const familles = new Set(docs.map((d) => d.file_name.replace(/-r\d+\.[a-z]+$/, '')));
-    attendu(familles.size === 6, `${familles.size} rendus distincts au lieu de 6 : ${[...familles].join(', ')}`);
-    attendu(docs.every((d) => d.review_status === 'pending' && d.ai_revision === 1 && d.generated_by === 'ai' && d.file_path.startsWith(`ai-review/${A.id}/${dossierIa}/`)), 'statut ou préfixe des livrables incorrect');
-    for (const d of docs) {
-      const f = await service.storage.from(BUCKET).download(d.file_path);
-      attendu(!f.error && (await f.data.arrayBuffer()).byteLength === Number(d.size_bytes), `objet ${d.file_name} absent ou de taille différente`);
-    }
-    nbLivrables = docs.length;
-    const vusA = await A.client.from('dossier_documents').select('id').eq('dossier_id', dossierIa).eq('kind', 'deliverable');
-    const analyseA = await A.client.from('ai_analyses').select('revision').eq('dossier_id', dossierIa);
-    const dlA = await A.client.storage.from(BUCKET).download(docs[0].file_path);
-    attendu(vusA.data.length === 0 && analyseA.data.length === 0 && dlA.error, 'le titulaire voit des résultats non relus');
-    const ev = await service.from('dossier_events').select('type').eq('dossier_id', dossierIa).eq('type', 'analyse_en_relecture');
-    attendu(ev.data.length === 1, 'événement analyse_en_relecture absent');
-    mesures.iaSimulee = { attente_consolidation_ms: Math.round(attente), declenchement: via, livrables: docs.length, executions_cron: Number(ticks) };
-    return simule(`déclenchée par ${via} après ${ms(attente)} (${ticks} exécution(s) cron) ; révision 1 « pending », couverture 4/4, 1 référence inventée retirée ; ${docs.length} fichiers (${[...familles].join(', ')}) présents dans Storage sous ai-review/, invisibles du titulaire`);
-  });
-  const compter = async () => {
-    const [ext, ana, liv, jobs] = await Promise.all([
-      service.from('ai_extractions').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa),
-      service.from('ai_analyses').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa),
-      service.from('dossier_documents').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa).eq('kind', 'deliverable'),
-      service.from('ai_jobs').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa),
-    ]);
-    return `${ext.count}/${ana.count}/${liv.count}/${jobs.count}`;
-  };
-  await test('4b IA simulée', 'idempotence : second passage du worker et réactivation sans effet', async () => {
-    prerequisIa();
-    attendu(nbLivrables > 0, 'prérequis absent (consolidation)');
-    const avant = await compter();
-    const appels = faux.journal.length;
-    const r = await appelerWorker(true);
-    attendu(r.status === 200 && r.corps.processed === 0, `second passage : ${JSON.stringify(r.corps)}`);
-    const react = await A.client.rpc('enable_ai_processing', { p_dossier: dossierIa, p_terms_version: CONDITIONS_IA });
-    attendu(!react.error, erreur(react.error));
-    const r2 = await appelerWorker(true);
-    attendu(r2.corps.processed === 0, 'travail créé par la réactivation');
-    attendu((await compter()) === avant && faux.journal.length === appels, `compteurs modifiés : ${avant} → ${await compter()}`);
-    attendu(appels === 5, `${appels} appels au modèle au lieu de 5 (4 extractions + 1 consolidation)`);
-    const cout = await service.rpc('ai_month_cost_cents', { p_user: A.id });
-    attendu(Math.abs(Number(cout.data) - 5 * COUT_APPEL) < 0.001, `coût du mois ${cout.data}`);
-    return simule(`0 travail traité, compteurs inchangés (extractions/analyses/livrables/travaux = ${avant}), 5 appels au modèle au total, coût ${Number(cout.data).toFixed(2)} centimes`);
-  });
-  await test('4b IA simulée', 'publication : approbation administrateur → fichiers déplacés, visibles de A seul, échéance créée', async () => {
-    prerequisIa();
-    attendu(nbLivrables > 0, 'prérequis absent (consolidation)');
-    const refus = await A.client.rpc('ai_approve_revision', { p_dossier: dossierIa, p_revision: 1 });
-    attendu(refus.error && /FORBIDDEN/.test(refus.error.message), 'le titulaire peut approuver sa propre révision');
-    const adm = await service.from('app_admins').insert({ user_id: ADMIN.id });
-    attendu(!adm.error, erreur(adm.error));
-    const ok = await ADMIN.client.rpc('ai_approve_revision', { p_dossier: dossierIa, p_revision: 1, p_note: 'recette locale' });
-    attendu(!ok.error, erreur(ok.error));
-    const r = await appelerWorker(true);
-    attendu(r.status === 200 && r.corps.processed === 1, `publication : ${JSON.stringify(r.corps)}`);
-    const { data: docs } = await A.client.from('dossier_documents').select('id,file_name,file_path,review_status').eq('dossier_id', dossierIa).eq('kind', 'deliverable');
-    attendu(docs.length === nbLivrables && docs.every((d) => d.review_status === 'approved' && d.file_path.startsWith(`${A.id}/${dossierIa}/`)), `${docs.length} livrables visibles de A`);
-    const pdf = docs.find((d) => d.file_name.endsWith('.pdf'));
-    const dl = await A.client.storage.from(BUCKET).download(pdf.file_path);
-    attendu(!dl.error && Buffer.from(await dl.data.arrayBuffer()).subarray(0, 5).toString() === '%PDF-', 'PDF publié illisible par A');
-    attendu((await listerObjets(service, `ai-review/${A.id}`)).length === 0, 'fichiers restés sous ai-review/');
-    const vusB = await B.client.from('dossier_documents').select('id').eq('dossier_id', dossierIa);
-    attendu(vusB.data.length === 0, 'B voit les livrables de A');
-    const ana = await A.client.from('ai_analyses').select('review_status').eq('dossier_id', dossierIa).single();
-    attendu(ana.data?.review_status === 'published', 'analyse non publiée');
-    const ech = await A.client.from('dossier_deadlines').select('title,due_date,ai_key').eq('dossier_id', dossierIa);
-    attendu(ech.data.length === 1 && ech.data[0].due_date === ECHEANCE_SIMULEE.date && ech.data[0].ai_key, `échéances : ${JSON.stringify(ech.data)}`);
-    const notif = await service.from('ai_notifications').select('status,revision').eq('dossier_id', dossierIa);
-    attendu(notif.data.length === 1 && notif.data[0].status === 'not_configured', `notification : ${JSON.stringify(notif.data)}`);
-    const encore = await appelerWorker(true);
-    attendu(encore.corps.processed === 0 && faux.journal.length === 5, 'second passage non neutre après publication');
-    const retire = await service.from('app_admins').delete().eq('user_id', ADMIN.id);
-    attendu(!retire.error, erreur(retire.error));
-    return simule(`${docs.length} livrables « approved » sous ${A.id.slice(0, 8)}…/, PDF relu par A, analyse « published », 1 échéance synchronisée, notification « not_configured » (aucun e-mail : pas de clé Resend), second passage neutre`);
-  });
-  await test('4b IA simulée', 'quota de pages atteint : extraction refusée par le serveur avant tout appel au modèle', async () => {
-    prerequisIa();
-    const der = await service.from('entitlement_overrides').insert({ user_id: A.id, mode: 'bonus', dossier_limit: 0, reason: 'recette locale — plafond de pages IA abaissé à la consommation', ai_pages_month: 5 });
-    attendu(!der.error, erreur(der.error));
-    const q0 = await A.client.rpc('get_my_ai_quota');
-    attendu(q0.data[0].pages_limit === 5 && q0.data[0].pages_used === 5, JSON.stringify(q0.data));
-    const appels = faux.journal.length;
-    const piece = await deposer(A.client, A.id, dossierIa, 'piece hors quota.pdf', await pdfFictif('Piece hors quota', 2), 'application/pdf');
-    const r = await appelerWorker(true);
-    attendu(r.status === 200 && r.corps.processed === 1, JSON.stringify(r.corps));
-    const [job] = await travaux({ document_id: piece.id });
-    attendu(job.status === 'failed' && /^BUDGET: pages IA/.test(job.last_error ?? ''), `travail : ${job.status} ${job.last_error}`);
-    const ext = await service.from('ai_extractions').select('id', { count: 'exact', head: true }).eq('document_id', piece.id);
-    const q1 = await A.client.rpc('get_my_ai_quota');
-    attendu(ext.count === 0 && q1.data[0].pages_used === 5 && faux.journal.length === appels, 'consommation ou appel au modèle malgré le refus');
-    const present = await A.client.storage.from(BUCKET).exists(piece.chemin);
-    attendu(present.data === true, 'pièce perdue');
-    return simule(`travail « failed » : ${job.last_error.slice(0, 70)}… ; 0 appel au modèle, pages 5/5 inchangées, pièce conservée`);
-  });
-  await test('4b IA simulée', 'B ne peut pas injecter une pièce dans la file IA du dossier de A', async () => {
-    prerequisIa();
-    // Ligne au nom de B, rattachée au dossier de A, pointant vers le fichier d'une pièce de A.
-    const ins = await B.client.from('dossier_documents').insert({ dossier_id: dossierIa, user_id: B.id, file_name: 'piece injectee par B.txt', file_path: piecesIa[1].chemin, kind: 'piece' }).select('id');
-    if (ins.error) return `refus : ${erreur(ins.error)}`;
-    const id = ins.data[0].id;
-    const constats = [];
-    try {
-      const [job] = await travaux({ document_id: id });
-      if (job) constats.push(`le déclencheur documents_ai_enqueue a créé un travail « ${job.kind} » au nom du titulaire A`);
-      const appels = faux.journal.length;
-      await appelerWorker(true);
-      const lu = await B.client.from('ai_extractions').select('status,dossier_id,data').eq('document_id', id).maybeSingle();
-      if (lu.data) constats.push(`le worker (clé de service) a lu le fichier de A désigné par B (${faux.journal.length - appels} appel au modèle) et B lit l’extraction « ${lu.data.status} » produite (contenu simulé ici) — sans abonnement ni quota, celui de A étant épuisé`);
-    } finally {
-      await service.from('dossier_documents').delete().eq('id', id);
-    }
-    throw new Error(`DÉFAUT RLS : B a inséré une pièce dans le dossier IA de A${constats.length ? ` ; ${constats.join(' ; ')}` : ''} — ligne, travail et extraction retirés après constat`);
-  });
-  await test('4b IA simulée', 'désactivation par A : travaux ouverts annulés, résultats conservés', async () => {
-    prerequisIa();
-    const des = await A.client.rpc('disable_ai_processing', { p_dossier: dossierIa });
-    attendu(!des.error, erreur(des.error));
-    const t = await travaux();
-    attendu(t.every((j) => !['queued', 'running'].includes(j.status)), 'travaux encore ouverts');
-    const r = await appelerWorker(true);
-    attendu(r.corps.processed === 0, 'travail traité après désactivation');
-    const liv = await A.client.from('dossier_documents').select('id', { count: 'exact', head: true }).eq('dossier_id', dossierIa).eq('kind', 'deliverable');
-    attendu(liv.count === nbLivrables, 'livrables perdus à la désactivation');
-    return simule(`${t.filter((j) => j.status === 'cancelled').length} travail(aux) annulé(s), ${liv.count} livrables conservés`);
-  });
-
   /* ── Fin ──────────────────────────────────────────────────────────────── */
-  retirerCron();
-  await faux.arreter();
-  await test('7 Remise en état', 'pg_cron local retiré, garde réseau en place, fonctions resservies sans clé', async () => {
+  await test('7 Remise en état', 'garde réseau en place, fonctions resservies', async () => {
     attendu(gardeEnPlace(sql), 'garde réseau absente en fin de recette');
-    attendu(sql("select count(*) from pg_extension where extname = 'pg_cron'") === '0' || !existsSync(marqueurCron), 'pg_cron créé par la recette encore présent');
-    const d = await fonctions.servir(envSansCle, { detacher: true });
-    const r = await appelerWorker(true);
-    attendu(r.status === 503, `moteur non revenu à l'état inactif : HTTP ${r.status}`);
-    return `fonctions resservies en ${ms(d)} (503 sans clé)${NETTOYER ? ` ; ${await purger()}` : ' ; données fictives conservées pour inspection (purgées à la prochaine exécution, ou --nettoyer)'}`;
+    const d = await fonctions.servir(envFonctions, { detacher: true });
+    return `fonctions resservies en ${ms(d)}${NETTOYER ? ` ; ${await purger()}` : ' ; données fictives conservées pour inspection (purgées à la prochaine exécution, ou --nettoyer)'}`;
   });
   return conclure(debutTotal);
 }
@@ -912,11 +664,11 @@ function conclure(debutTotal) {
   const parSection = {};
   for (const l of lignes) parSection[l.section] = (parSection[l.section] ?? 0) + l.duree_ms;
   console.log('\n── Récapitulatif ─────────────────────────────────────────────');
-  console.log(`${lignes.length} tests en ${ms(total)} : ${['VÉRIFIÉ', 'SIMULÉ', 'BLOQUÉ', 'ÉCHEC'].map((s) => `${compte[s] ?? 0} ${s}`).join(' · ')}`);
+  console.log(`${lignes.length} tests en ${ms(total)} : ${['VÉRIFIÉ', 'BLOQUÉ', 'ÉCHEC'].map((s) => `${compte[s] ?? 0} ${s}`).join(' · ')}`);
   for (const [s, d] of Object.entries(parSection)) console.log(`  ${s.padEnd(18)} ${ms(d)}`);
   for (const l of lignes.filter((x) => x.statut === 'ÉCHEC')) console.log(`  ÉCHEC — ${l.section} | ${l.test} : ${l.detail}`);
   if (SORTIE_JSON) {
-    writeFileSync(SORTIE_JSON, JSON.stringify({ date: new Date().toISOString(), duree_totale_ms: Math.round(total), compte, durees_par_section_ms: parSection, import_massif: mesures.importMassif ?? null, ia_simulee: mesures.iaSimulee ?? null, tests: [...lignes] }, null, 2));
+    writeFileSync(SORTIE_JSON, JSON.stringify({ date: new Date().toISOString(), duree_totale_ms: Math.round(total), compte, durees_par_section_ms: parSection, import_massif: mesures.importMassif ?? null, tests: [...lignes] }, null, 2));
     console.log(`Résultats détaillés : ${SORTIE_JSON}`);
   }
   process.exit((compte['ÉCHEC'] ?? 0) > 0 ? 1 : 0);

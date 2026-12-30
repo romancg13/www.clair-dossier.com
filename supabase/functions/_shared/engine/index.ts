@@ -4,7 +4,6 @@ export * from './reading.ts';
 export * from './text-rules.ts';
 export * from './rules.ts';
 export * from './verify.ts';
-export * from './anthropic.ts';
 export * from './ports.ts';
 export * from './runner.ts';
 export * from './cost.ts';

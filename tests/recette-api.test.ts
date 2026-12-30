@@ -1,7 +1,6 @@
-// API de recette : droits côté serveur, isolement, liens signés, paiement simulé, formulaire de dates, MCP.
+// API de recette : droits côté serveur, isolement, liens signés, paiement simulé, formulaire de dates, accès externe fermé.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { MemoryKv } from '../recette/server/kv.ts';
 import { RecetteStore } from '../recette/server/store.ts';
@@ -150,49 +149,30 @@ test('dates : formulaire PDF rempli, réouvert et réimporté → date corrigée
   assert.ok(d1.rendus.find((x: { cle: string }) => x.cle === 'dates').revision >= 1);
 });
 
-test('MCP : enregistrement, consentement, PKCE, lecture seule, révocation, isolement', async () => {
-  const { e, settle } = env();
-  const a = client(e), b = client(e);
+test('accès externe fermé : ni métadonnées, ni enregistrement, ni page « Autoriser », ni jeton, ni outil', async () => {
+  const { e } = env();
+  const a = client(e);
   await a.call('POST', '/api/demo/demarrer', { scenario: 'a' });
-  await b.call('POST', '/api/demo/demarrer', { scenario: 'b' });
-  const dA = (await (await a.call('GET', '/api/dossiers')).json()).dossiers[0].id;
-  await a.call('POST', `/api/dossiers/${dA}/pieces`, upload(['Courrier-bailleur-2026-10-12.pdf']));
-  await settle();
   const raw = (p: string, init: RequestInit = {}) => handle(e, new Request(`https://recette.test${p}`, init));
-  assert.equal((await raw('/mcp', { method: 'POST', body: '{}' })).status, 401);
-  assert.match((await raw('/mcp', { method: 'POST', body: '{}' })).headers.get('www-authenticate')!, /resource_metadata=/);
-  const reg = await (await raw('/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: 'Claude Code', redirect_uris: ['http://localhost:33418/callback'] }) })).json();
-  const verifier = 'v'.repeat(50);
-  const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const params = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://localhost:51000/callback', code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz', resource: 'http://127.0.0.1:9/mcp' });
-  const page = await raw(`/oauth/authorize?${params}`, { headers: { cookie: a.cookie } });
-  const csrf = /name="csrf" value="([a-f0-9]+)"/.exec(await page.text())![1];
-  params.set('csrf', csrf);
-  params.set('decision', 'autoriser');
-  const redir = await raw('/oauth/authorize', { method: 'POST', body: params.toString(), headers: { cookie: a.cookie, 'content-type': 'application/x-www-form-urlencoded' } });
-  const code = new URL(redir.headers.get('location')!).searchParams.get('code')!;
-  const bad = await raw('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: reg.client_id, redirect_uri: 'http://localhost:51000/callback', code_verifier: 'x'.repeat(50) }).toString() });
-  assert.equal(bad.status, 400, 'vérificateur PKCE faux refusé (et code consommé)');
-  // Nouveau code, bon vérificateur.
-  const page2 = await raw(`/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://localhost:51000/callback', code_challenge: challenge, code_challenge_method: 'S256' })}`, { headers: { cookie: a.cookie } });
-  const csrf2 = /name="csrf" value="([a-f0-9]+)"/.exec(await page2.text())![1];
-  const r2 = await raw('/oauth/authorize', { method: 'POST', body: new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://localhost:51000/callback', code_challenge: challenge, code_challenge_method: 'S256', csrf: csrf2, decision: 'autoriser' }).toString(), headers: { cookie: a.cookie } });
-  const code2 = new URL(r2.headers.get('location')!).searchParams.get('code')!;
-  const tok = await (await raw('/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: code2, client_id: reg.client_id, redirect_uri: 'http://localhost:51000/callback', code_verifier: verifier }).toString() })).json();
-  const rpc = async (method: string, params2: object = {}) => (await raw('/mcp', { method: 'POST', headers: { authorization: `Bearer ${tok.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params2 }) })).json();
-  assert.ok((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo);
-  const tools = (await rpc('tools/list')).result.tools;
-  assert.ok(tools.every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint));
-  const st = (await rpc('tools/call', { name: 'etat_dossier', arguments: { dossier_id: dA } })).result.structuredContent;
-  assert.equal(st.prochaine_action.label, 'Joindre le bail');
-  assert.ok(!JSON.stringify(st).includes('%PDF'), 'aucun contenu de pièce');
-  const dB = (await (await b.call('GET', '/api/dossiers')).json()).dossiers[0].id;
-  assert.equal((await rpc('tools/call', { name: 'etat_dossier', arguments: { dossier_id: dB } })).result.structuredContent.erreur, 'Dossier introuvable.');
-  // Retrait de l'accès depuis le compte : le jeton ne fonctionne plus.
-  const conns = (await (await a.call('GET', '/api/connexions')).json()).connexions;
-  assert.equal(conns.length, 1);
-  await a.call('DELETE', `/api/connexions/${conns[0].client_id}`);
-  assert.equal((await raw('/mcp', { method: 'POST', headers: { authorization: `Bearer ${tok.access_token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) })).status, 401);
+  const params = new URLSearchParams({ response_type: 'code', client_id: 'cd_x', redirect_uri: 'http://localhost:51000/callback', code_challenge: 'x', code_challenge_method: 'S256', decision: 'autoriser' });
+  const appels: [string, RequestInit?][] = [
+    ['/.well-known/oauth-protected-resource'], ['/.well-known/oauth-authorization-server'],
+    ['/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: 'IA fictive', redirect_uris: ['http://localhost:51000/callback'] }) }],
+    [`/oauth/authorize?${params}`, { headers: { cookie: a.cookie } }],
+    ['/oauth/authorize', { method: 'POST', body: params.toString(), headers: { cookie: a.cookie } }],
+    ['/oauth/token', { method: 'POST', body: 'grant_type=refresh_token' }],
+    ['/mcp', { method: 'POST', body: '{}' }], ['/mcp'],
+  ];
+  for (const [p, init] of appels) {
+    const r = await raw(p, init);
+    assert.equal(r.status, 410, p);
+    assert.equal(r.headers.get('location'), null, p);
+    assert.equal(r.headers.get('www-authenticate'), null, 'aucune invitation à s’authentifier');
+    const t = await r.text();
+    assert.equal(JSON.parse(t).error, 'acces_externe_ferme', p);
+    assert.doesNotMatch(t, /<form/);
+  }
+  assert.deepEqual(await e.store.kv.list('oauth/'), [], 'aucun client, lien ni jeton créé');
 });
 
 test('LinkedIn : 3 publications à des dates futures exactes, jour et heure d’été vérifiés', () => {

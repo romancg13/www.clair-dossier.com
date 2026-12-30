@@ -2,7 +2,7 @@
 import { createRenderer } from '../../supabase/functions/_shared/rendus/index.ts';
 import type { EngineConfig } from '../../supabase/functions/_shared/engine/ports.ts';
 import type { EngineDeps } from '../../supabase/functions/_shared/engine/runner.ts';
-import type { ModelProvider } from '../../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../../supabase/functions/_shared/engine/ports.ts';
 import { loadAssets } from './assets.ts';
 import { pdfText } from './pdf-text.ts';
 import type { RecetteStore } from './store.ts';

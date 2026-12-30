@@ -1,12 +1,9 @@
-// ClairDossier Intelligence côté serveur (recette) : le modèle PROPOSE des appels
-// d'outils, le serveur les contrôle et les exécute (registre fermé de
-// supabase/functions/_shared/intelligence/core.ts). Garanties :
-//  - identité, propriété du dossier et abonnement vérifiés par la route AVANT d'arriver ici ;
-//  - coût maximal RÉSERVÉ atomiquement avant chaque appel au modèle, usage réel
-//    réconcilié après ; plafond global dur (2 USD par défaut) + plafond par compte ;
-//  - sources, fichiers et actions à confirmer viennent des RÉSULTATS d'outils,
-//    jamais du texte du modèle ; le contenu du dossier est une donnée, pas une consigne ;
-//  - sans modèle, clé invalide ou budget atteint : repli sur les règles, annoncé.
+// Assistant de la recette : réponses par RÈGLES seulement (registre fermé de
+// supabase/functions/_shared/intelligence/core.ts). Aucun moteur n'est installé sur la
+// recette, et aucune IA externe ne peut être appelée. Ce module garde :
+//  - l'adaptation de la vue publiée au contexte de l'assistant ;
+//  - le registre des consommations passées (consultation) ;
+//  - l'historique privé des conversations et les préférences du titulaire.
 import type { AnalysisData, DeliverableKey } from '../../supabase/functions/_shared/analysis-model.ts';
 import type { AttentionItem, AttentionResult } from '../../supabase/functions/_shared/attention.ts';
 import type { Context, Rights } from '../../supabase/functions/_shared/intelligence/core.ts';
@@ -55,15 +52,22 @@ export function viewToContext(view: RenduView, o: { rights: Rights; available: D
   return { title: view.dossier.title, today, analysis, pieces: view.pieces.map((p) => ({ id: p.id, file_name: p.name })), attention, available: o.available, processing: o.processing ?? null, rights: o.rights };
 }
 
-/* ── Choix du modèle, coût, boucle : module partagé avec la production (Deno) ── */
+/* ── Consommations passées (stockage Blob) ── */
 
-export { DEFAULT_MODELS, REPLI, SYSTEM, answer, costMicroUsd, qualify, type AssistantReply, type LedgerEntry, type ModelMap, type Tier } from '../../supabase/functions/_shared/intelligence/assistant-model.ts';
-import type { AssistantDeps as SharedDeps, AssistantFinops, LedgerEntry } from '../../supabase/functions/_shared/intelligence/assistant-model.ts';
-
-/** Dépendances de la recette : comptabilité Blob avec ses vues de supervision (paliers, compte, vue d'ensemble). */
-export type AssistantDeps = SharedDeps & { finops: Finops };
-
-/* ── FinOps (recette : stockage Blob) : réservation avant appel, réconciliation après ── */
+export interface LedgerEntry {
+  at: string;
+  user_id: string;
+  feature: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  estimated_micro_usd: number;
+  actual_micro_usd: number;
+  duration_ms: number;
+  status: 'ok' | 'erreur' | 'refus';
+}
 
 const MICRO = 1_000_000; // micro-dollars
 const month = (d: Date) => d.toISOString().slice(0, 7);
@@ -74,7 +78,7 @@ export interface Budget {
   perUserUsd: number;
 }
 type Pot = { reserved: number; spent: number };
-export class Finops implements AssistantFinops {
+export class Finops {
   constructor(
     private readonly kv: Kv,
     private readonly now: () => Date,

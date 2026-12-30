@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stack } from './helpers/recette.ts';
 import type { RenduView } from '../supabase/functions/_shared/rendus/index.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 import { rulesProvider } from '../supabase/functions/_shared/engine/runner.ts';
 
 const INITIAL = ['Courrier-bailleur-2026-10-12.pdf', 'Avis-echeance-T4-2026.pdf', 'Releve-charges-2025.xlsx', 'Courriel-2026-10-20.eml'];
@@ -112,7 +112,7 @@ test('deux exécuteurs simultanés : chaque travail une seule fois, une seule r�
 
 test('service IA mal configuré : scan mis en attente (pas « redéposez »), texte lu par les règles', async () => {
   const down: ModelProvider = {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: true,
     extract: async () => ({ ok: false, kind: 'unavailable', message: 'fournisseur indisponible (401 authentication_error)', retryable: false }),
     consolidate: (i, b) => rulesProvider.consolidate(i, b),
@@ -133,7 +133,7 @@ test('service IA mal configuré : scan mis en attente (pas « redéposez »), te
 test('panne du fournisseur puis reprise : pas de double notification ; budget dépassé = pause sans échec', async () => {
   let calls = 0;
   const flaky: ModelProvider = {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: false,
     async extract(p, f, b) {
       calls++;

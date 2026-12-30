@@ -3,16 +3,14 @@
  *
  *   npm run ia:evaluation                 → lecture par règles (aucun appel de modèle, coût nul)
  *   npm run ia:evaluation -- --json       → résultat brut
- *   ANTHROPIC_API_KEY=… npm run ia:evaluation -- --modele claude-sonnet-5-5 --budget-centimes 20
- *                                         → même corpus lu par un modèle, plafonné (appel PAYANT, jamais lancé par les tests)
  *
- * À quoi ça sert : avant de changer de modèle, de consignes ou de règles, comparer exactitude, citations,
+ * À quoi ça sert : avant de changer de consignes ou de règles, comparer exactitude, citations,
  * faux positifs, durée et coût avec la référence (`tests/evaluation-moteur.test.ts` échoue si le score baisse).
  * Tout se passe en mémoire : aucune base, aucun stockage distant, aucune donnée réelle.
  */
 import { stack } from '../tests/helpers/recette.ts';
 import type { RenduView } from '../supabase/functions/_shared/rendus/view.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 
 export const CORPUS = ['Avis-echeance-T4-2026.pdf', 'Bail-commercial-2021.pdf', 'Courrier-bailleur-2026-10-12.pdf', 'Courriel-2026-10-20.eml', 'Releve-charges-2025.xlsx', 'Bail signé (copie).pdf', 'Consigne-piegee.txt'];
 
@@ -84,21 +82,7 @@ export async function evaluer(o: { ai?: ModelProvider | null; mode?: string; bud
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const arg = (k: string) => {
-    const i = process.argv.indexOf(k);
-    return i > -1 ? process.argv[i + 1] : undefined;
-  };
-  const modele = arg('--modele');
-  let ai: ModelProvider | null = null;
-  if (modele) {
-    if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY absente : évaluation par modèle impossible (aucun appel lancé).');
-    const budget = Number(arg('--budget-centimes'));
-    if (!(budget > 0 && budget <= 100)) throw new Error('--budget-centimes obligatoire (1 à 100) pour tout appel payant.');
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    const { createAnthropicProvider } = await import('../supabase/functions/_shared/engine/anthropic.ts');
-    ai = createAnthropicProvider({ client: new Anthropic({ maxRetries: 1 }), modelExtract: modele, modelConsolidate: modele } as Parameters<typeof createAnthropicProvider>[0]);
-  }
-  const r = await evaluer({ ai, mode: modele ?? 'regles', budgetCentimes: Number(arg('--budget-centimes')) || undefined });
+  const r = await evaluer();
   if (process.argv.includes('--json')) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`Évaluation du moteur — ${r.mode} — ${r.pieces} pièces fictives`);

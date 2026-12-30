@@ -14,7 +14,6 @@
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "ia:commission": "node scripts/mise-en-service-supabase.mjs --ia-seulement",
     "ia:corpus": "node --import tsx scripts/ia-corpus-test.ts",
     "ia:evaluation": "tsx scripts/ia-evaluation.ts",
     "recette:vercel": "node scripts/recette/vercel-build.mjs",
@@ -36,7 +35,7 @@
     "three": "^0.186.0"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "1.1.0",
+    "@hyzyla/pdfium": "3.0.1",
     "@pdf-lib/fontkit": "1.1.1",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",

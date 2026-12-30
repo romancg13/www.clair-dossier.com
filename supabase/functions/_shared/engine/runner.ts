@@ -9,8 +9,7 @@ import { costCents } from './cost.ts';
 import { preparePiece, type PreparedPiece, type ReadingCaps } from './reading.ts';
 import { consolidateByRules, extractByRules, type ConsolidationInput } from './rules.ts';
 import { guardAnalysis, verifyExtraction, type StoredExtraction } from './verify.ts';
-import type { ModelProvider, ModelResult } from './anthropic.ts';
-import type { AnalysisData3, AnalysisRec, BudgetScope, CoverageRec, DossierState, EngineConfig, EngineStore, ExtractionRec, Job, OutFileLite, PieceRec } from './ports.ts';
+import type { AnalysisData3, AnalysisRec, BudgetScope, CoverageRec, DossierState, EngineConfig, EngineStore, ExtractionRec, Job, ModelProvider, ModelResult, OutFileLite, PieceRec } from './ports.ts';
 import { SCHEMA_VERSION, type AnalysisOutput, type ExtractionOutput } from './schemas.ts';
 
 export interface RenderInput {

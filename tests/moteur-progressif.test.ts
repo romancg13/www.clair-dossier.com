@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stack } from './helpers/recette.ts';
 import { drain, rulesProvider } from '../supabase/functions/_shared/engine/runner.ts';
-import type { ModelProvider } from '../supabase/functions/_shared/engine/anthropic.ts';
+import type { ModelProvider } from '../supabase/functions/_shared/engine/ports.ts';
 
 const LOT = '11111111-1111-4111-8111-111111111111';
 function ia() {
   const appels = { extract: [] as string[], consolidate: 0 };
   const provider: ModelProvider = {
-    name: 'anthropic',
+    name: 'local',
     canReadImages: true,
     async extract(p, f, b) {
       appels.extract.push(f);
@@ -58,7 +58,7 @@ test('premiers résultats publiés sans aucun appel IA, puis remplacés par l’
   assert.equal(appels.consolidate, 1, 'une seule synthèse payante');
   const final = (await s.store.lastAnalysis('d'))!;
   assert.equal(final.revision, 2);
-  assert.equal(final.provider, 'anthropic');
+  assert.equal(final.provider, 'local');
   assert.ok(!final.coverage.provisional);
   assert.equal(final.coverage.complete, true);
   assert.ok(!final.data.attention_points.some((x) => /Premiers résultats/.test(x)));
@@ -76,7 +76,7 @@ test('une synthèse IA déjà publiée n’est jamais remplacée par des premier
     await drain(s.deps, 60_000, 50);
     s.clock.advance(3_000);
   }
-  assert.equal((await s.store.lastAnalysis('d'))!.provider, 'anthropic');
+  assert.equal((await s.store.lastAnalysis('d'))!.provider, 'local');
   const rev = (await s.store.lastAnalysis('d'))!.revision;
   await s.depose('d', 'a', LOT, FICHIERS.slice(2));
   await drain(s.deps, 60_000, 50); // horloge figée : la nouvelle pièce n'a que sa lecture par règles
@@ -88,7 +88,7 @@ test('une synthèse IA déjà publiée n’est jamais remplacée par des premier
   }
   const fin = (await s.store.lastAnalysis('d'))!;
   assert.equal(fin.revision, rev + 1);
-  assert.equal(fin.provider, 'anthropic');
+  assert.equal(fin.provider, 'local');
   assert.equal(appels.extract.length, 3);
   assert.equal(appels.consolidate, 2);
 });
@@ -118,7 +118,7 @@ test('lectures IA menées de front (concurrence 3) : toujours un seul appel par 
   assert.deepEqual([...appels.extract].sort(), [...FICHIERS].sort());
   assert.equal(appels.consolidate, 1);
   const fin = (await s.store.lastAnalysis('d'))!;
-  assert.equal(fin.provider, 'anthropic');
+  assert.equal(fin.provider, 'local');
   assert.equal(fin.coverage.complete, true);
   assert.equal((await s.store.mailbox('a')).length, 1);
 });
