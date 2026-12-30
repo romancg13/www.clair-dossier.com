@@ -4,13 +4,13 @@ description: "Ce que l'IA peut et ne doit pas faire dans le droit : synthèses, 
 date: 2026-05-02
 author: Rédaction ClairDossier
 category: IA et droit
-readMinutes: 5
+readMinutes: 6
 url: https://www.clair-dossier.com/blog/ia-droit/
 ---
 
 # L'IA dans le droit : assistante de préparation, pas substitut
 
-*Publié le 2 mai 2026 — 5 min de lecture — catégorie : IA et droit*
+*Publié le 2 mai 2026 — 6 min de lecture — catégorie : IA et droit*
 
 **Résumé.** L'IA générative bouleverse les métiers du droit, mais une frontière reste non négociable : l'IA prépare le travail du professionnel — elle ne le remplace pas. Voici où l'IA est utile, où elle est dangereuse, et pourquoi cette frontière protège autant les avocats que leurs clients.
 
@@ -58,7 +58,7 @@ L'IA peut préparer une trame de plaidoirie, suggérer une stratégie de négoci
 
 Nous avons formalisé cette frontière en interne sous une forme courte : « l'outil prépare, le professionnel décide ». Elle guide la conception de ClairDossier : les fonctions d'assistance envisagées sont pensées pour préparer le travail du professionnel, jamais pour délivrer un conseil juridique au client.
 
-Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Les pièces ne sont lues et analysées automatiquement que si l'utilisateur l'a expressément accepté ; les documents produits sont signalés comme générés par une IA et restent à vérifier.
+Concrètement, aujourd'hui, ClairDossier rassemble les pièces, les informations et les échéances que l'utilisateur renseigne, présente un récapitulatif relu avant validation, et ne transmet rien sans son accord explicite. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. L'analyse automatique se fait seulement dans une installation sur les serveurs du client, par un moteur local ; les documents produits sont signalés comme générés par une IA et restent à vérifier.
 
 > « L'IA augmente la capacité de l'avocat. Elle n'augmente pas son habilitation. Cette distinction est la base de toute legaltech éthique. »
 

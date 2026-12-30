@@ -121,7 +121,7 @@ test('PERF-DB-01 : aucune interrogation onglet caché, relance au retour ; RPC d
   assert.equal(panneau.match(/setInterval\(/g)?.length, 1, 'une seule interrogation périodique');
   const load = panneau.slice(panneau.indexOf('const load = useCallback'), panneau.indexOf('}, [dossierId, isAdmin]);'));
   const tous = load.slice(load.indexOf('await Promise.all(['));
-  assert.match(tous.slice(0, tous.indexOf(']);')), /rpc\("my_ai_account"\)[\s\S]*rpc\("get_my_ai_quota"\)/);
+  assert.match(tous.slice(0, tous.indexOf(']);')), /lireAnalyse\([\s\S]*rpc\("get_my_ai_quota"\)/);
   assert.equal(load.match(/await supabase\.rpc\(/g), null, 'plus aucun RPC attendu en série');
   assert.match(panneau, /select\("id,kind,status,last_error,updated_at,document_id"\)/);
 });
@@ -169,5 +169,5 @@ test('PERF-UI-01 : interrogation sans nouveauté → état conservé à l’iden
   assert.match(panneau, /select\(leger \? "revision,created_at,cost_cents,coverage" : "revision,created_at,cost_cents,coverage,data"\)/);
   assert.match(panneau, /select\("data"\)\.eq\("dossier_id", dossierId\)\.eq\("revision", entete\.revision\)/);
   assert.match(panneau, /const leger = suivi\.current\?\.dossier === dossierId && suivi\.current\.enCours;/, 'premier chargement et dossier au repos : lecture complète en un seul aller-retour');
-  for (const etat of ['Settings', 'Extractions', 'Jobs', 'Analysis', 'Overrides', 'Account', 'Quota']) assert.match(panneau, new RegExp(`set${etat}\\(garder[(<]`), etat);
+  for (const etat of ['Extractions', 'Jobs', 'Analysis', 'Overrides', 'Moteur', 'Quota']) assert.match(panneau, new RegExp(`set${etat}\\(garder[(<]`), etat);
 });

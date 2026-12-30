@@ -1,7 +1,7 @@
 ---
 title: "Sécurité & centre de confiance ClairDossier"
 description: "Sous-traitants nommés, localisation et durées de conservation, secret professionnel, continuité, DPA sur demande, journal daté des changements de sécurité."
-lastUpdate: 2026-09-18
+lastUpdate: 2026-12-30
 url: https://www.clair-dossier.com/securite/
 ---
 
@@ -9,15 +9,59 @@ url: https://www.clair-dossier.com/securite/
 
 Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, isolation par utilisateur, sous-traitants nommés, durées de conservation et journal des changements. Ce que nous ne pouvons pas encore prouver est marqué « À CONFIRMER » — jamais maquillé.
 
-*Dernière mise à jour : 2026-09-18*
+*Dernière mise à jour : 2026-12-30*
 
 ## Ce qui est en place
 
 - Connexion chiffrée (HTTPS) entre le navigateur et l'application ; données chiffrées au repos côté hébergeur.
 - Isolation des données par utilisateur appliquée en base (Row Level Security) — y compris pour le stockage des pièces (bucket privé, liens signés temporaires).
-- Accès à l'espace par authentification (compte confirmé par e-mail) ; consultation support limitée à un administrateur unique.
-- Aucune lecture, extraction ou analyse automatique des documents déposés sans votre acceptation expresse — engagement contractuel (CGV, art. 6).
-- Transmission d'un dossier uniquement sur action explicite de l'utilisateur (e-mail ou WhatsApp).
+- Accès à l'espace par authentification (compte confirmé par e-mail).
+- Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique.
+- Aucun envoi d'un dossier à un tiers par le service : l'utilisateur le transmet lui-même.
+
+## La confidentialité de vos données
+
+### Stockage et analyse
+
+**Offre hébergée**
+
+- Vos dossiers et vos pièces sont conservés chez Supabase, à Francfort (Union européenne), dans un stockage privé.
+- Depuis le 30 décembre 2026, aucune pièce n’est envoyée à une intelligence artificielle externe. Aucune nouvelle analyse automatique n’est lancée.
+- Vos dossiers, vos pièces et les résultats déjà produits restent accessibles.
+
+**Installation sur les serveurs du client**
+
+- Les dossiers et les pièces sont conservés sur les serveurs du client. L’analyse y est faite par un moteur local.
+- Si ce moteur n’est pas disponible, l’application affiche « Analyse locale indisponible ». Rien n’est envoyé ailleurs.
+- Chaque résultat cite ses sources, signale ce qui est incertain et reste à vérifier par une personne.
+- La distribution est installable. Sa mise en service se décide au cas par cas.
+
+### Droits d’accès
+
+**Offre hébergée**
+
+- Chaque compte client ne voit que ses propres dossiers. La base de données l’impose, y compris pour les pièces.
+- Les équipes et les droits par dossier sont en préparation.
+
+**Installation sur les serveurs du client**
+
+- Le client crée ses équipes et accorde les droits dossier par dossier : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer.
+- Sans droit accordé, l’accès est refusé.
+- Un journal enregistre les accès, sans le contenu des pièces.
+
+### Assistance
+
+**Offre hébergée**
+
+- Les comptes d’administration désignés par ClairDossier peuvent techniquement consulter vos dossiers et vos pièces pour vous aider.
+- Ces consultations ne sont pas encore enregistrées une par une et vous ne pouvez pas encore en voir la liste.
+- L’autorisation d’assistance temporaire, donnée par vous, est en préparation.
+
+**Installation sur les serveurs du client**
+
+- Par défaut, l’assistance ne voit aucun dossier.
+- Un responsable du client peut autoriser une personne nommée, pour un motif, des dossiers choisis et une durée limitée. Il peut retirer cet accès à tout moment.
+- Chaque ouverture est inscrite au journal du client.
 
 ## Sous-traitants
 
@@ -28,14 +72,6 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - **Localisation** : Union européenne — Francfort, Allemagne (région eu-central-1), vérifiée le 28/11/2026.
 - **Conservation** : Durée du contrat, puis délais de la politique de confidentialité (comptes : 12 mois après résiliation).
 - **DPA** : Accord de traitement des données Supabase, public (supabase.com/legal/dpa) et intégré aux conditions du service.
-
-### Anthropic
-
-- **Finalité** : Analyse automatique des pièces et assistant, uniquement pour les comptes qui l’ont acceptée (CGV, art. 6).
-- **Données** : Contenu des pièces analysées et extraits utiles aux questions posées à l’assistant. Aucune donnée de compte ni de paiement.
-- **Localisation** : États-Unis ; transfert encadré par les clauses contractuelles types de la Commission européenne.
-- **Conservation** : Suppression sous 30 jours par Anthropic, sauf exceptions prévues par ses conditions ; pas d’entraînement de modèles sur ces données (engagements publics d’Anthropic, consultés le 28/11/2026).
-- **DPA** : Accord de traitement des données Anthropic (public, anthropic.com/legal/data-processing-addendum).
 
 ### Stripe Payments Europe Ltd
 
@@ -77,6 +113,10 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 - **Conservation** : Selon vos réglages WhatsApp.
 - **DPA** : Sans objet (canal externe choisi par vous).
 
+### Traitement passé
+
+Anthropic (États-Unis) ne reçoit plus aucune donnée depuis le 30 décembre 2026. Auparavant, il analysait les pièces des seuls comptes qui l’avaient accepté (CGV, article 6), sous clauses contractuelles types de la Commission européenne. D’après ses engagements publics, consultés le 28/11/2026, il supprime ces données sous 30 jours, sauf exceptions prévues par ses conditions, et ne s’en sert pas pour entraîner ses modèles.
+
 ## Durées de conservation (politique publiée)
 
 - **Données de compte** : Durée du contrat, puis 12 mois après résiliation.
@@ -86,7 +126,7 @@ Ce centre de confiance expose ce que nous faisons concrètement : chiffrement, i
 
 ## Secret professionnel
 
-Aucune lecture automatique des pièces sans acceptation expresse du titulaire du compte (CGV, art. 6) ; l'analyse, lorsqu'elle est acceptée, est confiée à un sous-traitant d'intelligence artificielle (Anthropic, États-Unis) : il appartient au professionnel soumis au secret d'apprécier s'il peut l'activer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique. Accès support limité à un administrateur unique et identifié.
+Dans l'offre hébergée, les pièces sont conservées chez un prestataire et l'administration peut techniquement les consulter : il appartient au professionnel soumis au secret d'apprécier s'il peut les y déposer. Cloisonnement entre comptes appliqué en base, pas seulement dans l'interface. Rien ne sort de l'espace d'un utilisateur sans son action explicite ; le professionnel destinataire, choisi par l'utilisateur, reste responsable de son propre cadre déontologique.
 
 ## Sauvegarde, restauration & incident
 
@@ -100,6 +140,7 @@ Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@ic
 
 ## Journal des changements de sécurité
 
+- **2026-12-30** — Envoi de pièces vers une intelligence artificielle externe supprimé : dans l’offre hébergée, la base refuse toute nouvelle analyse. Les acceptations passées et les résultats déjà produits sont conservés. Équipes, droits par dossier, journal des accès et autorisation d’assistance temporaire : inclus dans l’installation sur site, en préparation pour l’offre hébergée.
 - **2026-09-18** — Tests SQL de cloisonnement entre comptes rejoués hors production sur l’ensemble des migrations du dépôt ; le relevé daté alimente les indicateurs de cette page.
 - **2026-08-30** — Pré-rendu des pages publiques. En-têtes HTTP renforcés (HSTS, CSP stricte, nosniff, anti-framing) préparés pour une cible d’hébergement alternative, non active sur le domaine à ce jour. Capture des demandes de contact conçue (table verrouillée sans accès public direct, écriture par fonction serveur validée, limitation de débit par hachés salés) : écrite, non activée en production.
 - **2026-08-23** — Baseline de sécurité et matrice de non-régression établies (inventaire complet du code, des accès et des flux Stripe/Supabase).
@@ -109,7 +150,9 @@ Le DPA s'obtient sans formulaire : demande par e-mail à contact.clairdossier@ic
 ## En attente de vérification (affiché tel quel)
 
 - À CONFIRMER : DPA ClairDossier téléchargeable directement depuis cette page (aujourd’hui : envoyé par e-mail sur simple demande).
-- À CONFIRMER : Analyse d’impact (AIPD) de l’analyse automatique : projet rédigé, conclusion à signer.
+- À CONFIRMER : Analyse d’impact (AIPD) : projet à reprendre pour le moteur local et l’installation chez le client, conclusion à signer.
+- À CONFIRMER : Offre hébergée : consultations des dossiers par l’administration non enregistrées une par une, connexion d’administration sans second facteur.
+- À CONFIRMER : CGV, article 6, et politique de confidentialité : révision en préparation après la fin des envois vers une IA externe.
 - À CONFIRMER : Procédure d’incident rédigée et publiée (l’engagement réglementaire s’applique déjà — voir Continuité).
 - À CONFIRMER : Test de restauration des sauvegardes : à réaliser puis dater ici.
 - À CONFIRMER : Encadrement des transferts hors Union européenne (Resend) : mécanisme à confirmer puis afficher.

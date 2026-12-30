@@ -65,7 +65,7 @@ function initial(s: Scenario): State {
     case "cree":
       return { ...base, enabled: false, read: 0, revision: 0, journal: j(`Dossier créé — ${DEMO_PIECES.length} pièces déposées`) };
     case "traitement":
-      return { ...base, read: 0, revision: 0, journal: j("Traitement automatique activé — conditions ia-2026-10") };
+      return { ...base, read: 0, revision: 0, journal: j("Lecture des pièces commencée") };
     case "partiel":
       return { ...base, partial: true, pieces: [...DEMO_PIECES, DEMO_UNSUPPORTED, DEMO_FAILED], read: DEMO_PIECES.length + 2, journal: j("Documents disponibles — révision 1 (analyse partielle)") };
     case "volumineux":
@@ -225,7 +225,6 @@ export function DemoDossier() {
       journal: [{ at: now(), label: "Pièce ajoutée — actualisation des documents" }, ...v.journal],
     }));
   const toggleClosed = () => setS((v) => ({ ...v, closed: !v.closed, journal: [{ at: now(), label: v.closed ? "Dossier rouvert" : "Dossier clôturé" }, ...v.journal] }));
-  const activate = () => setS((v) => ({ ...v, enabled: true, journal: [{ at: now(), label: "Traitement automatique activé — conditions ia-2026-10" }, ...v.journal] }));
   const saveOverride = useCallback(async (eventKey: string, change: { retained_date: string | null; hidden: boolean; reason: string }) => {
     setS((v) => ({
       ...v,
@@ -286,7 +285,7 @@ export function DemoDossier() {
           <DeliverablesGrid
             files={deliverableFiles}
             caption={s.revision ? `Six documents · révision ${s.revision}${generating ? " · préparation en cours…" : ""}` : null}
-            emptyLabel={processing ? "En préparation…" : s.enabled ? "Pas encore disponibles." : "Activez le traitement pour générer vos documents."}
+            emptyLabel={processing ? "En préparation…" : s.enabled ? "Pas encore disponibles." : "Pas encore disponibles : la lecture n'a pas commencé."}
             busy={generating}
             onDownloadAll={downloadAll}
             actions={
@@ -334,11 +333,6 @@ export function DemoDossier() {
           </div>
         </nav>
           <div className="flex flex-wrap gap-2">
-            {!s.enabled && !s.closed && (
-              <button type="button" onClick={activate} className="rounded-full bg-navy-900 px-4 py-2 text-xs font-semibold text-cream-50 hover:bg-navy-800">
-                Activer le traitement automatique (simulé)
-              </button>
-            )}
             <button type="button" onClick={addPiece} disabled={s.closed} className="rounded-full border hairline-strong bg-white px-4 py-2 text-xs font-semibold text-navy-900 hover:bg-cream-100 disabled:opacity-50">
               Ajouter une pièce (simulée)
             </button>

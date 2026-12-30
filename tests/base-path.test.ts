@@ -27,6 +27,6 @@ test('coupe-circuit : à la racine tout comme avant ; en sous-chemin, jamais la 
   const demo = pwaCleanup(DEMO);
   assert.ok(demo.ownsScope(`https://romancg13.github.io${DEMO}`));
   assert.ok(!demo.ownsScope('https://romancg13.github.io/'), 'portée de la v1 intacte');
-  assert.ok(!'clairdossier-hors-connexion-v1'.startsWith(demo.cachePrefix), 'cache de la v1 intact');
+  assert.ok(!'clairdossier-hors-connexion-v2'.startsWith(demo.cachePrefix), 'cache de la v1 intact');
   assert.ok(!demo.cachePrefix.startsWith('clairdossier-'), 'le sw.js de la v1 ne supprime pas le cache de la démo');
 });

@@ -214,7 +214,7 @@ export const features: Feature[] = [
     hero: "Un dossier mérite mieux qu'un fil de SMS. ClairDossier le garde dans un espace privé, sous votre compte.",
     body: [
       "Combien de pièces circulent encore par SMS, par e-mail personnel, par WhatsApp ? C'est un risque de confidentialité et une charge mentale dès qu'il faut retrouver le bon document. ClairDossier rassemble pièces et informations dans un espace privé, rattaché à votre dossier.",
-      "L'accès à votre espace passe par une authentification : vous seul ouvrez vos dossiers. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.",
+      "L'accès à votre espace passe par une authentification : aucun autre client ne voit vos dossiers. Les échanges en transit se font en HTTPS, et vos données sont chiffrées au repos côté hébergeur.",
       "Le stockage des pièces est privé : les fichiers ne sont accessibles que via des liens temporaires signés, jamais en accès libre. Vos documents restent rangés là où vous les avez déposés, dossier par dossier.",
       "Quand vous le décidez, vous téléchargez vos pièces et transmettez le dossier à la personne de votre choix, par le canal qui vous convient. Le partage n'a lieu que sur votre action explicite — rien ne sort de votre espace sans votre validation.",
     ],
@@ -226,7 +226,7 @@ export const features: Feature[] = [
     ],
     group: "valider",
     benefit:
-      "Vos pièces quittent les SMS et les e-mails dispersés pour un espace que vous seul ouvrez.",
+      "Vos pièces quittent les SMS et les e-mails dispersés pour un espace privé, fermé aux autres clients.",
     example:
       "La photo d'un courrier prise avec votre téléphone rejoint le dossier. Pour la revoir, vous vous connectez : le fichier s'ouvre par un lien temporaire, jamais par une adresse publique.",
   },

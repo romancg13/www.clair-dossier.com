@@ -48,11 +48,11 @@ export const workspaces: Workspace[] = [
     label: "Validation",
     title: "Une relecture côté support, quand c'est utile.",
     description:
-      "Un administrateur unique peut, côté support, consulter votre dossier et les pièces déposées pour vous accompagner. Vous gardez la main : rien n'est transmis hors de votre espace sans votre accord.",
+      "Un compte d'administration désigné par ClairDossier peut, côté support, consulter votre dossier et les pièces déposées pour vous accompagner. Vous gardez la main : rien n'est transmis hors de votre espace sans votre accord.",
     capabilities: [
-      "Consultation du dossier et des pièces par l'administrateur support",
+      "Consultation du dossier et des pièces par l'administration de ClairDossier",
       "Vue d'ensemble des 5 étapes et des échéances du dossier",
-      "Accès limité à l'administrateur unique, isolé des autres comptes",
+      "Accès réservé aux comptes d'administration désignés, fermé aux autres clients",
       "Pièces accessibles via des liens privés à durée limitée",
     ],
     mockup: {
@@ -63,9 +63,9 @@ export const workspaces: Workspace[] = [
         { label: "Nature", value: "renseignée à la création", tone: "navy" },
         { label: "Pièces", value: "déposées dans l'espace privé" },
         { label: "Étape en cours", value: "Récapitulatif" },
-        { label: "Accès", value: "administrateur unique", tone: "gold" },
+        { label: "Accès", value: "administration désignée", tone: "gold" },
       ],
-      footnote: "Accès support réservé à un administrateur unique.",
+      footnote: "Accès support réservé aux comptes d'administration désignés.",
     },
   },
   {

@@ -13,12 +13,25 @@ import { openWeb } from '../../src/lib/links';
 import { WEB_LINKS } from '../../src/lib/config';
 import { spacing } from '../../src/theme/tokens';
 
-const FACTS = [
-  "Vos pièces sont stockées dans un espace privé ; l'isolation par compte est appliquée en base de données.",
-  "L'application ne conserve sur l'appareil que votre session (dans le magasin sécurisé du système) et vos préférences.",
-  'Aucune pièce téléchargée pour être consultée ou partagée ne reste sur votre appareil : la copie est effacée après usage.',
-  "Aucune lecture ni exploitation automatique de vos documents n'est effectuée sans votre acceptation expresse (engagement contractuel).",
-  "Aucun traceur publicitaire, aucune mesure d'audience tierce dans l'application.",
+const RUBRIQUES: { titre: string; faits: string[] }[] = [
+  {
+    titre: 'Stockage et analyse',
+    faits: [
+      "Vos pièces sont stockées dans un espace privé ; l'isolation par compte est appliquée en base de données.",
+      "Aucune pièce n'est transmise à une IA externe. Cette application ne lance aucune analyse automatique : vos dossiers et les résultats existants restent accessibles.",
+      "L'application ne conserve sur l'appareil que votre session (dans le magasin sécurisé du système) et vos préférences.",
+      'Aucune pièce téléchargée pour être consultée ou partagée ne reste sur votre appareil : la copie est effacée après usage.',
+      "Aucun traceur publicitaire, aucune mesure d'audience tierce dans l'application.",
+    ],
+  },
+  {
+    titre: "Droits d'accès",
+    faits: ["Vos dossiers sont rattachés à votre compte : les autres clients n'y ont pas accès. Les administrateurs de la plateforme peuvent encore les consulter pour en assurer le suivi."],
+  },
+  {
+    titre: 'Assistance',
+    faits: ["Joignez l'assistance depuis « Aide et diagnostic ». Ne joignez aucune pièce de dossier à votre message."],
+  },
 ];
 
 export default function Confidentialite() {
@@ -30,12 +43,19 @@ export default function Confidentialite() {
       <ScreenHeader title="Mes données" onBack={() => router.back()} />
 
       <Card>
-        <SectionHeader title="Ce que fait l'application" />
-        <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
-          {FACTS.map((fact) => (
-            <Text key={fact} variant="small" tone="secondary">
-              • {fact}
-            </Text>
+        <SectionHeader title="La confidentialité de vos données" />
+        <View style={{ gap: spacing.lg, marginTop: spacing.sm }}>
+          {RUBRIQUES.map(({ titre, faits }) => (
+            <View key={titre} style={{ gap: spacing.sm }}>
+              <Text variant="smallStrong" accessibilityRole="header">
+                {titre}
+              </Text>
+              {faits.map((fait) => (
+                <Text key={fait} variant="small" tone="secondary">
+                  • {fait}
+                </Text>
+              ))}
+            </View>
           ))}
         </View>
       </Card>

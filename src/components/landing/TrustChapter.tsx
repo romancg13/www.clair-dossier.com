@@ -3,15 +3,15 @@ import { ArrowRightIcon, ComplianceRinIcon, EncryptionIcon, LockIcon, VaultIcon 
 
 /**
  * Sécurité — quatre faits vérifiables (src/data/trust.ts, SecurityBlock,
- * CGV art. 6). Le transfert vers le sous-traitant d'IA est dit explicitement :
- * « rien ne quitte votre espace » serait faux une fois l'analyse acceptée.
+ * information du 30/12/2026 dans les CGV). Aucune pièce ne part vers une IA externe ;
+ * l'accès de l'administration à l'offre hébergée est dit, avec le détail sur /securite.
  * Rendu statique (pas de Reveal) : lisible dans le HTML pré-rendu.
  */
 const FACTS = [
   {
     Icon: LockIcon,
     title: 'Chaque compte est cloisonné',
-    body: 'Un compte ne voit que ses dossiers. La base de données l’impose.',
+    body: 'Un client ne voit que ses dossiers. La base de données l’impose. L’administration de ClairDossier peut y accéder pour vous aider.',
   },
   {
     Icon: VaultIcon,
@@ -21,12 +21,12 @@ const FACTS = [
   {
     Icon: EncryptionIcon,
     title: 'Données hébergées dans l’UE',
-    body: 'Base de données et pièces à Francfort (Allemagne).',
+    body: 'Offre hébergée : base de données et pièces à Francfort (Allemagne).',
   },
   {
     Icon: ComplianceRinIcon,
-    title: 'L’IA seulement avec votre accord',
-    body: 'Analyse confiée à Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types. Seulement si vous l’acceptez, dans la limite du volume de votre offre. Secret professionnel : à apprécier avant dépôt.',
+    title: 'Aucune pièce envoyée à une IA externe',
+    body: 'C’est le cas depuis le 30 décembre 2026. Dans une installation sur vos serveurs, l’analyse reste sur place. Secret professionnel : à apprécier avant dépôt.',
   },
 ];
 

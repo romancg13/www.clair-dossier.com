@@ -18,6 +18,12 @@ import { EmailInbox } from "../components/dossier/EmailInbox";
 import { DossierTracker } from "../components/dossier/DossierTracker";
 import { DeliverablesGrid, type DeliverableFile } from "../components/dossier/DeliverablesGrid";
 import { DossierIntelligence } from "../components/intelligence/DossierIntelligence";
+import { VisionneusePiece } from "../components/dossier/VisionneusePiece";
+import { DossierAcces } from "../components/organisation/DossierAcces";
+import { useMesDroits } from "../components/organisation/useMesDroits";
+import { FichierErreur, octetsOriginal, ouvrirOriginal } from "../lib/fichier";
+import { SUR_SITE } from "../lib/flags";
+import type { Droit } from "../lib/organisation";
 import { deliverableKeyFromName, deliverableKeyOf } from "../../supabase/functions/_shared/analysis-model.ts";
 // Statuts, typologies, étapes et libellés de réponses : source unique partagée
 // avec l'application mobile (packages/core) — mêmes libellés des deux côtés.
@@ -49,6 +55,7 @@ import {
 } from "../lib/dossier-workspace";
 import {
   LINK_MAX_AGE_MS,
+  depotRefuse,
   displayExt,
   downloadName,
   locateMissingObject,
@@ -61,10 +68,9 @@ import {
 import { prochaineEcheance } from "../lib/suivi-analyse";
 
 /**
- * Moteur documentaire IA exposé aux clients : jamais par défaut. La migration
- * seule ne suffit pas — les CGV (art. 6) excluent l'analyse automatique tant
- * que le propriétaire n'a pas validé le nouveau texte. Activation : build avec
- * VITE_AI_ENGINE=1 (voir docs/MOTEUR_IA.md).
+ * Résultats d'analyse dans l'espace client : build avec VITE_AI_ENGINE=1 (voir
+ * docs/MOTEUR_IA.md). Une nouvelle analyse n'existe que sur une installation sur
+ * site ; ailleurs, seuls les résultats existants sont montrés.
  */
 const AI_ENGINE = import.meta.env.VITE_AI_ENGINE === "1";
 // ClairDossier IA à droite de « Vos résultats » : build VITE_INTELLIGENCE=1 + migration 20261126120000.
@@ -131,13 +137,19 @@ const PIECES_PAGE = 50;
 /** Nombre de fichiers nommés dans un message de dépôt (au-delà : « … »). */
 const UPLOAD_NOTES_SHOWN = 5;
 
-type TabId = "apercu" | "pieces" | "echeances" | "dashboard" | "activite";
+type TabId = "apercu" | "pieces" | "echeances" | "dashboard" | "activite" | "acces";
+
+const ACTION =
+  "inline-flex min-h-[40px] items-center font-medium text-navy-900 border-b hairline-gold transition-colors hover:text-gold-700";
 
 /* ── Ligne document : nom + méta, actions sobres, menu ••• ─────────────── */
 function DocRow({
   doc,
   link,
   onRefreshLink,
+  onVoir,
+  onTelecharger,
+  telechargeable = true,
   onReimport,
   selected,
   onToggleSelect,
@@ -153,6 +165,11 @@ function DocRow({
   link?: LinkState;
   /** Génère un lien signé frais (premier clic, lien expiré ou erreur transitoire). */
   onRefreshLink?: () => Promise<LinkState>;
+  /** Lecture par la fonction « fichier » (droit revérifié à chaque fois) : remplace les liens signés. */
+  onVoir?: () => void;
+  onTelecharger?: () => Promise<void>;
+  /** Faux : la personne n'a pas le droit « Télécharger ». */
+  telechargeable?: boolean;
   /** Remplace le fichier absent du stockage (même ligne, même nom). */
   onReimport?: (file: File) => void;
   selected?: boolean;
@@ -219,7 +236,28 @@ function DocRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          {!link || viewHref ? (
+          {onVoir && link?.status !== "missing" ? (
+            <>
+              <button type="button" onClick={onVoir} aria-label={`Visualiser ${doc.file_name}`} className={ACTION}>
+                Visualiser
+              </button>
+              {telechargeable && onTelecharger && (
+                <button
+                  type="button"
+                  disabled={retrying}
+                  onClick={async () => {
+                    setRetrying(true);
+                    await onTelecharger();
+                    setRetrying(false);
+                  }}
+                  aria-label={`Télécharger ${doc.file_name}`}
+                  className={`${ACTION} disabled:opacity-60`}
+                >
+                  {retrying ? "Téléchargement…" : "Télécharger"}
+                </button>
+              )}
+            </>
+          ) : !link || viewHref ? (
             <>
               <a
                 href={viewHref ?? "#"}
@@ -365,7 +403,7 @@ export function DossierDetail() {
   const [trashCap, setTrashCap] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [aiProgress, setAiProgress] = useState<AiProgress>({ processing: false, detail: null, enabled: false, paused: null });
+  const [aiProgress, setAiProgress] = useState<AiProgress>({ processing: false, detail: null, enabled: false, paused: "limite" });
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [delivering, setDelivering] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -410,6 +448,16 @@ export function DossierDetail() {
   const [events, setEvents] = useState<EventRow[]>([]);
 
   const ownerId = dossier?.user_id ?? null;
+
+  // Droits par dossier (migration 20261230110000). Affichage seulement : la base décide à chaque requête.
+  // null = migration absente → règles d'avant (titulaire et administration), liens signés inchangés.
+  const { droits, peut, signaler, relire } = useMesDroits(dossier?.id);
+  const titulaire = Boolean(dossier) && dossier?.user_id === user?.id;
+  const autorise = (d: Droit) => titulaire || peut(d, true);
+  // Remplacer le fichier d'une pièce, l'effacer définitivement : jamais un membre d'équipe.
+  const proprietaire = titulaire || droits === null;
+  const accesRetire = !titulaire && droits?.length === 0;
+  const [pieceOuverte, setPieceOuverte] = useState<DocumentRow | null>(null);
 
   useEffect(() => {
     if (!id) {
@@ -559,6 +607,39 @@ export function DossierDetail() {
     return state;
   }
 
+  // Échec d'une ouverture par la fonction « fichier ». Chemin périmé : le titulaire retrouve
+  // le fichier, ou se voit proposer de le réimporter (état « missing » de la ligne).
+  async function echecFichier(doc: DocumentRow, e: unknown) {
+    const code = e instanceof FichierErreur ? e.code : "";
+    if (code === "acces_refuse") void relire();
+    const retrouve = code === "fichier_absent" && titulaire && (await refreshLink(doc)).status === "ok";
+    setActionError(
+      retrouve
+        ? "Le fichier a été retrouvé. Réessayez."
+        : e instanceof FichierErreur
+          ? e.message
+          : "Ce fichier n'est pas accessible pour le moment. Réessayez.",
+    );
+  }
+  async function telecharger(doc: DocumentRow) {
+    setActionError(null);
+    try {
+      await ouvrirOriginal(doc.id);
+    } catch (e) {
+      await echecFichier(doc, e);
+    }
+  }
+  /** Commandes d'ouverture d'une ligne : fonction « fichier » si les droits par dossier existent, liens signés sinon. */
+  const ouverture = (doc: DocumentRow) =>
+    droits === null
+      ? { onRefreshLink: () => refreshLink(doc) }
+      : {
+          onRefreshLink: () => refreshLink(doc),
+          onVoir: () => setPieceOuverte(doc),
+          onTelecharger: () => telecharger(doc),
+          telechargeable: autorise("telecharger"),
+        };
+
   // Remplace le fichier d'une ligne dont l'objet est absent du stockage :
   // dépôt vérifié sous un nouveau chemin, puis mise à jour de la ligne.
   async function handleReimport(doc: DocumentRow, file: File) {
@@ -642,11 +723,13 @@ export function DossierDetail() {
     key: gridKeyOf(d)!,
     name: d.file_name,
     open: async () => {
+      if (droits !== null) return setPieceOuverte(d);
       const l = await signDocument(d.file_path, 300);
       if (l.status === "ok") window.open(l.url, "_blank", "noopener,noreferrer");
       else setActionError("Ce fichier n'est pas accessible pour le moment. Réessayez.");
     },
     download: async () => {
+      if (droits !== null) return telecharger(d);
       const l = await signDocument(d.file_path, 300);
       if (l.status === "ok") window.location.assign(withDownload(l.url, d.file_name));
       else setActionError("Ce fichier n'est pas accessible pour le moment. Réessayez.");
@@ -723,19 +806,39 @@ export function DossierDetail() {
 
   /* ── Actions ──────────────────────────────────────────────────────────── */
 
+  /**
+   * Écriture vérifiée. La base refuse par une erreur, ou en silence (aucune ligne touchée) quand le droit
+   * a été retiré entre-temps : dans les deux cas, message clair et droits relus.
+   */
+  async function ecrire(
+    requete: PromiseLike<{ data: unknown[] | null; error: unknown }>,
+    echec: string,
+  ): Promise<boolean> {
+    const { data, error } = await requete;
+    if (!error && data?.length) return true;
+    if (!error) void relire();
+    setActionError(
+      !error || signaler(error)
+        ? "Modification refusée : vos droits sur ce dossier ont changé, ou cet élément n'existe plus."
+        : echec,
+    );
+    return false;
+  }
+
   async function handleRenameDossier() {
     if (!dossier || !user) return;
     const value = renameValue.trim();
     if (!value) return;
     setActionError(null);
-    const { error } = await supabase
-      .from("dossiers")
-      .update({ title: value, updated_at: new Date().toISOString() })
-      .eq("id", dossier.id);
-    if (error) {
-      setActionError("Le renommage a échoué. Réessayez.");
-      return;
-    }
+    const ok = await ecrire(
+      supabase
+        .from("dossiers")
+        .update({ title: value, updated_at: new Date().toISOString() })
+        .eq("id", dossier.id)
+        .select("id"),
+      "Le renommage a échoué. Réessayez.",
+    );
+    if (!ok) return;
     setDossier({ ...dossier, title: value });
     setRenaming(false);
     void logDossierEvent(dossier.id, user.id, "dossier_renomme", `« ${value} »`).then(refreshEvents);
@@ -798,12 +901,14 @@ export function DossierDetail() {
               size_bytes: file.size,
               kind: "piece",
             },
+            proprietaire,
           ),
         { onProgress: (done) => setUploadProgress({ done, total }) },
       ));
       await refreshDocs();
       if (ok.length) setActiveTab("pieces");
       setFailedUploads(failed.map((f) => f.item));
+      if (failed.some((f) => depotRefuse(f.error))) void relire();
       if (failed.length) {
         const named = failed
           .slice(0, UPLOAD_NOTES_SHOWN)
@@ -826,15 +931,12 @@ export function DossierDetail() {
     const next = window.prompt("Nouveau nom du document :", doc.file_name)?.trim();
     if (!next || next === doc.file_name) return;
     setBusyId(doc.id);
-    const { error } = await supabase
-      .from("dossier_documents")
-      .update({ file_name: next })
-      .eq("id", doc.id);
+    const ok = await ecrire(
+      supabase.from("dossier_documents").update({ file_name: next }).eq("id", doc.id).select("id"),
+      "Le renommage a échoué. Réessayez.",
+    );
     setBusyId(null);
-    if (error) {
-      setActionError("Le renommage a échoué. Réessayez.");
-      return;
-    }
+    if (!ok) return;
     await refreshDocs();
     void logDossierEvent(dossier.id, user.id, "document_renomme", `« ${next} »`).then(refreshEvents);
   }
@@ -842,15 +944,12 @@ export function DossierDetail() {
   async function handleRecategorize(doc: DocumentRow, cat: string) {
     if (!dossier || !user) return;
     setBusyId(doc.id);
-    const { error } = await supabase
-      .from("dossier_documents")
-      .update({ category: cat })
-      .eq("id", doc.id);
+    const ok = await ecrire(
+      supabase.from("dossier_documents").update({ category: cat }).eq("id", doc.id).select("id"),
+      "Le changement de catégorie a échoué. Réessayez.",
+    );
     setBusyId(null);
-    if (error) {
-      setActionError("Le changement de catégorie a échoué. Réessayez.");
-      return;
-    }
+    if (!ok) return;
     await refreshDocs();
     void logDossierEvent(
       dossier.id,
@@ -865,15 +964,16 @@ export function DossierDetail() {
     if (!window.confirm(`Mettre « ${doc.file_name} » à la corbeille ? Vous pourrez le restaurer.`))
       return;
     setBusyId(doc.id);
-    const { error } = await supabase
-      .from("dossier_documents")
-      .update({ deleted_at: new Date().toISOString(), deleted_by: user.id })
-      .eq("id", doc.id);
+    const ok = await ecrire(
+      supabase
+        .from("dossier_documents")
+        .update({ deleted_at: new Date().toISOString(), deleted_by: user.id })
+        .eq("id", doc.id)
+        .select("id"),
+      "La mise à la corbeille a échoué. Réessayez.",
+    );
     setBusyId(null);
-    if (error) {
-      setActionError("La mise à la corbeille a échoué. Réessayez.");
-      return;
-    }
+    if (!ok) return;
     setSelectedIds((s) => {
       const n = new Set(s);
       n.delete(doc.id);
@@ -888,15 +988,16 @@ export function DossierDetail() {
   async function handleRestore(doc: DocumentRow) {
     if (!dossier || !user) return;
     setBusyId(doc.id);
-    const { error } = await supabase
-      .from("dossier_documents")
-      .update({ deleted_at: null, deleted_by: null })
-      .eq("id", doc.id);
+    const ok = await ecrire(
+      supabase
+        .from("dossier_documents")
+        .update({ deleted_at: null, deleted_by: null })
+        .eq("id", doc.id)
+        .select("id"),
+      "La restauration a échoué. Réessayez.",
+    );
     setBusyId(null);
-    if (error) {
-      setActionError("La restauration a échoué. Réessayez.");
-      return;
-    }
+    if (!ok) return;
     await refreshDocs();
     void logDossierEvent(dossier.id, user.id, "document_restaure", `« ${doc.file_name} »`).then(
       refreshEvents,
@@ -919,7 +1020,8 @@ export function DossierDetail() {
       void logDossierEvent(dossier.id, user.id, "document_supprime", `« ${doc.file_name} »`).then(
         refreshEvents,
       );
-    } catch {
+    } catch (e) {
+      signaler(e);
       setActionError("La suppression a échoué. Réessayez.");
     } finally {
       setBusyId(null);
@@ -937,8 +1039,9 @@ export function DossierDetail() {
     try {
       const entries: Record<string, Uint8Array> = {};
       const used = new Set<string>();
-      // Lien signé à chaque export (jamais d'URL expirée), 3 fichiers en parallèle au plus.
+      // Droit revérifié ou lien signé à chaque export (jamais d'URL expirée), 3 fichiers en parallèle au plus.
       const { ok, failed } = await runQueue(docs, async (d) => {
+        if (droits !== null) return octetsOriginal(d.id);
         const state = await signDocument(d.file_path);
         const res = state.status === "ok" ? await fetch(state.url) : null;
         if (!res?.ok) throw Object.assign(new Error("indisponible"), { status: 404 });
@@ -987,13 +1090,20 @@ export function DossierDetail() {
     if (!closed && !window.confirm("Clôturer ce dossier ? Pièces et documents resteront accessibles ; vous pourrez le rouvrir.")) return;
     setLifecycleBusy(true);
     setActionError(null);
-    const { error } = await supabase.from("dossier_events").insert({
-      dossier_id: dossier.id,
-      user_id: dossier.user_id,
-      type,
-      label: closed ? "Dossier rouvert" : "Dossier clôturé",
-    });
-    if (error) setActionError("La clôture n'a pas pu être enregistrée. Réessayez.");
+    await ecrire(
+      supabase
+        .from("dossier_events")
+        .insert({
+          dossier_id: dossier.id,
+          user_id: dossier.user_id,
+          type,
+          label: closed ? "Dossier rouvert" : "Dossier clôturé",
+        })
+        .select("id"),
+      closed
+        ? "La réouverture n'a pas pu être enregistrée. Réessayez."
+        : "La clôture n'a pas pu être enregistrée. Réessayez.",
+    );
     await reloadEvents(dossier.id, setEvents);
     setLifecycleBusy(false);
   }
@@ -1018,7 +1128,13 @@ export function DossierDetail() {
       await refreshDocs();
     } catch (e) {
       await refreshDocs();
-      setActionError(uploadErrorMessage(e, "L'envoi du livrable a échoué. Réessayez."));
+      // Dossier d'un client après la migration 20261230110000 : la base refuse tout dépôt de la plateforme.
+      if (!titulaire && depotRefuse(e)) void relire();
+      setActionError(
+        !titulaire && depotRefuse(e)
+          ? "Dépôt impossible : l'équipe ClairDossier n'a plus accès au contenu des dossiers des clients. Rien n'a été enregistré."
+          : uploadErrorMessage(e, "L'envoi du livrable a échoué. Réessayez."),
+      );
     } finally {
       setDelivering(false);
     }
@@ -1047,18 +1163,15 @@ export function DossierDetail() {
       priority: dlPriority,
       updated_at: new Date().toISOString(),
     };
-    const res = dlEditing
-      ? await supabase.from("dossier_deadlines").update(payload).eq("id", dlEditing)
-      : await supabase.from("dossier_deadlines").insert({
-          ...payload,
-          dossier_id: dossier.id,
-          user_id: user.id,
-        });
+    const table = supabase.from("dossier_deadlines");
+    const ok = await ecrire(
+      dlEditing
+        ? table.update(payload).eq("id", dlEditing).select("id")
+        : table.insert({ ...payload, dossier_id: dossier.id, user_id: user.id }).select("id"),
+      "L'enregistrement de l'échéance a échoué. Réessayez.",
+    );
     setDlSaving(false);
-    if (res.error) {
-      setActionError("L'enregistrement de l'échéance a échoué. Réessayez.");
-      return;
-    }
+    if (!ok) return;
     await reloadDeadlines(dossier.id, setDeadlines);
     void logDossierEvent(
       dossier.id,
@@ -1071,14 +1184,15 @@ export function DossierDetail() {
 
   async function handleToggleDeadline(d: DeadlineRow) {
     if (!dossier || !user) return;
-    const { error } = await supabase
-      .from("dossier_deadlines")
-      .update({ done: !d.done, updated_at: new Date().toISOString() })
-      .eq("id", d.id);
-    if (error) {
-      setActionError("La mise à jour a échoué. Réessayez.");
-      return;
-    }
+    const ok = await ecrire(
+      supabase
+        .from("dossier_deadlines")
+        .update({ done: !d.done, updated_at: new Date().toISOString() })
+        .eq("id", d.id)
+        .select("id"),
+      "La mise à jour a échoué. Réessayez.",
+    );
+    if (!ok) return;
     await reloadDeadlines(dossier.id, setDeadlines);
     if (!d.done)
       void logDossierEvent(dossier.id, user.id, "echeance_terminee", `« ${d.title} »`).then(
@@ -1089,11 +1203,11 @@ export function DossierDetail() {
   async function handleDeleteDeadline(d: DeadlineRow) {
     if (!dossier || !user) return;
     if (!window.confirm(`Supprimer l'échéance « ${d.title} » ?`)) return;
-    const { error } = await supabase.from("dossier_deadlines").delete().eq("id", d.id);
-    if (error) {
-      setActionError("La suppression a échoué. Réessayez.");
-      return;
-    }
+    const ok = await ecrire(
+      supabase.from("dossier_deadlines").delete().eq("id", d.id).select("id"),
+      "La suppression a échoué. Réessayez.",
+    );
+    if (!ok) return;
     await reloadDeadlines(dossier.id, setDeadlines);
     void logDossierEvent(dossier.id, user.id, "echeance_supprimee", `« ${d.title} »`).then(
       refreshEvents,
@@ -1133,6 +1247,13 @@ export function DossierDetail() {
   }, [activityItems]);
 
   const selectedDocs = filteredPieces.filter((d) => selectedIds.has(d.id));
+  const selectionnable = autorise("telecharger") || (docExtras && autorise("supprimer"));
+  const basculer = (docId: string) =>
+    setSelectedIds((s) => {
+      const n = new Set(s);
+      if (!n.delete(docId)) n.add(docId);
+      return n;
+    });
 
   const TABS: { id: TabId; label: string }[] = [
     { id: "apercu", label: "Vue d'ensemble" },
@@ -1146,6 +1267,7 @@ export function DossierDetail() {
       label: `Tableau de bord${deliverables.length ? ` (${deliverables.length})` : ""}`,
     },
     { id: "activite", label: "Activité" },
+    ...(droits?.length ? [{ id: "acces" as const, label: "Accès" }] : []),
   ];
 
   return (
@@ -1168,7 +1290,7 @@ export function DossierDetail() {
 
           {loading ? (
             <p className="mt-10 text-sm text-slate-500">Chargement…</p>
-          ) : !dossier ? (
+          ) : !dossier || accesRetire ? (
             <div className="mt-8 rounded-2xl border hairline bg-white p-8 text-center shadow-card">
               <h1 className="font-display text-2xl font-semibold text-navy-900">
                 Dossier introuvable
@@ -1246,17 +1368,19 @@ export function DossierDetail() {
 
                   {!renaming && (
                     <div className="mt-2 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenameValue(genericTitle ? "" : (dossier.title ?? ""));
-                          setRenaming(true);
-                        }}
-                        className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 transition-colors hover:text-gold-700"
-                      >
-                        Renommer le dossier
-                      </button>
-                      {genericTitle && (
+                      {autorise("modifier") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameValue(genericTitle ? "" : (dossier.title ?? ""));
+                            setRenaming(true);
+                          }}
+                          className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 transition-colors hover:text-gold-700"
+                        >
+                          Renommer le dossier
+                        </button>
+                      )}
+                      {genericTitle && autorise("modifier") && (
                         <span className="text-xs text-slate-500">
                           Donnez-lui un nom parlant, ex. « Recouvrement — Société X ».
                         </span>
@@ -1380,7 +1504,7 @@ export function DossierDetail() {
                       onClick={() => setActiveTab("pieces")}
                       className="mt-5 inline-flex items-center gap-2 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-cream-50 transition-colors hover:bg-navy-800"
                     >
-                      Ajouter des pièces
+                      {autorise("ajouter") ? "Ajouter des pièces" : "Voir les pièces"}
                       <ArrowRightIcon width={14} height={14} strokeWidth={2} />
                     </button>
                   </div>
@@ -1392,7 +1516,7 @@ export function DossierDetail() {
                       detail={aiProgress.detail}
                       updating={aiProgress.processing && aiDeliverables.length > 0}
                     />
-                    {eventsOn && (isAdmin || dossier.user_id === user?.id) && (
+                    {eventsOn && autorise("modifier") && (
                       <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
                         {!closed && (
                           <p className="text-xs text-slate-500">Vous pourrez rouvrir le dossier à tout moment.</p>
@@ -1418,7 +1542,7 @@ export function DossierDetail() {
                       Pièces du dossier
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
-                      {pieces.length > 0 && (
+                      {pieces.length > 0 && autorise("telecharger") && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1430,6 +1554,7 @@ export function DossierDetail() {
                           {zipping ? "Préparation…" : "Tout télécharger (.zip)"}
                         </button>
                       )}
+                      {autorise("ajouter") && (
                       <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gold-500 px-4 py-2 text-xs font-semibold text-navy-900 shadow-gold transition-transform hover:-translate-y-0.5">
                         {uploading
                           ? uploadProgress
@@ -1449,10 +1574,11 @@ export function DossierDetail() {
                           }}
                         />
                       </label>
+                      )}
                     </div>
                   </div>
 
-                  {failedUploads.length > 0 && !uploading && (
+                  {failedUploads.length > 0 && !uploading && autorise("ajouter") && (
                     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-cream-100 px-4 py-3 text-sm">
                       <span className="font-medium text-navy-900">
                         {failedUploads.length} fichier{failedUploads.length > 1 ? "s" : ""} non déposé
@@ -1522,17 +1648,19 @@ export function DossierDetail() {
                       <span className="font-medium text-navy-900">
                         {selectedDocs.length} sélectionnée{selectedDocs.length > 1 ? "s" : ""}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadZip(selectedDocs, `selection-${dossier.title || dossier.id}.zip`)
-                        }
-                        disabled={zipping}
-                        className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50 disabled:opacity-60"
-                      >
-                        Télécharger la sélection
-                      </button>
-                      {docExtras && (
+                      {autorise("telecharger") && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadZip(selectedDocs, `selection-${dossier.title || dossier.id}.zip`)
+                          }
+                          disabled={zipping}
+                          className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-50 disabled:opacity-60"
+                        >
+                          Télécharger la sélection
+                        </button>
+                      )}
+                      {docExtras && autorise("supprimer") && (
                         <button
                           type="button"
                           onClick={async () => {
@@ -1542,11 +1670,17 @@ export function DossierDetail() {
                               )
                             )
                               return;
+                            setActionError(null);
                             for (const d of selectedDocs) {
-                              await supabase
-                                .from("dossier_documents")
-                                .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id })
-                                .eq("id", d.id);
+                              const ok = await ecrire(
+                                supabase
+                                  .from("dossier_documents")
+                                  .update({ deleted_at: new Date().toISOString(), deleted_by: user?.id })
+                                  .eq("id", d.id)
+                                  .select("id"),
+                                "La mise à la corbeille a échoué. Réessayez.",
+                              );
+                              if (!ok) break;
                             }
                             setSelectedIds(new Set());
                             await refreshDocs();
@@ -1568,8 +1702,8 @@ export function DossierDetail() {
 
                   {pieces.length === 0 ? (
                     <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                      Aucune pièce n'a encore été déposée sur ce dossier. Déposez vos premiers
-                      documents avec « Ajouter des pièces ».
+                      Aucune pièce n'a encore été déposée sur ce dossier.
+                      {autorise("ajouter") && " Déposez vos premiers documents avec « Ajouter des pièces »."}
                     </p>
                   ) : grouping ? (
                     <div className="mt-5 space-y-3">
@@ -1592,23 +1726,16 @@ export function DossierDetail() {
                                 key={doc.id}
                                 doc={doc}
                                 link={links[doc.id]}
-                                onRefreshLink={() => refreshLink(doc)}
-                                onReimport={(f) => void handleReimport(doc, f)}
+                                {...ouverture(doc)}
+                                onReimport={proprietaire ? (f) => void handleReimport(doc, f) : undefined}
                                 selected={selectedIds.has(doc.id)}
-                                onToggleSelect={() =>
-                                  setSelectedIds((s) => {
-                                    const n = new Set(s);
-                                    if (n.has(doc.id)) n.delete(doc.id);
-                                    else n.add(doc.id);
-                                    return n;
-                                  })
-                                }
-                                onRename={docExtras ? () => handleRenameDoc(doc) : undefined}
+                                onToggleSelect={selectionnable ? () => basculer(doc.id) : undefined}
+                                onRename={docExtras && autorise("modifier") ? () => handleRenameDoc(doc) : undefined}
                                 onRecategorize={
-                                  docExtras ? (c) => handleRecategorize(doc, c) : undefined
+                                  docExtras && autorise("modifier") ? (c) => handleRecategorize(doc, c) : undefined
                                 }
-                                onTrash={docExtras ? () => handleTrash(doc) : undefined}
-                                onDelete={!docExtras ? () => handleLegacyDelete(doc) : undefined}
+                                onTrash={docExtras && autorise("supprimer") ? () => handleTrash(doc) : undefined}
+                                onDelete={!docExtras && proprietaire ? () => handleLegacyDelete(doc) : undefined}
                                 busy={busyId === doc.id}
                                 showCategory={false}
                               />
@@ -1629,21 +1756,14 @@ export function DossierDetail() {
                             key={doc.id}
                             doc={doc}
                             link={links[doc.id]}
-                            onRefreshLink={() => refreshLink(doc)}
-                            onReimport={(f) => void handleReimport(doc, f)}
+                            {...ouverture(doc)}
+                            onReimport={proprietaire ? (f) => void handleReimport(doc, f) : undefined}
                             selected={selectedIds.has(doc.id)}
-                            onToggleSelect={() =>
-                              setSelectedIds((s) => {
-                                const n = new Set(s);
-                                if (n.has(doc.id)) n.delete(doc.id);
-                                else n.add(doc.id);
-                                return n;
-                              })
-                            }
-                            onRename={docExtras ? () => handleRenameDoc(doc) : undefined}
-                            onRecategorize={docExtras ? (c) => handleRecategorize(doc, c) : undefined}
-                            onTrash={docExtras ? () => handleTrash(doc) : undefined}
-                            onDelete={!docExtras ? () => handleLegacyDelete(doc) : undefined}
+                            onToggleSelect={selectionnable ? () => basculer(doc.id) : undefined}
+                            onRename={docExtras && autorise("modifier") ? () => handleRenameDoc(doc) : undefined}
+                            onRecategorize={docExtras && autorise("modifier") ? (c) => handleRecategorize(doc, c) : undefined}
+                            onTrash={docExtras && autorise("supprimer") ? () => handleTrash(doc) : undefined}
+                            onDelete={!docExtras && proprietaire ? () => handleLegacyDelete(doc) : undefined}
                             busy={busyId === doc.id}
                           />
                         ))
@@ -1694,22 +1814,26 @@ export function DossierDetail() {
                               {doc.file_name}
                             </span>
                             <div className="flex shrink-0 items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() => handleRestore(doc)}
-                                disabled={busyId === doc.id}
-                                className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700 disabled:opacity-50"
-                              >
-                                Restaurer
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleHardDelete(doc)}
-                                disabled={busyId === doc.id}
-                                className="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
-                              >
-                                Supprimer définitivement
-                              </button>
+                              {autorise("supprimer") && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRestore(doc)}
+                                  disabled={busyId === doc.id}
+                                  className="text-xs font-medium text-navy-900 border-b hairline-gold pb-0.5 hover:text-gold-700 disabled:opacity-50"
+                                >
+                                  Restaurer
+                                </button>
+                              )}
+                              {proprietaire && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleHardDelete(doc)}
+                                  disabled={busyId === doc.id}
+                                  className="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
+                                >
+                                  Supprimer définitivement
+                                </button>
+                              )}
                             </div>
                           </li>
                         ))}
@@ -1735,7 +1859,7 @@ export function DossierDetail() {
                     <AiPanel
                       dossierId={dossier.id}
                       ownerId={dossier.user_id}
-                      canManage={isAdmin || dossier.user_id === user?.id}
+                      canManage={autorise("modifier")}
                       isAdmin={isAdmin}
                       closed={closed}
                       pieceCount={pieces.length}
@@ -1778,6 +1902,7 @@ export function DossierDetail() {
                       ) : undefined
                     }
                     busy={zipping}
+                    telechargeable={autorise("telecharger")}
                     onDownloadAll={() => downloadZip(deliverables, `documents-${dossier.title || dossier.id}.zip`)}
                   />
 
@@ -1796,7 +1921,7 @@ export function DossierDetail() {
                             key={doc.id}
                             doc={doc}
                             link={links[doc.id]}
-                            onRefreshLink={() => refreshLink(doc)}
+                            {...ouverture(doc)}
                             onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
                             onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
                             busy={busyId === doc.id}
@@ -1808,7 +1933,7 @@ export function DossierDetail() {
                   )}
 
                   {/* Analyse automatique active : le client ne voit ce bloc que s'il contient un document (aucune attente d'un dépôt manuel). */}
-                  {(isAdmin || !aiActive || manualDeliverables.length > 0) && (
+                  {(isAdmin || (!aiActive && !SUR_SITE) || manualDeliverables.length > 0) && (
                   <div className="mt-8 border-t hairline pt-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="font-mono text-[0.7rem] uppercase tracking-[0.18em] text-gold-700">
@@ -1820,7 +1945,7 @@ export function DossierDetail() {
                     <p className="mt-4 text-sm leading-relaxed text-slate-500">
                       {isAdmin
                         ? "Aucun document déposé manuellement. Vous pouvez en ajouter ci-dessous : le client y accédera depuis son espace."
-                        : "Les documents déposés par l'équipe ClairDossier apparaîtront ici."}
+                        : "Aucun document déposé pour le moment."}
                     </p>
                   ) : (
                     <ul className="mt-5 space-y-2">
@@ -1829,7 +1954,7 @@ export function DossierDetail() {
                           key={doc.id}
                           doc={doc}
                           link={links[doc.id]}
-                          onRefreshLink={() => refreshLink(doc)}
+                          {...ouverture(doc)}
                           onReimport={isAdmin ? (f) => void handleReimport(doc, f) : undefined}
                           onDelete={isAdmin ? () => handleHardDelete(doc) : undefined}
                           busy={busyId === doc.id}
@@ -1876,6 +2001,7 @@ export function DossierDetail() {
                   {deadlinesOn ? (
                     <>
                       {/* Ajout / modification d'une échéance. */}
+                      {autorise("modifier") && (
                       <form
                         className="mt-5 grid gap-3 rounded-xl bg-cream-50 p-5 sm:grid-cols-2"
                         onSubmit={(e) => {
@@ -1991,11 +2117,13 @@ export function DossierDetail() {
                           )}
                         </div>
                       </form>
+                      )}
 
                       {deadlines.length === 0 ? (
                         <p className="mt-5 text-sm leading-relaxed text-slate-500">
-                          Aucune échéance enregistrée. Ajoutez une date importante pour la garder
-                          sous les yeux à chaque consultation du dossier.
+                          Aucune échéance enregistrée.
+                          {autorise("modifier") &&
+                            " Ajoutez une date importante pour la garder sous les yeux à chaque consultation du dossier."}
                         </p>
                       ) : (
                         (["retard", "a-venir", "terminee"] as const).map((bucket) => {
@@ -2046,6 +2174,7 @@ export function DossierDetail() {
                                         {d.description ? ` · ${d.description}` : ""}
                                       </p>
                                     </div>
+                                    {autorise("modifier") && (
                                     <div className="flex shrink-0 items-center gap-3">
                                       <button
                                         type="button"
@@ -2078,6 +2207,7 @@ export function DossierDetail() {
                                         Supprimer
                                       </button>
                                     </div>
+                                    )}
                                   </li>
                                 ))}
                               </ul>
@@ -2172,6 +2302,34 @@ export function DossierDetail() {
                     </div>
                   )}
                 </div>
+              )}
+
+              {activeTab === "acces" && (
+                <div className="mt-6">
+                  <DossierAcces
+                    dossierId={dossier.id}
+                    titulaireId={dossier.user_id}
+                    droits={droits}
+                    onChange={() => void relire()}
+                  />
+                </div>
+              )}
+
+              {pieceOuverte && (
+                <VisionneusePiece
+                  key={pieceOuverte.id}
+                  piece={{ id: pieceOuverte.id, nom: pieceOuverte.file_name }}
+                  lienDirect={
+                    titulaire
+                      ? async () => {
+                          const l = await refreshLink(pieceOuverte);
+                          return l.status === "ok" ? l.url : null;
+                        }
+                      : null
+                  }
+                  onRefus={() => void relire()}
+                  onFermer={() => setPieceOuverte(null)}
+                />
               )}
 
               {/* ── Garanties : validation humaine + aide à la préparation ── */}

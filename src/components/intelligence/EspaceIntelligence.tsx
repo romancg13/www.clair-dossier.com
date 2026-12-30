@@ -122,7 +122,7 @@ export function EspaceIntelligence({ dossiers }: { dossiers: Dossier[] }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-slate-500">Exécutées sur nos serveurs, même navigateur ou application fermés.</p>
+          <p className="mt-2 text-xs text-slate-500">Exécutées côté serveur, même navigateur ou application fermés.</p>
         </section>
       )}
 

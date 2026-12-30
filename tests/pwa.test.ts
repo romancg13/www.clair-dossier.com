@@ -32,6 +32,8 @@ test('manifeste de production : identité stable, plein écran, icônes officiel
 test('service worker : ne met en cache que la page hors connexion, jamais une API, un document ou une donnée privée', () => {
   const sw = lire('public/sw.js').toString().replace(/^\s*\/\/.*$/gm, '');
   assert.match(sw, /const PUBLIC = \['\/hors-connexion\.html', '\/icon-192\.png'\];/);
+  assert.match(sw, /const CACHE = 'clairdossier-hors-connexion-v2';/, 'nouvelle version : les anciennes applications installées se renouvellent');
+  assert.match(sw, /caches\.delete/, 'anciens caches supprimés à l’activation');
   assert.equal((sw.match(/\.addAll\(/g) ?? []).length, 1, 'un seul préchargement');
   assert.doesNotMatch(sw, /\.put\(|cache\.add\(/, 'aucune réponse n’est ajoutée au cache à la volée');
   assert.match(sw, /r\.method !== 'GET' \|\| r\.mode !== 'navigate'/, 'seules les navigations sont interceptées');
@@ -89,7 +91,7 @@ test('mise à jour : indisponible pendant un dépôt, même s’il échoue ; le 
   // Tous les dépôts de pièces passent par le signalement.
   const detail = lire('src/pages/DossierDetail.tsx').toString();
   assert.equal((detail.match(/uploadVerified\(/g) ?? []).length, (detail.match(/pendantDepot\(/g) ?? []).length);
-  assert.match(lire('src/pages/DossierFlow.tsx').toString(), /pendantDepot\(\(\) => uploadFiles\(dossierId\)\)/);
+  assert.match(lire('src/pages/DossierFlow.tsx').toString(), /pendantDepot\(\(\) => uploadFiles\(dossierId, [^)]*\)\)/);
 });
 
 test('page hors connexion : dit vrai sur ce qui reste sur l’appareil (brouillon de création de dossier)', () => {

@@ -107,6 +107,17 @@ export function withDownload(url: string, name: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}download=${encodeURIComponent(name)}`;
 }
 
+/** Dépôt refusé par les règles d'accès (stockage ou base), et non par une panne. */
+export function depotRefuse(err: unknown): boolean {
+  const s = errStatus(err as StorageErr);
+  return (
+    s === 401 ||
+    s === 403 ||
+    (err as { code?: string } | null)?.code === "42501" ||
+    /row-level security|unauthorized|not allowed/i.test((err as StorageErr)?.message ?? "")
+  );
+}
+
 /** Message utilisateur pour un échec de dépôt (taille, droits, réseau). */
 export function uploadErrorMessage(err: unknown, fallback: string): string {
   const e = err as StorageErr;
@@ -114,7 +125,7 @@ export function uploadErrorMessage(err: unknown, fallback: string): string {
   const msg = e?.message ?? "";
   if (s === 413 || /maximum allowed size|too large|payload/i.test(msg))
     return "Fichier refusé par le stockage : taille supérieure à la limite autorisée. Rien n'a été enregistré.";
-  if (s === 401 || s === 403 || /row-level security|unauthorized|not allowed/i.test(msg))
+  if (depotRefuse(err))
     return "Dépôt refusé : droits insuffisants sur ce dossier. Rien n'a été enregistré.";
   return fallback;
 }
@@ -124,17 +135,20 @@ export function uploadErrorMessage(err: unknown, fallback: string): string {
  * base. En cas d'échec de l'enregistrement, l'objet déposé est retiré (pas de
  * fichier orphelin) et l'erreur est remontée : un document n'est jamais
  * déclaré disponible si son fichier n'est pas réellement stocké.
+ * `relisible` : faux pour un membre d'équipe, qui dépose sans pouvoir relire le
+ * stockage (lecture par la fonction « fichier ») ; la réponse du dépôt fait alors foi.
  */
 export async function uploadVerified(
   path: string,
   file: File,
   row: Record<string, unknown> | null,
+  relisible = true,
 ): Promise<void> {
   const up = await supabase.storage
     .from(DOCS_BUCKET)
     .upload(path, file, { upsert: false, contentType: file.type || guessType(file.name) });
   if (up.error) throw up.error;
-  let present: boolean | null = null;
+  let present: boolean | null = relisible ? null : true;
   for (let i = 0; i < 3 && present !== true; i++) {
     present = await objectExists(path);
     if (present !== true) await sleep(400 * (i + 1));

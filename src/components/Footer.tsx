@@ -3,6 +3,7 @@ import { Logo } from "./Logo";
 import { PHONE_DISPLAY, PHONE_HREF } from "../data/contact";
 import { useAuth } from "../lib/auth";
 import { newDossierHref } from "../lib/cta";
+import { SUR_SITE } from "../lib/flags";
 import { internalHref } from "../lib/seo";
 
 const PRODUIT = [
@@ -38,6 +39,15 @@ const LEGAL = [
 
 export function Footer() {
   const { session } = useAuth();
+  if (SUR_SITE) {
+    return (
+      <footer className="border-t hairline bg-cream-100/60">
+        <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12">
+          <FooterCol title="Informations" items={[{ to: "/securite", label: "Sécurité" }, ...LEGAL]} />
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="@container border-t hairline bg-cream-100/60">
       <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-12">
@@ -100,7 +110,7 @@ export function Footer() {
             © 2026 ClairDossier · Édité par Roman Gomes · SIREN 105 490 734
           </span>
           <span>
-            Données hébergées dans l'UE (Francfort) · Pièces chiffrées au repos ·{" "}
+            Offre hébergée : données dans l'UE (Francfort) · Pièces chiffrées au repos ·{" "}
             <Link
               to="/securite/"
               className="border-b hairline-gold hover:text-navy-900"

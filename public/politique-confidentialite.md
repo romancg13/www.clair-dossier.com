@@ -1,15 +1,21 @@
 ---
 title: "Politique de confidentialité"
 description: "Politique de confidentialité ClairDossier — données collectées, finalités, base légale, durées de conservation, vos droits RGPD."
-lastUpdate: 2026-11-28
+lastUpdate: 2026-12-30
 url: https://www.clair-dossier.com/politique-confidentialite
 ---
 
 # Politique de confidentialité
 
-*Dernière mise à jour : 28 novembre 2026*
+*Dernière mise à jour : 30 décembre 2026*
 
 ClairDossier traite des données personnelles dans le strict respect du Règlement général sur la protection des données (RGPD) et de la loi française Informatique et Libertés. Cette politique décrit les données collectées, leurs finalités, et les droits dont vous disposez.
+
+## Information du 30 décembre 2026 sur l'analyse automatique
+
+Depuis le 30 décembre 2026, aucune pièce n'est transmise à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse automatique n'est lancée et aucun accord n'est demandé pour cela ; vos dossiers, vos pièces et les documents de travail déjà produits restent accessibles. Dans une installation sur les serveurs du client, proposée au cas par cas, l'analyse est faite par un moteur local, sur ces serveurs.
+
+Avant cette date, les comptes qui l'avaient accepté ont pu faire analyser des pièces par Anthropic, aux États-Unis. La trace de ces acceptations est conservée comme preuve. Les passages ci-dessous qui mentionnent Anthropic ou l'acceptation de l'analyse décrivent ces traitements passés ; ils sont conservés pour votre information.
 
 ## Responsable du traitement
 
@@ -28,6 +34,8 @@ Nous collectons les catégories de données suivantes :
 
 ## Finalités du traitement
 
+Depuis le 30 décembre 2026, la finalité « lire et analyser automatiquement les pièces » n'est plus mise en œuvre dans l'offre hébergée, assistant compris. Les autres finalités sont inchangées.
+
 - Fournir le Service ClairDossier (gestion du compte, création et suivi des dossiers, dépôt des pièces).
 - Assurer la facturation et la gestion du contrat.
 - Mettre vos pièces à votre disposition (consultation, téléchargement), afin que vous puissiez transmettre vous-même votre dossier au destinataire de votre choix.
@@ -42,6 +50,8 @@ Nous collectons les catégories de données suivantes :
 Le traitement repose principalement sur l'exécution du contrat conclu avec vous (article 6.1.b du RGPD). Pour les finalités liées à la sécurité et à la prévention des fraudes, nous nous fondons sur notre intérêt légitime (article 6.1.f). Le traitement des données issues du formulaire de contact repose sur votre consentement explicite (article 6.1.a).
 
 ## Destinataires des données
+
+Depuis le 30 décembre 2026, Anthropic ne reçoit plus aucune donnée. Sa mention ci-dessous concerne les transmissions antérieures et les engagements de conservation annoncés à ce moment-là.
 
 Vos données sont accessibles aux équipes ClairDossier strictement habilitées dans le cadre de leurs missions. Sont également destinataires, pour les seules opérations nécessaires :
 
@@ -60,6 +70,8 @@ Aucune donnée n'est cédée à des tiers à des fins commerciales.
 
 ## Durée de conservation
 
+Depuis le 30 décembre 2026, aucune nouvelle analyse n'est produite dans l'offre hébergée. Les durées ci-dessous restent applicables aux documents déjà produits.
+
 - Données de compte : pendant toute la durée du contrat, puis 12 mois après résiliation.
 - Données de dossier : pendant la durée du contrat ; à la résiliation, une copie peut vous être transmise sur demande dans un délai de 30 jours, puis les données sont anonymisées ou supprimées.
 - Analyses et documents de travail produits automatiquement : conservés avec le dossier et supprimés avec lui ; journaux techniques de l'analyse, sans contenu : 90 jours.
@@ -67,6 +79,8 @@ Aucune donnée n'est cédée à des tiers à des fins commerciales.
 - Journaux de connexion : 12 mois (loi pour la confiance dans l'économie numérique).
 
 ## Vos droits
+
+Depuis le 30 décembre 2026, il n'y a plus d'analyse automatique à désactiver dans l'offre hébergée. Vos autres droits, y compris l'effacement des documents déjà produits, s'exercent comme indiqué ci-dessous.
 
 Vous disposez des droits suivants sur vos données, exerçables sur demande :
 
@@ -80,6 +94,8 @@ Vous disposez des droits suivants sur vos données, exerçables sur demande :
 Pour exercer ces droits, contactez-nous à contact.clairdossier@icloud.com en précisant votre demande. Une réponse vous est apportée sous 30 jours maximum. Si la réponse ne vous satisfait pas, vous pouvez introduire une réclamation auprès de la CNIL (www.cnil.fr).
 
 ## Sécurité
+
+Précision du 30 décembre 2026 : dans l'offre hébergée, les comptes d'administration désignés par ClairDossier peuvent techniquement consulter les dossiers et les pièces pour l'assistance. Ces consultations ne sont pas encore enregistrées une par une. Détail sur la page Sécurité du site, rubrique « Assistance ».
 
 Vos données sont protégées par un chiffrement en transit (HTTPS) et au repos assuré par notre hébergeur. Les pièces sont conservées dans un espace de stockage privé, accessible uniquement par authentification. Les données sont isolées par utilisateur : chaque client n'accède qu'aux siennes. L'accès aux données côté support est strictement limité à un administrateur habilité.
 

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/
 import { Logo } from './Logo';
 import { useAuth } from '../lib/auth';
 import { newDossierHref } from '../lib/cta';
+import { PAGE_SUR_SITE, SUR_SITE } from '../lib/flags';
 import { internalHref } from '../lib/seo';
 import { useMediaQuery } from './primitives/useMediaQuery';
 
@@ -13,7 +14,7 @@ const NAV_ITEMS = [
   { to: '/fonctionnalites', label: 'Fonctionnalités' },
   { to: '/tarifs', label: 'Tarifs' },
   { to: '/securite', label: 'Sécurité' },
-];
+].filter((item) => !SUR_SITE || PAGE_SUR_SITE.test(item.to));
 
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);

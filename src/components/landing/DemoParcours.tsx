@@ -22,7 +22,7 @@ import {
  * par le scroll. Les écrans reprennent les libellés réels de la page dossier.
  * Le temps 5 monte le VRAI composant DeliverablesGrid, rendu inerte (aucun
  * fichier derrière les boutons d'une démonstration).
- * V2 : la mention pilote n'est plus répétée ici (hero + FAQ) ; la mention IA
+ * La condition d'analyse n'est pas répétée ici (hero + FAQ) ; la mention IA
  * reste sous l'étape 5, là où des documents générés sont montrés.
  */
 

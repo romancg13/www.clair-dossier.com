@@ -1,3 +1,3 @@
-/** Accès à l'analyse IA, dit une fois sous les formules (sous l’aperçu des tarifs de l’accueil ; composants de tarifs gelés). Aucun chiffre : les volumes ne sont pas publiés. */
+/** Analyse automatique, dite une fois sous les formules (sous l’aperçu des tarifs de l’accueil ; composants de tarifs gelés). Aucun chiffre. */
 export const ACCES_IA =
-  'Le nombre de dossiers est indiqué sur chaque formule. L’analyse automatique, encore en pilote sur certains comptes, y est comprise dans la limite d’un volume mensuel de pages lues et de questions à l’assistant. Ce volume atteint, la lecture se met en pause jusqu’au mois suivant : vos dossiers, pièces et résultats restent accessibles.';
+  'Le nombre de dossiers est indiqué sur chaque formule. Depuis le 30 décembre 2026, l’offre hébergée ne lance plus d’analyse automatique : vos dossiers, vos pièces et les résultats déjà produits restent accessibles. L’analyse par un moteur local se fait dans une installation sur vos serveurs, étudiée au cas par cas.';

@@ -58,10 +58,11 @@ test('robots.txt : espaces privés exclus, robots de recherche IA autorisés, ch
 
 const llms = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
 
-test('llms.txt : daté, analyse IA cadrée par la CGV art. 6, prix nets, tous les articles cités', () => {
+test('llms.txt : daté, analyse IA locale seulement (information du 30/12/2026), prix nets, tous les articles cités', () => {
   assert.match(llms, /Mis à jour le \d{1,2} \S+ \d{4}/);
   assert.match(llms, /CGV, article 6/);
-  assert.match(llms, /ouverture progressive/);
+  assert.match(llms, /Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe/);
+  assert.doesNotMatch(llms, /ouverture progressive|phase pilote|acceptation expresse/i);
   assert.match(llms, /293 B du CGI/);
   assert.doesNotMatch(llms, /\bHT\b/, 'les prix sont nets (TVA non applicable)');
   for (const p of blogPosts) assert.ok(llms.includes(`/blog/${p.slug}/`), `article ${p.slug} absent`);

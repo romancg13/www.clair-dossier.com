@@ -14,7 +14,7 @@ export const TRUST = [
   {
     Icon: HostingFranceIcon,
     title: "Données hébergées dans l'UE",
-    body: "Vos comptes, dossiers et pièces sont hébergés chez Supabase, dans l'Union européenne (Francfort). Aucune lecture automatique de vos pièces sans votre acceptation expresse.",
+    body: "Vos comptes, dossiers et pièces sont hébergés chez Supabase, dans l'Union européenne (Francfort). Aucune pièce n'est envoyée à une intelligence artificielle externe.",
   },
   {
     Icon: EncryptionIcon,

@@ -8,8 +8,10 @@
  * appliquées ; seule la fonction notify-lead est déployée. Une fonction
  * écrite n'est pas un service activé : elle reste en « partiel ».
  * Le 2026-12-28, trois points seulement ont été revus contre le site en ligne :
- * mesure d'audience, démonstration de l'accueil, analyse automatique (pilote).
+ * mesure d'audience, démonstration de l'accueil, analyse automatique (arrêtée dans l’offre hébergée le 30/12/2026).
  * Chacun porte sa date ; la date générale attend une revue complète de la liste.
+ * Le 2026-12-30 : fin de l'envoi des pièces à une IA externe (migration 20261230100000). Seules les lignes
+ * sur l'analyse, l'installation sur site, les équipes et l'assistance ont été revues ; chacune porte sa date.
  *
  * Règles de tenue :
  *  - toute évolution du produit met à jour cette liste ET la date ;
@@ -66,13 +68,8 @@ export const operational: ProductStatusEntry[] = [
   {
     label: 'Transmission déclenchée par vous, jamais automatique',
     detail:
-      'Le dossier validé est enregistré dans votre compte ; rien n’est envoyé par e-mail ou WhatsApp. Vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix. L’équipe reçoit une notification interne, sans pièce ni contenu de dossier. Aucune lecture automatique des pièces sans votre acceptation expresse (CGV, art. 6).',
+      'Le dossier validé est enregistré dans votre compte ; rien n’est envoyé par e-mail ou WhatsApp. Vous téléchargez vos pièces et transmettez le dossier vous-même au destinataire de votre choix. L’équipe reçoit une notification interne, sans pièce ni contenu de dossier. Aucune pièce n’est envoyée à une intelligence artificielle externe.',
     verification: '/fonctionnalites/transmission-validee · /cgv',
-  },
-  {
-    label: 'Remise de documents de travail par l’équipe',
-    detail:
-      'L’équipe ClairDossier peut déposer des documents de travail dans un dossier ; le client les consulte et les télécharge, y compris en téléchargement groupé.',
   },
   {
     label: 'Abonnements par Stripe (7 formules)',
@@ -126,10 +123,22 @@ export const partial: ProductStatusEntry[] = [
       'La fonction serveur de suppression est écrite, mais pas déployée à ce jour. La suppression du compte et des données se demande par e-mail (voir /securite, « Exercice des droits »).',
   },
   {
-    label: 'Analyse automatique des pièces (phase pilote)',
+    label: 'Installation sur les serveurs du client, avec moteur d’analyse local',
     detail:
-      'Elle ouvre progressivement, compte par compte. Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment. Sans acceptation, aucune pièce n’est lue. Les documents générés citent leurs sources et restent à vérifier. (Ligne ajoutée le 28 décembre 2026.)',
-    verification: '/cgv (article 6)',
+      'Distribution installable, mise en service au cas par cas. Les pièces y sont conservées et analysées sur les serveurs du client. Les documents générés citent leurs sources et restent à vérifier. Aucune mise en service chez un client n’est annoncée à ce jour. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (La confidentialité de vos données)',
+  },
+  {
+    label: 'Analyse automatique dans l’offre hébergée : arrêtée',
+    detail:
+      'Depuis le 30 décembre 2026, aucune pièce n’est envoyée à une intelligence artificielle externe et aucune nouvelle analyse n’est lancée. Les dossiers et les résultats déjà produits restent accessibles. (Ligne revue le 30 décembre 2026 ; elle remplace la phase pilote.)',
+    verification: '/cgv (information placée avant l’article 6)',
+  },
+  {
+    label: 'Équipes, droits par dossier, journal des accès, assistance autorisée par le client',
+    detail:
+      'Inclus dans l’installation sur site, en préparation pour l’offre hébergée. D’ici là, les comptes d’administration désignés par ClairDossier peuvent techniquement consulter les dossiers hébergés pour l’assistance. (Ligne ajoutée le 30 décembre 2026.)',
+    verification: '/securite (Droits d’accès, Assistance)',
   },
 ];
 

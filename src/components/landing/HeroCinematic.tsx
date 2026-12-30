@@ -23,10 +23,9 @@ export const DEMO_ANCHOR = 'demonstration';
  * (tier « fallback » : rien n'est chargé), pointer-events: none, fondu au
  * défilement. Le contenu HTML reste identique avec ou sans elle.
  *
- * Exactitude : l'analyse automatique est en pilote (ai_auto_gate). Le hero le dit
- * une fois, court, collé aux CTA (analyse sur abonnement, en ouverture progressive),
- * puis acceptation expresse et CGV juste dessous ; la version complète
- * est dans la FAQ « analyse-automatique » (V2 : plus de répétition ailleurs).
+ * Exactitude : depuis le 30/12/2026, l'offre hébergée n'analyse plus rien et aucune
+ * pièce ne part vers une IA externe. Le hero le dit une fois, collé aux CTA, avec le
+ * renvoi aux CGV ; la version complète est dans la FAQ « analyse-automatique ».
  */
 export function HeroCinematic() {
   const { session } = useAuth();
@@ -101,12 +100,13 @@ export function HeroCinematic() {
           </div>
 
           <p className="mt-5 text-[0.8rem] text-slate-500">
-            Compte gratuit · Sans engagement · Analyse sur abonnement, en ouverture progressive
+            Compte gratuit · Sans engagement · Analyse réservée à une installation sur vos serveurs
           </p>
           <p className="mt-4 max-w-xl border-l-2 border-gold-500/60 pl-3 text-[0.8rem] leading-relaxed text-slate-600">
-            Activée compte par compte, après votre acceptation expresse, dans la limite du volume de votre formule (
+            L’offre hébergée organise vos dossiers et garde vos résultats déjà produits, sans nouvelle analyse. L’analyse
+            utilise un moteur local, au cas par cas (
             <Link to="/cgv/" className="underline decoration-gold-500 underline-offset-2 hover:text-navy-900">
-              CGV, art. 6
+              CGV, information du 30 décembre 2026
             </Link>
             ).
           </p>

@@ -129,7 +129,8 @@ export async function fetchAdminEntitlements(): Promise<AdminEntitlementRow[] | 
  * UPDATE de deleted_at, que la base réserve au super admin (dossiers_guard ;
  * rôle lu dans app_admins, aucune vérification en deux étapes depuis la
  * migration 20260920120000). Rien n'est purgé : pièces, échéances, registre de
- * quota et restauration (console) sont conservés.
+ * quota sont conservés. Après la migration 20261230110000, un administrateur
+ * ne voit et ne retire que ses propres dossiers.
  * Les fonctions pures ci-dessous sont testées (tests/admin-delete.test.ts). */
 
 /** Réponse de la sonde serveur admin_delete_enabled() pour l'appelant courant. */

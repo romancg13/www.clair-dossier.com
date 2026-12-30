@@ -1,27 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import {
   invokeAdminFunction,
   logAudit,
   type AdminEntitlementRow,
 } from "../../lib/admin";
-import { CATEGORIES, PLAN_LABELS, TIMELINE_STEPS, TYPOLOGY_LABELS, type PlanId } from "../../../packages/core/src/index";
+import { PLAN_LABELS, TIMELINE_STEPS, type PlanId } from "../../../packages/core/src/index";
+import { STATUS_LABELS, dossiersValides, intakeBucket, referenceDossier, type ActionSuivi, type IntakeFilter, type SuiviDossier } from "./suivi";
 
 /**
  * Console admin — automatisation (migration 20260917120000).
  * Chaque écriture est validée par la base (RLS, déclencheurs, RPC réservées
  * au super admin) ; ces composants ne font que présenter et déclencher.
  */
-
-const STATUS_LABELS: Record<string, string> = {
-  brouillon: "Brouillon",
-  complete: "Complété",
-  transmis: "Transmis",
-  "en-cours": "En cours",
-  valide: "Validé",
-  archive: "Archivé",
-};
 
 const chip = "rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs font-medium text-navy-900 hover:bg-cream-100";
 
@@ -34,21 +25,6 @@ function fmtDate(iso: string, withTime = false): string {
 
 /* ── Nouveaux dossiers ───────────────────────────────────────────────────── */
 
-type SubmittedDossier = {
-  id: string;
-  user_id: string;
-  title: string | null;
-  typology: string;
-  status: string;
-  submitted_at: string;
-  admin_seen_at: string | null;
-  taken_by: string | null;
-  taken_at: string | null;
-  current_step: number | null;
-};
-
-export type IntakeFilter = "nouveau" | "a-traiter" | "en-cours" | "termine" | "archive";
-
 const FILTERS: { id: IntakeFilter; label: string }[] = [
   { id: "nouveau", label: "Nouveau" },
   { id: "a-traiter", label: "À traiter" },
@@ -57,56 +33,31 @@ const FILTERS: { id: IntakeFilter; label: string }[] = [
   { id: "archive", label: "Archivé" },
 ];
 
-/** Classement administratif d'un dossier validé (dérivé, jamais stocké). */
-export function intakeBucket(d: Pick<SubmittedDossier, "status" | "admin_seen_at">): IntakeFilter {
-  if (d.status === "archive") return "archive";
-  if (d.status === "valide") return "termine";
-  if (d.status === "en-cours") return "en-cours";
-  if (!d.admin_seen_at) return "nouveau";
-  return "a-traiter";
-}
-
+/** File de suivi : référence neutre, état et dates. Ni titre, ni catégorie, ni pièce, ni lien vers le dossier. */
 export function NewDossiersSection({
+  dossiers,
+  lectureSeule,
+  suivre,
   userId,
   emails,
   names,
-  onCount,
   onViewClient,
   onError,
   onNotice,
 }: {
+  dossiers: readonly SuiviDossier[];
+  /** Fonctions de suivi absentes de la base : consultation des états et dates seulement. */
+  lectureSeule: boolean;
+  suivre: (d: SuiviDossier, changement: ActionSuivi, action: string, meta?: Record<string, string>) => Promise<boolean>;
   userId: string | undefined;
   emails: Record<string, string>;
   names: Record<string, string>;
-  onCount: (n: number) => void;
   onViewClient: (userId: string) => void;
   onError: (m: string) => void;
   onNotice: (m: string) => void;
 }) {
-  const navigate = useNavigate();
-  const [rows, setRows] = useState<SubmittedDossier[]>([]);
   const [filter, setFilter] = useState<IntakeFilter>("nouveau");
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("dossiers")
-      .select("id,user_id,title,typology,status,submitted_at,admin_seen_at,taken_by,taken_at,current_step,deleted_at")
-      .not("submitted_at", "is", null)
-      .is("deleted_at", null)
-      .order("submitted_at", { ascending: false })
-      .limit(300);
-    if (!error) {
-      const list = (data as unknown as SubmittedDossier[] | null) ?? [];
-      setRows(list);
-      onCount(list.filter((d) => intakeBucket(d) === "nouveau").length);
-    }
-    setLoading(false);
-  }, [onCount]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const rows = useMemo(() => dossiersValides(dossiers), [dossiers]);
 
   const counts = useMemo(() => {
     const c: Record<IntakeFilter, number> = { nouveau: 0, "a-traiter": 0, "en-cours": 0, termine: 0, archive: 0 };
@@ -114,46 +65,13 @@ export function NewDossiersSection({
     return c;
   }, [rows]);
 
-  async function patch(d: SubmittedDossier, values: Record<string, unknown>, action: string, meta?: Record<string, string>) {
-    const { error } = await supabase.from("dossiers").update(values).eq("id", d.id);
-    if (error) {
-      onError("Modification refusée par le serveur.");
-      return false;
-    }
-    void logAudit(action, "dossier", d.id, d.user_id, meta);
-    await load();
-    return true;
+  async function take(d: SuiviDossier) {
+    const ok = await suivre(d, { p_status: "en-cours", p_prendre: true, p_vu: true }, "dossier_pris_en_charge");
+    if (ok) onNotice(`${d.reference} pris en charge.`);
   }
 
-  async function open(d: SubmittedDossier) {
-    if (!d.admin_seen_at) {
-      await supabase.from("dossiers").update({ admin_seen_at: new Date().toISOString() }).eq("id", d.id);
-    }
-    navigate(`/compte/dossier/${d.id}`);
-  }
-
-  async function take(d: SubmittedDossier) {
-    const ok = await patch(
-      d,
-      {
-        taken_by: userId,
-        taken_at: new Date().toISOString(),
-        admin_seen_at: d.admin_seen_at ?? new Date().toISOString(),
-        status: "en-cours",
-      },
-      "dossier_pris_en_charge",
-    );
-    if (ok) onNotice(`Dossier « ${d.title || d.typology} » pris en charge.`);
-  }
-
-  async function rename(d: SubmittedDossier) {
-    const next = window.prompt(`Nouveau nom du dossier (actuel : « ${d.title ?? ""} ») :`, d.title ?? "")?.trim();
-    if (!next || next === d.title) return;
-    await patch(d, { title: next }, "dossier_renomme", { ancien: d.title ?? "", nouveau: next });
-  }
-
-  async function note(d: SubmittedDossier) {
-    const body = window.prompt("Note interne (jamais visible par le client) :")?.trim();
+  async function note(d: SuiviDossier) {
+    const body = window.prompt("Note interne, jamais visible par le client. N'y recopiez aucun contenu de dossier :")?.trim();
     if (!body || !userId) return;
     const { error } = await supabase
       .from("admin_notes")
@@ -167,11 +85,6 @@ export function NewDossiersSection({
   }
 
   const visible = rows.filter((d) => intakeBucket(d) === filter);
-  const typologies = [
-    ...CATEGORIES.map((c) => [c.id, c.label] as const),
-    ...Object.entries(TYPOLOGY_LABELS).filter(([id]) => !CATEGORIES.some((c) => c.id === id)),
-  ];
-
   return (
     <div className="mt-8">
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrer les dossiers validés">
@@ -191,9 +104,7 @@ export function NewDossiersSection({
         ))}
       </div>
 
-      {loading ? (
-        <p className="mt-6 text-sm text-slate-500">Chargement…</p>
-      ) : visible.length === 0 ? (
+      {visible.length === 0 ? (
         <p className="mt-6 rounded-2xl border hairline bg-white p-6 text-sm text-slate-500 shadow-card">
           Aucun dossier dans cette catégorie.
         </p>
@@ -205,18 +116,21 @@ export function NewDossiersSection({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-navy-900">
                     {!d.admin_seen_at && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-gold-500 align-middle" aria-label="Nouveau" />}
-                    {d.title || d.typology}
+                    {d.reference}
                   </p>
                   <p className="mt-0.5 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-slate-500">
-                    {names[d.user_id] || emails[d.user_id] || d.user_id.slice(0, 8)} · validé le {fmtDate(d.submitted_at, true)}
+                    {names[d.user_id] || emails[d.user_id] || d.user_id.slice(0, 8)} · validé le {fmtDate(d.submitted_at ?? d.created_at, true)}
                     {d.taken_at ? ` · pris en charge le ${fmtDate(d.taken_at)}` : ""}
+                    {d.pieces === null ? "" : ` · ${d.pieces} pièce${d.pieces > 1 ? "s" : ""}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => open(d)} className="rounded-full bg-navy-900 px-3 py-1.5 text-xs font-semibold text-cream-50 hover:bg-navy-800">
-                    Ouvrir
-                  </button>
-                  {!d.taken_at && d.status !== "archive" && d.status !== "valide" && (
+                  {!d.admin_seen_at && !lectureSeule && (
+                    <button type="button" onClick={() => void suivre(d, { p_vu: true }, "dossier_vu")} className={chip}>
+                      Marquer comme vu
+                    </button>
+                  )}
+                  {!lectureSeule && !d.taken_at && d.status !== "archive" && d.status !== "valide" && (
                     <button type="button" onClick={() => take(d)} className={chip}>
                       Prendre en charge
                     </button>
@@ -231,43 +145,31 @@ export function NewDossiersSection({
                 <select
                   id={`nd-st-${d.id}`}
                   value={d.status}
-                  onChange={(e) => patch(d, { status: e.target.value }, "dossier_statut", { ancien: d.status, nouveau: e.target.value })}
+                  disabled={lectureSeule}
+                  onChange={(e) => void suivre(d, { p_status: e.target.value }, "dossier_statut", { ancien: d.status, nouveau: e.target.value })}
                   className="rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900"
                 >
                   {Object.entries(STATUS_LABELS).map(([v, l]) => (
                     <option key={v} value={v}>{l}</option>
                   ))}
                 </select>
-                <label className="sr-only" htmlFor={`nd-cat-${d.id}`}>Catégorie</label>
-                <select
-                  id={`nd-cat-${d.id}`}
-                  value={d.typology}
-                  onChange={(e) => patch(d, { typology: e.target.value }, "dossier_categorie", { ancien: d.typology, nouveau: e.target.value })}
-                  className="max-w-[12rem] rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900"
-                >
-                  {typologies.map(([id, label]) => (
-                    <option key={id} value={id}>{label}</option>
-                  ))}
-                </select>
                 <label className="sr-only" htmlFor={`nd-step-${d.id}`}>Étape</label>
                 <select
                   id={`nd-step-${d.id}`}
-                  value={d.current_step == null ? "" : d.current_step >= 2 ? "2" : "1"}
+                  value={d.current_step === null ? "" : Number(d.current_step) >= 2 ? "2" : "1"}
+                  disabled={lectureSeule}
                   onChange={(e) =>
-                    patch(d, { current_step: e.target.value ? Number(e.target.value) : null }, "dossier_etape", {
-                      ancienne: String(d.current_step ?? "auto"),
-                      nouvelle: e.target.value || "auto",
-                    })
+                    void suivre(d, { p_etape: e.target.value }, "dossier_etape", { ancienne: d.current_step ?? "auto", nouvelle: e.target.value })
                   }
                   className="max-w-[14rem] rounded-full border hairline-strong bg-white px-3 py-1.5 text-xs text-navy-900"
                 >
-                  <option value="">Étape : automatique</option>
+                  {/* admin_dossier_suivre ne sait pas revenir à l'automatique : état initial seulement. */}
+                  <option value="" disabled>Étape : automatique</option>
                   {/* Étapes 3 et 4 : jamais forcées — documents publiés, clôture tracée. */}
                   {TIMELINE_STEPS.slice(0, 2).map((label, i) => (
                     <option key={label} value={i + 1}>Étape {i + 1} · {label}</option>
                   ))}
                 </select>
-                <button type="button" onClick={() => rename(d)} className={chip}>Renommer</button>
                 <button type="button" onClick={() => note(d)} className={chip}>Note interne</button>
               </div>
             </li>
@@ -383,7 +285,7 @@ export function NotificationsSection({
                 {n.last_error && <p className="mt-1 text-xs text-red-700">{n.last_error}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {n.dossier_id && (
-                    <Link to={`/compte/dossier/${n.dossier_id}`} className={chip}>Ouvrir le dossier</Link>
+                    <span className="py-1.5 font-mono text-xs text-slate-500">{referenceDossier(n.dossier_id)}</span>
                   )}
                   {!n.read_at && (
                     <button type="button" onClick={() => markRead([n.id])} className={chip}>Marquer comme lu</button>

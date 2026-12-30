@@ -109,7 +109,7 @@ export const organiserUnDossier: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Un tableur convient quand vous avez peu de dossiers. Ensuite, les fichiers et le tableau finissent par vivre chacun de leur côté. ClairDossier garde ensemble les pièces, les dates et l'état du dossier. Voici ce qui est disponible, en pilote ou encore à l'étude.",
+        "Un tableur convient quand vous avez peu de dossiers. Ensuite, les fichiers et le tableau finissent par vivre chacun de leur côté. ClairDossier garde ensemble les pièces, les dates et l'état du dossier. Voici ce qui est disponible, au cas par cas ou encore à l'étude.",
     },
     {
       type: 'links',
@@ -118,14 +118,14 @@ export const organiserUnDossier: BlogPostInput = {
         { to: '/fonctionnalites/calendrier-relances/', label: 'Échéances', text: "disponible : vos dates restent affichées sur le dossier. L'envoi automatique de rappels est à l'étude." },
         { to: '/fonctionnalites/recapitulatif-transmission/', label: 'Récapitulatif', text: "disponible : vous relisez tout le dossier avant de l'enregistrer." },
         { to: '/fonctionnalites/transmission-validee/', label: 'Transmission', text: 'disponible : vous téléchargez les pièces et les envoyez vous-même ; rien ne part tout seul.' },
-        { to: '/etat-du-produit/', label: 'Analyse automatique des pièces', text: 'en pilote : ouverte compte par compte, seulement avec votre accord exprès.' },
+        { to: '/etat-du-produit/', label: 'Analyse automatique des pièces', text: "au cas par cas : dans une installation sur vos serveurs, par un moteur local. L'offre hébergée n'en lance pas." },
         { to: '/fonctionnalites/', label: 'Logiciel de gestion de dossiers', text: 'les sept points à vérifier avant de choisir, avec nos réponses.' },
       ],
     },
     {
       type: 'callout',
       text:
-        "ClairDossier vous aide à rassembler vos pièces, les informations et les échéances que vous renseignez, avec un récapitulatif relu avant validation. La plateforme ne lit vos documents que si vous avez accepté l'analyse automatique, et ne donne pas de conseil juridique : pour analyser votre situation, adressez-vous à un professionnel du droit.",
+        "ClairDossier vous aide à rassembler vos pièces, les informations et les échéances que vous renseignez, avec un récapitulatif relu avant validation. L'offre hébergée ne lit pas vos documents automatiquement, et la plateforme ne donne pas de conseil juridique : pour analyser votre situation, adressez-vous à un professionnel du droit.",
       tone: 'gold',
     },
   ],

@@ -6,9 +6,9 @@ import { DEMO_FICTIVE, DEMO_LABEL, DEMO_UT, DOSSIER_TABS } from './demo-ultratec
 /**
  * Accueil « Ultra-Tech » — automatisation, ClairDossier IA, suivi des dossiers.
  * Uniquement des capacités réelles (docs/homepage/SUIVI_ULTRATECH.md, preuves
- * par affirmation). V2 : la condition du pilote est dite en haut (hero) et en
- * entier dans la FAQ ; ici, seulement « une fois l’analyse activée » et la
- * mention propre à ClairDossier IA.
+ * par affirmation). La condition (installation avec moteur local) est dite en haut
+ * (hero) et en entier dans la FAQ ; ici, elle figure dans le titre de la liste et
+ * dans la mention propre à ClairDossier IA.
  * Aucun effet d'apparition : tout est lisible dans le HTML pré-rendu.
  */
 
@@ -39,7 +39,7 @@ export function AutomationChapter() {
 
         <div className="mt-12 grid gap-5 lg:grid-cols-2">
           <div className="rounded-2xl border hairline bg-white p-6 shadow-card sm:p-8">
-            <h3 className="font-display text-2xl font-semibold text-navy-900">Automatisé, une fois l’analyse activée</h3>
+            <h3 className="font-display text-2xl font-semibold text-navy-900">Automatisé, avec le moteur local</h3>
             <ul className="mt-5 space-y-3">
               {AUTOMATIQUE.map((item) => (
                 <li key={item} className="flex gap-3 text-[0.95rem] leading-snug text-navy-900">
@@ -109,8 +109,8 @@ export function AssistantChapter() {
           </div>
 
           <p className="mt-10 text-[0.8rem] leading-relaxed text-silver-400">
-            En pilote : réservé à certains comptes. Réponses générées par intelligence artificielle, à vérifier, sans
-            valeur de conseil juridique.
+            Réservé à une installation sur les serveurs du client, avec moteur local. Réponses générées par intelligence
+            artificielle, à vérifier, sans valeur de conseil juridique.
           </p>
         </div>
 

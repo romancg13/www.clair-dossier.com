@@ -3,7 +3,8 @@
 // Jamais : une réponse d'API, un document, un rendu, une conversation, un lien signé, un retour OAuth ou de paiement.
 // Les fichiers versionnés (/assets/*) restent gérés par le cache HTTP du navigateur.
 // Désactivation à distance : /pwa.json { "actif": false } (voir src/lib/pwa.ts) ; ce fichier se désinscrit alors.
-const CACHE = 'clairdossier-hors-connexion-v1';
+// v2 (2026-12-30) : les applications déjà installées reçoivent une nouvelle version (écrans d’accord retirés).
+const CACHE = 'clairdossier-hors-connexion-v2';
 const PUBLIC = ['/hors-connexion.html', '/icon-192.png'];
 const PRIVE = /^\/(api|oauth|mcp|\.well-known)(\/|$)/;
 

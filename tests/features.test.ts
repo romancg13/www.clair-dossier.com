@@ -29,7 +29,7 @@ test('fonctionnalités : aucune capacité inventée dans les textes publics', ()
 test('critères de choix : rappels, lecture et comptes à plusieurs jamais annoncés disponibles, fiches liées depuis l’accueil et le kit', () => {
   const etat = (question: RegExp) => CRITERES_LOGICIEL.find(([q]) => question.test(q))?.[2];
   assert.equal(etat(/rappel/i), 'À l’étude');
-  assert.equal(etat(/lit-il/i), 'Pilote');
+  assert.equal(etat(/lit-il/i), 'Au cas par cas');
   assert.equal(etat(/plusieurs/i), 'Sur devis');
   assert.match(CRITERES_TITRE, new RegExp(`${['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit'][CRITERES_LOGICIEL.length]} points`));
   const lire = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');

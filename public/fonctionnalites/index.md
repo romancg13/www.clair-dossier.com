@@ -91,7 +91,7 @@ Posez ces questions à chaque éditeur, nous compris. Voici nos réponses, y com
 | Les dates importantes restent-elles visibles ? | Oui : celles que vous saisissez à la création s’affichent sur le dossier. | Disponible |
 | Qui envoie le dossier ? | Vous. Vous relisez un récapitulatif, téléchargez les pièces et les transmettez vous-même. | Disponible |
 | Vais-je recevoir un rappel avant une échéance ? | Non. Gardez un rappel dans votre agenda. | À l’étude |
-| Le logiciel lit-il mes documents ? | Seulement avec un abonnement actif et votre accord exprès. L’accès ouvre compte par compte. | Pilote |
+| Le logiciel lit-il mes documents ? | Non dans l’offre hébergée. Oui dans une installation sur vos serveurs, avec un moteur local. | Au cas par cas |
 | Peut-on être plusieurs sur le même compte ? | Un abonnement correspond à un compte utilisateur. À plusieurs : sur devis. | Sur devis |
 
 

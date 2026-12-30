@@ -24,6 +24,8 @@
  *   - demo_produit_ouverte / demo_produit_terminee : réservés à la future
  *     démo produit interactive (n'existe pas encore — voir /etat-du-produit).
  */
+import { SUR_SITE } from './flags';
+
 export type AnalyticsEvent =
   | 'demande_demo'
   | 'devis_grand_compte'
@@ -45,7 +47,7 @@ export type AnalyticsEvent =
 type Env = Record<string, string | undefined>;
 // import.meta.env n'existe que sous Vite : absent des tests Node (module alors inactif).
 const env: Env = (import.meta as unknown as { env?: Env }).env ?? {};
-const DOMAIN = env.VITE_PLAUSIBLE_DOMAIN;
+const DOMAIN = SUR_SITE ? undefined : env.VITE_PLAUSIBLE_DOMAIN;
 const HOST = env.VITE_PLAUSIBLE_HOST ?? 'https://plausible.io';
 
 export const analyticsEnabled = Boolean(DOMAIN);

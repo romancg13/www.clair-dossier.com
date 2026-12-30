@@ -2,7 +2,7 @@
 
 > ClairDossier organise vos documents administratifs et juridiques pour vous faire gagner du temps : un espace privé en ligne où créer un dossier en 5 étapes, déposer ses pièces, suivre l'avancement et les échéances, puis transmettre soi-même le dossier validé. Pour les TPE/PME, artisans, indépendants, professions libérales, cabinets d'avocats et experts-comptables. ClairDossier n'est ni un cabinet d'avocats, ni un service de conseil juridique.
 
-Mis à jour le 2 décembre 2026. Les informations ci-dessous reprennent les pages publiques du site ; en cas d'écart, la page citée fait foi.
+Mis à jour le 30 décembre 2026. Les informations ci-dessous reprennent les pages publiques du site ; en cas d'écart, la page citée fait foi.
 
 Édité par Roman Gomes, entrepreneur individuel (SIREN 105 490 734), siège Château-Gombert, 13013 Marseille, France. Service en ligne, utilisable partout en France. Site : https://www.clair-dossier.com — contact : contact.clairdossier@icloud.com — téléphone et WhatsApp : 07 82 98 36 44.
 
@@ -18,12 +18,12 @@ Mis à jour le 2 décembre 2026. Les informations ci-dessous reprennent les page
 
 Ce qui est partiel ou prévu est publié, daté, sur https://www.clair-dossier.com/etat-du-produit/ (par exemple : aucun rappel d'échéance n'est envoyé automatiquement aujourd'hui).
 
-## Analyse automatique des documents (IA) — en ouverture progressive
+## Analyse automatique des documents (IA)
 
-- Disponible compte par compte (phase pilote), pas encore sur tous les comptes. Elle demande un abonnement actif et l'acceptation expresse du titulaire du compte, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue (CGV, article 6).
-- Une fois acceptée, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
+- Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse n'est lancée ; les dossiers et les résultats déjà produits restent accessibles (information placée avant le texte des CGV, article 6).
+- L'analyse se fait seulement dans une installation sur les serveurs du client, par un moteur local. Distribution installable, mise en service au cas par cas.
+- Dans une telle installation, l'analyse produit six documents de travail par dossier : résumé, tableau de bord, chronologie, dates modifiables, échéances et calendrier, projets de relances par e-mail (brouillons, jamais envoyés automatiquement).
 - Ces documents sont générés par intelligence artificielle, signalés comme tels, sans relecture humaine préalable : ils citent les pièces sur lesquelles ils reposent, signalent les informations incertaines et doivent être vérifiés par l'utilisateur. Ce ne sont ni un conseil juridique, ni un acte juridique.
-- L'analyse est confiée au sous-traitant Anthropic (traitement aux États-Unis), dans la limite du volume inclus dans l'offre souscrite.
 
 ## Tarifs
 
@@ -37,19 +37,20 @@ Prix nets : TVA non applicable, article 293 B du CGI. Compte gratuit ; abonnemen
 - Business / PME Premium : 299 €/mois — dossiers illimités, support entreprise, 1 utilisateur
 - Business / PME personnalisée : sur devis — dossiers illimités, utilisateurs sur devis (volumétrie, intégrations ou conformité spécifiques)
 
-Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis illimité). « Dossiers illimités » porte sur le nombre de dossiers, pas sur l'analyse automatique, qui reste limitée au volume inclus dans l'offre souscrite (CGV, article 6).
+Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis illimité). « Dossiers illimités » porte sur le nombre de dossiers, pas sur l'analyse automatique, que l'offre hébergée ne lance plus.
 
 ## Ce que ClairDossier ne fait pas
 
 - Pas de conseil juridique : les documents produits ne sont ni un conseil ni un acte juridique, et les contenus du journal sont pédagogiques, sans conseil personnalisé.
 - Pas d'envoi automatique d'un dossier à un tiers, ni par e-mail, ni par WhatsApp.
-- Pas de lecture des pièces sans acceptation expresse de l'analyse automatique.
+- Pas d'envoi de pièces à une intelligence artificielle externe, et pas d'analyse automatique dans l'offre hébergée.
 
 ## Sécurité et données
 
-- Données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
+- Offre hébergée : données client (comptes, dossiers, pièces) hébergées chez Supabase, dans l'Union européenne (Francfort) ; pièces dans un stockage privé, ouvertes par des liens temporaires signés ; chaque compte isolé (Row Level Security).
 - Chiffrement en transit (HTTPS) et au repos chez l'hébergeur.
-- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Anthropic (analyse automatique, si acceptée), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
+- Sous-traitants nommés dans la politique de confidentialité : Supabase, Stripe (paiements), Resend (e-mails), Vercel (hébergement du site public), Plausible (mesure d'audience sans cookie).
+- Assistance : dans l'offre hébergée, les comptes d'administration désignés par ClairDossier peuvent techniquement consulter les dossiers et les pièces. Équipes, droits par dossier et autorisation d'assistance temporaire : inclus dans l'installation sur site, en préparation pour l'offre hébergée.
 - Accès, export et suppression des données sur demande, réponse sous 30 jours.
 - Détails : https://www.clair-dossier.com/securite/ et https://www.clair-dossier.com/politique-confidentialite/
 
@@ -68,7 +69,7 @@ Quotas : les formules se distinguent par le nombre de dossiers (de 5 à 50, puis
 - [ClairDossier à Marseille](https://www.clair-dossier.com/marseille/)
 - [démonstration de 30 minutes sur rendez-vous](https://www.clair-dossier.com/rendez-vous/)
 - [contact (e-mail, téléphone, WhatsApp)](https://www.clair-dossier.com/contact/)
-- [conditions générales de vente (article 6 : traitement des dossiers et analyse automatique)](https://www.clair-dossier.com/cgv/)
+- [conditions générales de vente (article 6 : traitement des dossiers, précédé d'une information datée sur l'analyse automatique)](https://www.clair-dossier.com/cgv/)
 - https://www.clair-dossier.com/mentions-legales/ · https://www.clair-dossier.com/politique-confidentialite/ · https://www.clair-dossier.com/cookies/
 
 Espaces privés (non indexés) : /compte, /dossier/, /connexion, /inscription, /admin.

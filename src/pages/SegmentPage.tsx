@@ -129,8 +129,8 @@ export function SegmentPage({ data }: { data: SegmentPageData }) {
             ))}
           </ol>
           <p className="mt-6 max-w-3xl text-sm leading-relaxed text-slate-500">
-            L'analyse automatique des pièces est en phase pilote : elle ouvre compte par compte, avec un abonnement
-            actif et votre accord exprès. Sans cet accord, aucune pièce n'est lue.
+            L'offre hébergée ne lit pas vos pièces automatiquement. L'analyse se fait dans une installation sur vos
+            serveurs, par un moteur local, étudiée au cas par cas.
           </p>
           <DataTable
             caption={`Exemple fictif : ${data.exemple.sujet}. Tableau de préparation, pas une capture du produit.`}

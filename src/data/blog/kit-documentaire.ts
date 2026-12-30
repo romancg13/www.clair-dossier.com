@@ -105,7 +105,7 @@ export const kitDocumentaire: BlogPostInput = {
     {
       type: 'p',
       text:
-        "Chaque situation ci-dessus correspond à une catégorie de dossier dans ClairDossier : impayé, dossier administratif, documents comptables, dossier client. Vous y déposez les pièces au fil de l'eau, l'échéance s'affiche sur le dossier, et la transmission reste toujours décidée et effectuée par vous. Le service organise vos documents à partir de ce que vous saisissez ; il ne les lit et ne les analyse automatiquement que si vous l'avez accepté.",
+        "Chaque situation ci-dessus correspond à une catégorie de dossier dans ClairDossier : impayé, dossier administratif, documents comptables, dossier client. Vous y déposez les pièces au fil de l'eau, l'échéance s'affiche sur le dossier, et la transmission reste toujours décidée et effectuée par vous. Le service organise vos documents à partir de ce que vous saisissez ; dans l'offre hébergée, il ne les lit pas automatiquement.",
     },
     {
       type: 'links',

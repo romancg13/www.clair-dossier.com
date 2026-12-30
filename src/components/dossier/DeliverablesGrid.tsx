@@ -17,6 +17,8 @@ type Props = {
   emptyLabel: string;
   busy?: boolean;
   onDownloadAll?: () => void;
+  /** Faux : la personne n'a pas le droit « Télécharger » ; seul « Voir » reste proposé. */
+  telechargeable?: boolean;
   /** Faux : ne pas annoncer les six documents du catalogue (traitement automatique non activé). */
   catalogHint?: boolean;
   /** Actions placées à droite du titre (ex. bouton ClairDossier IA). */
@@ -27,7 +29,7 @@ const VIEW_ORDER = ["pdf", "csv", "ics"];
 const ext = (n: string) => n.split(".").pop()?.toLowerCase() ?? "";
 
 /** Les six résultats ClairDossier : Voir, Télécharger, autres formats au clic, un seul ZIP. */
-export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadAll, actions, catalogHint = true }: Props) {
+export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadAll, actions, catalogHint = true, telechargeable = true }: Props) {
   const ready = files.length > 0;
   const missing = DELIVERABLE_CATALOG.filter((d) => !files.some((f) => f.key === d.key));
   return (
@@ -41,7 +43,7 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {actions}
-          {ready && onDownloadAll && (
+          {ready && telechargeable && onDownloadAll && (
             <button
               type="button"
               onClick={onDownloadAll}
@@ -80,21 +82,23 @@ export function DeliverablesGrid({ files, caption, emptyLabel, busy, onDownloadA
                         Voir
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void main.download()}
-                      aria-label={`Télécharger ${d.label} au format ${ext(main.name).toUpperCase()}`}
-                      className="rounded-full border hairline-strong px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100"
-                    >
-                      Télécharger
-                    </button>
+                    {telechargeable && (
+                      <button
+                        type="button"
+                        onClick={() => void main.download()}
+                        aria-label={`Télécharger ${d.label} au format ${ext(main.name).toUpperCase()}`}
+                        className="rounded-full border hairline-strong px-3.5 py-1.5 text-xs font-semibold text-navy-900 hover:bg-cream-100"
+                      >
+                        Télécharger
+                      </button>
+                    )}
                     <details className="relative text-xs">
                       <summary className="cursor-pointer rounded-full px-2 py-1.5 font-medium text-slate-500 hover:text-navy-900" aria-label={`Détails et autres formats — ${d.label}`}>
                         Détails
                       </summary>
                       <div className="mt-2 w-full max-w-sm rounded-xl bg-cream-50 p-3 text-slate-600 sm:absolute sm:right-0 sm:z-10 sm:w-72 sm:shadow-card">
                         <p className="leading-relaxed">{d.description}</p>
-                        {others.length > 0 && (
+                        {telechargeable && others.length > 0 && (
                           <p className="mt-2 flex flex-wrap items-center gap-1.5">
                             <span>Autres formats :</span>
                             {others.map((f) => (

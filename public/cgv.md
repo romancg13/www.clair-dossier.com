@@ -1,13 +1,13 @@
 ---
 title: "Conditions générales de vente"
 description: "Conditions générales de vente du service ClairDossier — souscription, tarifs, durée, résiliation, responsabilité, propriété intellectuelle."
-lastUpdate: 2026-11-28
+lastUpdate: 2026-12-30
 url: https://www.clair-dossier.com/cgv
 ---
 
 # Conditions générales de vente
 
-*Dernière mise à jour : 28 novembre 2026*
+*Dernière mise à jour : 30 décembre 2026*
 
 Les présentes conditions générales de vente (« CGV ») régissent l'accès au service ClairDossier et son utilisation par tout client souscrivant à une offre. La création de compte est gratuite ; seul l'abonnement est payant. Toute souscription emporte acceptation pleine et entière des présentes CGV.
 
@@ -38,6 +38,12 @@ Le Service est souscrit pour une durée indéterminée, sans engagement de duré
 ## Article 5 — Niveau de service
 
 ClairDossier met en œuvre les moyens raisonnables pour assurer la disponibilité et le bon fonctionnement du Service. Des opérations de maintenance peuvent occasionner des interruptions temporaires ; ClairDossier s'efforce de les annoncer à l'avance et d'en limiter la durée. Le Service est fourni sans garantie de disponibilité chiffrée.
+
+## Information du 30 décembre 2026 sur l'analyse automatique
+
+Depuis le 30 décembre 2026, aucune pièce n'est transmise à Anthropic ni à une autre intelligence artificielle externe. Dans l'offre hébergée, aucune nouvelle analyse automatique n'est lancée et aucune acceptation n'est demandée ; les dossiers, les pièces et les documents de travail déjà produits restent accessibles. L'analyse par un moteur local n'est proposée que pour une installation sur les serveurs du Client, au cas par cas.
+
+Cette information décrit le fonctionnement actuel du Service. Elle ne modifie pas les présentes CGV : l'article 6 est reproduit ci-dessous dans son texte antérieur, dont la révision est en préparation.
 
 ## Article 6 — Traitement des dossiers
 

@@ -1,7 +1,8 @@
 import { lazy, Suspense, type ComponentType } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { RequireAuth } from './components/RequireAuth';
+import { PAGE_SUR_SITE, SUR_SITE } from './lib/flags';
 
 // Keep Home eager so the first paint is immediate on the most visited route.
 import { Home } from './pages/Home';
@@ -163,11 +164,22 @@ const DemoDossier =
     : null;
 
 export default function App() {
+  const { pathname } = useLocation();
+  // Installation sur site : ni accueil commercial, ni tarifs, ni inscription. Tout le reste mène à Mon compte.
+  if (SUR_SITE && !PAGE_SUR_SITE.test(pathname)) {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="*" element={<Navigate to="/compte" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route element={<Layout />}>
         {import.meta.env.VITE_RECETTE === '1' && recetteRoutes()}
-        <Route index element={<Home />} />
+        {!SUR_SITE && <Route index element={<Home />} />}
         {DemoDossier && (
           <Route
             path="demo"

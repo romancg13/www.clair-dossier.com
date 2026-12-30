@@ -10,7 +10,7 @@
  * art. 30) — à formaliser côté conformité.
  */
 
-export const TRUST_UPDATED = '2026-09-18';
+export const TRUST_UPDATED = '2026-12-30';
 
 export type Subprocessor = {
   name: string;
@@ -23,6 +23,10 @@ export type Subprocessor = {
   dpaTodo?: boolean;
 };
 
+/** Date depuis laquelle aucune pièce n’est transmise à une IA externe (migration 20261230100000). */
+export const COUPURE_IA = '30 décembre 2026';
+
+/** Sous-traitants ACTIFS. Un prestataire qui ne reçoit plus rien passe dans ANCIEN_SOUS_TRAITANT_IA, jamais effacé. */
 export const subprocessors: Subprocessor[] = [
   {
     name: 'Supabase',
@@ -31,14 +35,6 @@ export const subprocessors: Subprocessor[] = [
     localisation: 'Union européenne — Francfort, Allemagne (région eu-central-1), vérifiée le 28/11/2026.',
     retention: 'Durée du contrat, puis délais de la politique de confidentialité (comptes : 12 mois après résiliation).',
     dpa: 'Accord de traitement des données Supabase, public (supabase.com/legal/dpa) et intégré aux conditions du service.',
-  },
-  {
-    name: 'Anthropic',
-    finalite: 'Analyse automatique des pièces et assistant, uniquement pour les comptes qui l’ont acceptée (CGV, art. 6).',
-    donnees: 'Contenu des pièces analysées et extraits utiles aux questions posées à l’assistant. Aucune donnée de compte ni de paiement.',
-    localisation: 'États-Unis ; transfert encadré par les clauses contractuelles types de la Commission européenne.',
-    retention: 'Suppression sous 30 jours par Anthropic, sauf exceptions prévues par ses conditions ; pas d’entraînement de modèles sur ces données (engagements publics d’Anthropic, consultés le 28/11/2026).',
-    dpa: 'Accord de traitement des données Anthropic (public, anthropic.com/legal/data-processing-addendum).',
   },
   {
     name: 'Stripe Payments Europe Ltd',
@@ -86,6 +82,62 @@ export const subprocessors: Subprocessor[] = [
   },
 ];
 
+/** Traitement passé : information conservée pour les personnes concernées, hors de la liste des sous-traitants actifs. */
+export const ANCIEN_SOUS_TRAITANT_IA =
+  `Anthropic (États-Unis) ne reçoit plus aucune donnée depuis le ${COUPURE_IA}. Auparavant, il analysait les pièces des seuls comptes qui l’avaient accepté (CGV, article 6), sous clauses contractuelles types de la Commission européenne. D’après ses engagements publics, consultés le 28/11/2026, il supprime ces données sous 30 jours, sauf exceptions prévues par ses conditions, et ne s’en sert pas pour entraîner ses modèles.`;
+
+/**
+ * « La confidentialité de vos données » : trois rubriques affichées sur /securite et reprises dans securite.md.
+ * Offre hébergée et installation sur les serveurs du client sont toujours distinguées ; ce qui n’est pas
+ * encore en service dans l’offre hébergée est dit « en préparation ».
+ */
+export type RubriqueConfidentialite = { id: string; title: string; hebergee: string[]; surSite: string[] };
+
+export const CONFIDENTIALITE: RubriqueConfidentialite[] = [
+  {
+    id: 'stockage-analyse',
+    title: 'Stockage et analyse',
+    hebergee: [
+      'Vos dossiers et vos pièces sont conservés chez Supabase, à Francfort (Union européenne), dans un stockage privé.',
+      `Depuis le ${COUPURE_IA}, aucune pièce n’est envoyée à une intelligence artificielle externe. Aucune nouvelle analyse automatique n’est lancée.`,
+      'Vos dossiers, vos pièces et les résultats déjà produits restent accessibles.',
+    ],
+    surSite: [
+      'Les dossiers et les pièces sont conservés sur les serveurs du client. L’analyse y est faite par un moteur local.',
+      'Si ce moteur n’est pas disponible, l’application affiche « Analyse locale indisponible ». Rien n’est envoyé ailleurs.',
+      'Chaque résultat cite ses sources, signale ce qui est incertain et reste à vérifier par une personne.',
+      'La distribution est installable. Sa mise en service se décide au cas par cas.',
+    ],
+  },
+  {
+    id: 'droits-acces',
+    title: 'Droits d’accès',
+    hebergee: [
+      'Chaque compte client ne voit que ses propres dossiers. La base de données l’impose, y compris pour les pièces.',
+      'Les équipes et les droits par dossier sont en préparation.',
+    ],
+    surSite: [
+      'Le client crée ses équipes et accorde les droits dossier par dossier : consulter, ajouter, modifier, télécharger, partager, supprimer, gérer.',
+      'Sans droit accordé, l’accès est refusé.',
+      'Un journal enregistre les accès, sans le contenu des pièces.',
+    ],
+  },
+  {
+    id: 'assistance',
+    title: 'Assistance',
+    hebergee: [
+      'Les comptes d’administration désignés par ClairDossier peuvent techniquement consulter vos dossiers et vos pièces pour vous aider.',
+      'Ces consultations ne sont pas encore enregistrées une par une et vous ne pouvez pas encore en voir la liste.',
+      'L’autorisation d’assistance temporaire, donnée par vous, est en préparation.',
+    ],
+    surSite: [
+      'Par défaut, l’assistance ne voit aucun dossier.',
+      'Un responsable du client peut autoriser une personne nommée, pour un motif, des dossiers choisis et une durée limitée. Il peut retirer cet accès à tout moment.',
+      'Chaque ouverture est inscrite au journal du client.',
+    ],
+  },
+];
+
 /** Durées de conservation — reprises de la politique de confidentialité publiée (/politique-confidentialite). */
 export const retentionRows = [
   { label: 'Données de compte', value: 'Durée du contrat, puis 12 mois après résiliation.' },
@@ -99,6 +151,11 @@ export const retentionRows = [
 
 /** Journal daté des changements de sécurité — chaque entrée est vérifiable (migrations SQL, configuration, commits). */
 export const securityChangelog: Array<{ date: string; entry: string }> = [
+  {
+    date: '2026-12-30',
+    entry:
+      'Envoi de pièces vers une intelligence artificielle externe supprimé : dans l’offre hébergée, la base refuse toute nouvelle analyse. Les acceptations passées et les résultats déjà produits sont conservés. Équipes, droits par dossier, journal des accès et autorisation d’assistance temporaire : inclus dans l’installation sur site, en préparation pour l’offre hébergée.',
+  },
   {
     date: '2026-09-18',
     entry:
@@ -129,7 +186,9 @@ export const securityChangelog: Array<{ date: string; entry: string }> = [
 /** Éléments non vérifiables à ce jour — affichés comme TODO, jamais comblés par du flou. */
 export const openTodos: string[] = [
   'DPA ClairDossier téléchargeable directement depuis cette page (aujourd’hui : envoyé par e-mail sur simple demande).',
-  'Analyse d’impact (AIPD) de l’analyse automatique : projet rédigé, conclusion à signer.',
+  'Analyse d’impact (AIPD) : projet à reprendre pour le moteur local et l’installation chez le client, conclusion à signer.',
+  'Offre hébergée : consultations des dossiers par l’administration non enregistrées une par une, connexion d’administration sans second facteur.',
+  'CGV, article 6, et politique de confidentialité : révision en préparation après la fin des envois vers une IA externe.',
   'Procédure d’incident rédigée et publiée (l’engagement réglementaire s’applique déjà — voir Continuité).',
   'Test de restauration des sauvegardes : à réaliser puis dater ici.',
   'Encadrement des transferts hors Union européenne (Resend) : mécanisme à confirmer puis afficher.',

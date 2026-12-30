@@ -150,18 +150,18 @@ export function DossierFlow() {
   const fields = draft.typology ? fieldsFor(draft.typology as Category) : [];
   const isPreContentieux = draft.typology === "impaye-precontentieux";
 
-  async function uploadFiles(dossierId: string): Promise<number> {
+  async function uploadFiles(dossierId: string, titulaire: string): Promise<number> {
     if (!user) return 0;
     const base = Date.now();
     // 3 dépôts en parallèle au plus, un nouvel essai après une coupure réseau ; chemin unique
     // par fichier et par tentative. Dépôt vérifié : la ligne n'existe que si le fichier est stocké.
     const { failed } = await runQueue(files, (file, attempt, i) =>
-      uploadVerified(`${user.id}/${dossierId}/${base + attempt * files.length + i}-${sanitizeFileName(file.name)}`, file, {
+      uploadVerified(`${titulaire}/${dossierId}/${base + attempt * files.length + i}-${sanitizeFileName(file.name)}`, file, {
         dossier_id: dossierId,
-        user_id: user.id,
+        user_id: titulaire,
         file_name: file.name,
         size_bytes: file.size,
-      }),
+      }, titulaire === user.id),
     );
     return failed.length;
   }
@@ -195,10 +195,12 @@ export function DossierFlow() {
           status: "transmis",
           ...(withKey ? { client_request_id: draft.id } : {}),
         })
-        .select("id")
+        // Un collaborateur crée pour son organisation : la base rend le vrai titulaire.
+        .select("id,user_id")
         .single();
 
-      let dossierId = (data as { id: string } | null)?.id ?? null;
+      const cree = data as { id: string; user_id: string } | null;
+      let dossierId = cree?.id ?? null;
       let alreadySaved = false;
 
       if (error) {
@@ -208,7 +210,6 @@ export function DossierFlow() {
           const { data: existing } = await supabase
             .from("dossiers")
             .select("id")
-            .eq("user_id", user.id)
             .eq("client_request_id", draft.id)
             .maybeSingle();
           dossierId = (existing as { id: string } | null)?.id ?? null;
@@ -230,7 +231,7 @@ export function DossierFlow() {
         return;
       }
 
-      const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId));
+      const failures = alreadySaved ? 0 : await pendantDepot(() => uploadFiles(dossierId, cree?.user_id ?? user.id));
       removeDraft(draft.id);
       setSaved({
         dossierId,

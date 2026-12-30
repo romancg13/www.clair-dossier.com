@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Seo } from '../lib/seo';
 import { useAuth } from '../lib/auth';
 import { safeNextPath } from '../lib/safe-redirect';
+import { SUR_SITE } from '../lib/flags';
 import { ArrowRightIcon } from '../components/icons';
 
 export function Login() {
@@ -68,7 +69,7 @@ export function Login() {
             {error && (
               <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
                 {error}
-                {unverifiedEmail && (
+                {unverifiedEmail && !SUR_SITE && (
                   <>
                     {' '}
                     <Link
@@ -95,12 +96,16 @@ export function Login() {
 
           <p className="mt-6 text-center text-sm text-slate-500">
             Pas encore de compte ?{' '}
+            {SUR_SITE ? (
+              'Demandez-le à la personne qui gère ClairDossier dans votre entreprise.'
+            ) : (
             <Link
               to={`/inscription${next !== '/compte' ? `?next=${encodeURIComponent(next)}` : ''}`}
               className="font-medium text-navy-900 underline decoration-gold-500 underline-offset-4"
             >
               Créer un compte
             </Link>
+            )}
           </p>
         </div>
       </section>

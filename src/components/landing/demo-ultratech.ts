@@ -8,9 +8,9 @@
  *    (DossierTracker.tsx), onglets (DossierDetail.tsx) ;
  *  - formats des documents = fichiers réellement produits (deliverables.ts),
  *    vérifié par tests/home-landing.test.ts ;
- *  - l'analyse automatique et l'assistant sont en pilote : la page le dit une
- *    fois en haut, court (HeroCinematic), puis en entier dans la FAQ
- *    « analyse-automatique » ; ClairDossier IA garde sa propre mention (V2).
+ *  - l'analyse automatique et l'assistant demandent une installation avec moteur
+ *    local : la page le dit en haut (HeroCinematic), puis en entier dans la FAQ
+ *    « analyse-automatique » ; ClairDossier IA garde sa propre mention.
  */
 
 import { DELIVERABLE_CATALOG, KIND_LABEL, type DeliverableKey } from '../../../supabase/functions/_shared/analysis-model.ts';
@@ -116,7 +116,7 @@ export const JOURNEY = [
   {
     id: 'traitement',
     title: 'ClairDossier les traite.',
-    body: 'Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.',
+    body: 'Sur une installation avec moteur local, chaque pièce est lue. L’avancement affiché est réel.',
   },
   {
     id: 'analyse',

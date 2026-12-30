@@ -37,11 +37,13 @@ const base: AiOverviewRow = {
 };
 const row = (over: Partial<AiOverviewRow>): AiOverviewRow => ({ ...base, ...over });
 
-test('état : non activé, puis file / lecture / vérification selon les compteurs', () => {
+test('état : non analysé, puis lecture / vérification selon les compteurs', () => {
   assert.equal(deriveAiState(row({ enabled_at: null })), 'OFF');
   assert.equal(deriveAiState(row({ enabled_at: null, last_review_status: 'published' })), 'PUBLISHED');
-  assert.equal(deriveAiState(row({ pieces: 0 })), 'RECEIVED');
-  assert.equal(deriveAiState(row({})), 'QUEUED');
+  // Ancien accord enregistré, aucun travail ouvert : rien n'est « en file » (coupure du 30/12/2026).
+  assert.equal(deriveAiState(row({ pieces: 0 })), 'OFF');
+  assert.equal(deriveAiState(row({})), 'OFF');
+  assert.equal(deriveAiState(row({ enabled_at: null, jobs_open: 2, extracted: 1 })), 'PROCESSING', 'sur site : aucun ancien réglage requis');
   assert.equal(deriveAiState(row({ jobs_open: 2, extracted: 1 })), 'PROCESSING');
   assert.equal(deriveAiState(row({ jobs_open: 1, extracted: 3 })), 'QUALITY_CHECK');
   assert.equal(deriveAiState(row({ jobs_open: 1, extracted: 2, unsupported: 1 })), 'QUALITY_CHECK', 'pièce non prise en charge = lue');

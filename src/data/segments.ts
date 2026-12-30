@@ -84,10 +84,10 @@ const PROOF_VALIDATION: SegmentProof = {
 };
 
 const PROOF_NO_AI_READING: SegmentProof = {
-  title: 'Aucune lecture automatique sans votre accord',
+  title: 'Aucune pièce envoyée à une IA externe',
   body:
-    "Le service organise les dossiers à partir de ce que vous saisissez. Vos pièces ne sont lues et analysées automatiquement que si vous l'acceptez expressément, une seule fois pour votre compte ; vous pouvez désactiver l'analyse à tout moment — c'est un engagement contractuel (CGV, art. 6).",
-  verification: 'Vérifiable : CGV, article « Nature du service » (/cgv).',
+    "Le service organise les dossiers à partir de ce que vous saisissez. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe et l'offre hébergée ne lance plus d'analyse automatique. Dans une installation sur vos serveurs, étudiée au cas par cas, l'analyse est faite par un moteur local.",
+  verification: 'Vérifiable : information placée avant l’article 6 des CGV (/cgv) et page Sécurité (/securite).',
 };
 
 const PROOF_STORAGE: SegmentProof = {
@@ -113,7 +113,7 @@ export const segmentPages: SegmentPageData[] = [
     title: 'Des dossiers clients qui arrivent déjà structurés.',
     metaTitle: "Cabinets d'avocats : dossiers clients structurés",
     metaDescription:
-      "ClairDossier pour les cabinets d'avocats : dossiers clients constitués, datés et ordonnés avant le premier rendez-vous. Aucune pièce lue sans votre accord.",
+      "ClairDossier pour les cabinets d'avocats : dossiers clients constitués, datés et ordonnés avant le premier rendez-vous. Aucune pièce envoyée à une IA externe.",
     promesse:
       "Le temps passé à réclamer des pièces, reconstituer une chronologie ou trier une boîte mail n'est pas du temps de droit. ClairDossier fait arriver le dossier constitué : pièces déposées, dates renseignées, récapitulatif relu — par le client, avant vous.",
     frictions: [

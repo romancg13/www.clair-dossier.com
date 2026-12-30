@@ -1,6 +1,6 @@
 ---
 title: "ClairDossier — Gestion administrative et juridique par IA"
-description: "Déposez vos documents : ClairDossier les organise, les analyse et suit vos échéances. Analyse automatique sur abonnement, en ouverture progressive."
+description: "Réunissez vos documents, vos échéances et l’avancement de chaque dossier. Analyse automatique dans une installation sur vos serveurs."
 url: https://www.clair-dossier.com/
 ---
 
@@ -10,17 +10,17 @@ Déposez vos documents. ClairDossier les organise, les analyse et vous aide à s
 
 Vous n'avez pas besoin de mieux gérer vos dossiers. Vous avez besoin de moins avoir à les gérer.
 
-> Analyse automatique en ouverture progressive, compte par compte : abonnement actif et acceptation expresse requis (CGV, art. 6). Sans acceptation, aucune pièce n'est lue.
+> Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. L'offre hébergée organise les dossiers et garde les résultats déjà produits, sans nouvelle analyse. L'analyse utilise un moteur local, dans une installation sur les serveurs du client, au cas par cas.
 
 ## Vous déposez. ClairDossier organise et analyse. Vous retrouvez vos résultats.
 
 1. **Vous déposez vos documents.** Contrats, factures, courriers, e-mails, photos : tout va dans un espace privé.
-2. **ClairDossier les traite.** Une fois l’analyse activée, chaque pièce est lue. L’avancement affiché est réel.
+2. **ClairDossier les traite.** Sur une installation avec moteur local, chaque pièce est lue. L’avancement affiché est réel.
 3. **Les informations sont organisées.** Faits, dates et échéances sont classés, chacun relié à sa pièce source.
 4. **Votre dossier est actualisé.** Une nouvelle pièce relance l’analyse. Vos documents restent disponibles.
 5. **Vous consultez vos résultats.** Six documents à voir ou à télécharger.
 
-## Les six documents (comptes où l'analyse est activée)
+## Les six documents (installation avec moteur local)
 
 - **Résumé IA** (PDF, DOCX) — L’essentiel, sources citées. Synthèse courte et détaillée, faits sourcés, points d’attention et prochaines actions.
 - **Tableau de bord** (PDF) — Échéances et pièces manquantes. Vue d’ensemble : couverture documentaire, échéances proches, contradictions, pièces manquantes.
@@ -40,10 +40,10 @@ Documents générés par intelligence artificielle, sans relecture humaine : ils
 
 ## Garanties
 
-- Chaque compte ne voit que ses propres dossiers (isolation appliquée par la base de données)
+- Chaque client ne voit que ses propres dossiers (isolation appliquée par la base de données) ; l'administration de ClairDossier peut y accéder pour l'assistance
 - Pièces en stockage privé, ouvertes par des liens signés temporaires
-- Données hébergées dans l'Union européenne (Francfort)
-- Analyse confiée au sous-traitant Anthropic (États-Unis), donc transfert hors UE sous clauses contractuelles types, uniquement si vous l'avez acceptée, dans la limite du volume de votre offre ; secret professionnel : à apprécier avant dépôt
+- Offre hébergée : données dans l'Union européenne (Francfort)
+- Aucune pièce envoyée à une intelligence artificielle externe ; secret professionnel : à apprécier avant dépôt
 - Sous-traitants techniques nommés sur https://www.clair-dossier.com/securite/ ; conditions : https://www.clair-dossier.com/cgv/ et https://www.clair-dossier.com/politique-confidentialite/
 
 Création guidée en 5 étapes : profil, nature, informations, pièces, récapitulatif.
@@ -105,7 +105,7 @@ La page du dossier affiche une ligne d'état, une barre d'avancement et la proch
 
 ### L'analyse automatique est-elle disponible sur mon compte ?
 
-Pas encore sur tous les comptes : elle ouvre progressivement, compte par compte (phase pilote). Il faut un abonnement actif et votre acceptation expresse, désactivable à tout moment dans « Mon compte ». Sans acceptation, aucune pièce n'est lue. L'analyse est confiée au sous-traitant Anthropic (États-Unis), donc hors de l'Union européenne. Les documents sont générés par intelligence artificielle, sans relecture humaine : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Conditions complètes : CGV, article 6.
+Non, pas dans l'offre hébergée. Depuis le 30 décembre 2026, aucune pièce n'est envoyée à une intelligence artificielle externe. Vos dossiers et les résultats déjà produits restent accessibles. L'analyse se fait dans une installation sur les serveurs du client, par un moteur local, au cas par cas. Ses documents sont générés par intelligence artificielle : ils citent leurs sources et restent à vérifier. Ce n'est pas un conseil juridique. Détails : information placée avant l'article 6 des CGV.
 
 ### La facturation est par utilisateur ou par dossier ?
 
@@ -113,7 +113,7 @@ Par formule, selon le nombre de dossiers. De Essentiel à Business PME 50, le no
 
 ### Puis-je récupérer mes pièces et mon dossier ?
 
-Oui. Chaque pièce se télécharge depuis la page du dossier. Si l'analyse est activée, les six documents aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).
+Oui. Chaque pièce se télécharge depuis la page du dossier. Si le dossier a déjà été analysé, les documents produits aussi, un par un ou en un seul fichier .zip. Pour une copie complète de vos données personnelles, demandez un export RGPD via le contact (sous 30 jours).
 
 ### Conformité RGPD : comment exercer mes droits sur mes données ?
 

@@ -105,9 +105,8 @@ export function ConfirmDeleteDialog({
           </p>
         ) : (
         <p id={descId} className="mt-4 text-sm leading-relaxed text-slate-500">
-          Le dossier quitte les listes. Ses pièces et échéances sont conservées et il reste restaurable depuis la
-          corbeille de la console d'administration. Le quota déjà consommé par le client n'est pas recrédité. Aucune
-          suppression définitive.
+          Le dossier quitte les listes et rejoint la corbeille. Ses pièces et échéances sont conservées : aucune
+          suppression définitive. Le quota déjà consommé n'est pas recrédité.
         </p>
         )}
 

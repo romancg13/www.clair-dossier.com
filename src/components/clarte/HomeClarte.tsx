@@ -16,13 +16,14 @@ const PIECES = [
 export function HomeClarte() {
   return (
     <>
-      <Seo title="ClairDossier — déposez vos pièces, sachez quoi faire" description="Déposez vos pièces : un résumé, vos dates importantes et votre prochaine action, dans votre espace ClairDossier." path="/" jsonLd={[orgSchema, websiteSchema]} />
+      <Seo title="ClairDossier — déposez vos pièces, sachez quoi faire" description="Déposez vos pièces, gardez vos dates importantes et votre prochaine action dans votre espace ClairDossier." path="/" jsonLd={[orgSchema, websiteSchema]} />
       <OffreClairNova />
       <section className="bg-cream-50">
         <div className="mx-auto max-w-5xl px-4 pb-14 pt-14 sm:px-6 sm:pt-20">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-slate-500">Entreprises, indépendants et cabinets</p>
           <h1 className="mt-4 max-w-3xl font-display text-[44px] leading-[1.02] text-navy-900 sm:text-[64px]">Déposez vos pièces. Sachez quoi faire ensuite.</h1>
-          <p className="mt-5 max-w-2xl text-[18px] leading-relaxed text-slate-500 sm:text-[20px]">Un résumé, vos dates importantes et votre prochaine action, dans votre espace.</p>
+          <p className="mt-5 max-w-2xl text-[18px] leading-relaxed text-slate-500 sm:text-[20px]">Vos pièces, vos dates importantes et votre prochaine action, dans votre espace.</p>
+          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-slate-500">Le résumé et les dates tirés des pièces demandent une installation sur vos serveurs, avec un moteur local, étudiée au cas par cas.</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link to="/tarifs/" className="inline-flex min-h-12 items-center justify-center rounded-full bg-navy-900 px-7 text-[16px] font-semibold text-white transition hover:bg-navy-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500">Choisir une formule</Link>
             <a href="#exemple" className="inline-flex min-h-12 items-center justify-center px-2 text-[16px] text-navy-900 underline decoration-gold-500 underline-offset-4">Voir un exemple</a>
