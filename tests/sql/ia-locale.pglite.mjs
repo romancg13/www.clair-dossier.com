@@ -413,16 +413,36 @@ await test('accord sur un dossier : une ligne qui vise le fichier d’un autre d
   assert.equal((await un(`select public.piece_ouvrir($1, 'page') r`, [piege])).r.autorise, false);
   await db.exec('rollback');
 });
-await test('client invité par une société : ses propres dossiers restent à lui', async () => {
+await test('« modifier » sans « ajouter » : clôture et renommage tracés dans l’activité ; « consulter » seul : refus', async () => {
+  const m = await compte('modifie-seulement@test.fr');
+  await maitre();
+  await db.exec('begin');
+  const mb = (await un(`insert into public.organisation_membres (organisation_id, user_id, email, role, statut) values ($1, $2, 'modifie-seulement@test.fr', 'membre', 'actif') returning id`, [ORG, m])).id;
+  const activite = () => q(`insert into public.dossier_events (dossier_id, user_id, type, label) values ($1, $2, 'statut', 'Dossier clôturé') returning id`, [d1, T1]);
+  await qui(T1);
+  await q(`select public.dossier_droits_regler($1, null, $2, '{consulter,modifier}')`, [d1, mb]);
+  await qui(m);
+  assert.equal((await q(`update public.dossiers set title = 'Litige Alpha' where id = $1 returning id`, [d1])).length, 1);
+  assert.equal((await activite()).length, 1);
+  await qui(T1);
+  await q(`select public.dossier_droits_regler($1, null, $2, '{consulter}')`, [d1, mb]);
+  await qui(m);
+  await refuse(activite(), /row-level security/);
+  await db.exec('rollback');
+});
+await test('collaborateur qui peut créer : pour l’organisation s’il le demande, pour lui sinon, jamais pour une autre', async () => {
   const client = await compte('client-et-membre@test.fr');
-  await dossier(client, 'Premier dossier personnel');
   await maitre();
   await db.exec('begin');
   await q(`insert into public.organisation_membres (organisation_id, user_id, email, role, statut, peut_creer)
     select id, $1, 'client-et-membre@test.fr', 'membre', 'actif', true from public.organisations where titulaire_id = $2`, [client, T1]);
   await qui(client);
-  const r = await un(`insert into public.dossiers (user_id, typology, title, status) values ($1, 'autre', 'Mon divorce', 'brouillon') returning user_id`, [client]);
-  assert.equal(r.user_id, client);
+  const creer = (id, titre) => un(`insert into public.dossiers (user_id, typology, title, status) values ($1, 'autre', $2, 'brouillon') returning id, user_id`, [id, titre]);
+  assert.equal((await creer(client, 'Mon divorce')).user_id, client);
+  const pourOrg = await creer(T1, 'Dossier de la société');
+  assert.equal(pourOrg.user_id, T1);
+  assert.equal((await q('select id from public.dossiers where id = $1', [pourOrg.id])).length, 1, 'son créateur le retrouve');
+  await refuse(creer(T2, 'Intrus'), /row-level security/);
   await db.exec('rollback');
 });
 await test('départ d’un collaborateur : références vidées, le titulaire restaure le dossier', async () => {

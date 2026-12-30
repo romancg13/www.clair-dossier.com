@@ -340,6 +340,10 @@ end $$;
 alter policy "equipe_maj" on public.dossier_deadlines
   using (public.dossier_droit(dossier_id, 'modifier'))
   with check (user_id = public.dossier_titulaire(dossier_id) and public.dossier_droit(dossier_id, 'modifier'));
+-- Clore, rouvrir ou renommer écrit aussi une ligne d'activité : « modifier » y suffit.
+alter policy "equipe_ajout" on public.dossier_events
+  with check (user_id = public.dossier_titulaire(dossier_id)
+              and (public.dossier_droit(dossier_id, 'ajouter') or public.dossier_droit(dossier_id, 'modifier')));
 -- L'adresse de dépôt vaut droit d'ajout : le titulaire seul la lit.
 alter policy "equipe_lecture" on public.inbound_addresses using (auth.uid() = user_id);
 
@@ -432,25 +436,16 @@ drop policy if exists "journal_lecture" on public.journal_acces;
 create policy "journal_lecture" on public.journal_acces for select using (public.organisation_gere(titulaire_id));
 
 -- ── 5. Déclencheurs ──────────────────────────────────────────────────────────
--- 5.1 Création par un collaborateur : le dossier appartient à l'organisation, pas à la personne.
+-- 5.1 Création par un collaborateur : la personne choisit (« pour l'organisation » ou « pour mon compte »), l'interface
+-- envoie le propriétaire correspondant et la politique d'ajout le vérifie. La base ne cède jamais un dossier d'office.
 create or replace function public.dossiers_a_equipe()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_actor uuid := auth.uid();
-  v_titulaire uuid;
   v_libres text[];
 begin
   if v_actor is null then return new; end if;
   if tg_op = 'INSERT' then
-    -- Qui a déjà ses propres dossiers garde les suivants : rejoindre une société ne les lui cède jamais.
-    if new.user_id = v_actor and not exists (select 1 from public.organisations o where o.titulaire_id = v_actor)
-       and not exists (select 1 from public.dossiers d where d.user_id = v_actor) then
-      select min(o.titulaire_id::text)::uuid into v_titulaire
-        from public.organisations o join public.organisation_membres m on m.organisation_id = o.id
-       where m.user_id = v_actor and m.statut = 'actif' and m.peut_creer
-      having count(*) = 1;
-      new.user_id := coalesce(v_titulaire, new.user_id);
-    end if;
     if new.user_id <> v_actor then new.created_at := now(); end if;
     if not public.organisation_gere(new.user_id) then new.priorite_traitement := null; end if;
     return new;

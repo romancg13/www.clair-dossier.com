@@ -25,9 +25,12 @@ grant select on public.piece_textes to authenticated;
 grant select, insert, update, delete on public.piece_textes to service_role;
 drop policy if exists "piece_textes_lecture" on public.piece_textes;
 -- La pièce à la corbeille disparaît de la recherche tout de suite, avant toute purge.
+-- ponytail: droit vérifié ligne à ligne, rapide sur UN dossier (seul usage actuel) ; environ 8 s sur 10 000 pièces sans
+-- dossier précisé : à reprendre avant d'ouvrir une recherche générale.
 create policy "piece_textes_lecture" on public.piece_textes for select
-  using (dossier_id in (select d.id from public.dossiers d where d.deleted_at is null and public.dossier_droit(d.id, 'consulter'))
-         and document_id in (select x.id from public.dossier_documents x where x.deleted_at is null));
+  using (public.dossier_droit(dossier_id, 'consulter')
+         and exists (select 1 from public.dossiers d where d.id = piece_textes.dossier_id and d.deleted_at is null)
+         and exists (select 1 from public.dossier_documents x where x.id = piece_textes.document_id and x.deleted_at is null));
 
 create or replace function public.sans_accent(p text)
 returns text language sql immutable parallel safe set search_path = public, pg_temp as $$
@@ -79,7 +82,7 @@ language sql stable security invoker set search_path = public, pg_temp as $$
       from public.piece_textes t, mots
      where t.recherche @@ mots.q and (p_dossier is null or t.dossier_id = p_dossier)
      order by score desc, t.document_id, t.page
-     limit greatest(1, least(coalesce(p_limite, 8), 50))
+     limit greatest(1, least(coalesce(p_limite, 8), 8)) -- l'extrait relit chaque page trouvée : borné
   )
   -- Extrait : la fenêtre de la page qui répond le mieux, dans le texte d'origine (accents compris).
   select p.document_id, p.dossier_id, p.page, f.extrait, p.score
