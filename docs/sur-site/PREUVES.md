@@ -18,24 +18,24 @@ Deux niveaux, à ne pas confondre :
 
 ## Tests du code : derniers résultats
 
-Exécutés le 30/12/2026 dans l'arbre de travail de la branche `feat/ia-locale-sur-site`, avec des modifications **non
-enregistrées** dans Git : à refaire sur le commit livré, puis à dater.
+Exécutés le 30/12/2026 sur le commit `25e3801` : suite complète 856 réussis sur 856, en local et dans l'intégration
+continue de GitHub. À refaire pour chaque version livrée.
 
-| Référence | Commande | Résultat du 30/12/2026 | Commit livré |
-| --- | --- | --- | --- |
-| SQL | `node tests/sql/ia-locale.pglite.mjs` (variable `PGLITE_MODULE` : chemin de PGlite) | 33 réussis, 0 échoué | à compléter |
-| `aucune-ia-externe` | `tests/aucune-ia-externe.test.ts` | 2 réussis sur 2, 0 échoué | à compléter |
-| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 6 réussis sur 6, 0 échoué | à compléter |
-| `aucune-sollicitation` | `tests/aucune-sollicitation.test.ts` | 7 réussis sur 7, 0 échoué | à compléter |
-| `moteur-local` | `tests/moteur-local.test.ts` | 10 réussis sur 10, 0 échoué | à compléter |
-| `moteur-local-worker` | `tests/moteur-local-worker.test.ts` | 8 réussis sur 8, 0 échoué | à compléter |
-| `organisation` | `tests/organisation.test.ts` | 11 réussis sur 11, 0 échoué | à compléter |
-| `organisation-rendus` | `tests/organisation-rendus.test.ts` | 10 réussis sur 10, 0 échoué | à compléter |
-| `assistance-intervenant` | `tests/assistance-intervenant.test.ts` | 6 réussis sur 6, 0 échoué | à compléter |
-| `fichier` | `tests/fichier.test.ts` | 15 réussis sur 15, 0 échoué | à compléter |
-| `fichier-client` | `tests/fichier-client.test.ts` | 4 réussis sur 4, 0 échoué | à compléter |
-| `migration-organisation` | `tests/migration-organisation.test.ts` | 12 réussis sur 12, 0 échoué | à compléter |
-| `installation-sur-site` | `tests/installation-sur-site.test.ts` | 3 réussis sur 3, 0 échoué | à compléter |
+| Référence | Commande | Résultat du 30/12/2026 |
+| --- | --- | --- |
+| SQL | `node tests/sql/ia-locale.pglite.mjs` (variable `PGLITE_MODULE` : chemin de PGlite) | 40 réussis sur 40, base complète et base reprise de la production |
+| `aucune-ia-externe` | `tests/aucune-ia-externe.test.ts` | 2 réussis sur 2 |
+| `coupure-ia-textes` | `tests/coupure-ia-textes.test.ts` | 8 réussis sur 8 |
+| `aucune-sollicitation` | `tests/aucune-sollicitation.test.ts` | 8 réussis sur 8 |
+| `moteur-local` | `tests/moteur-local.test.ts` | 13 réussis sur 13 |
+| `moteur-local-worker` | `tests/moteur-local-worker.test.ts` | 15 réussis sur 15 |
+| `organisation` | `tests/organisation.test.ts` | 12 réussis sur 12 |
+| `organisation-rendus` | `tests/organisation-rendus.test.ts` | 11 réussis sur 11 |
+| `assistance-intervenant` | `tests/assistance-intervenant.test.ts` | 7 réussis sur 7 |
+| `fichier` | `tests/fichier.test.ts` | 15 réussis sur 15 |
+| `fichier-client` | `tests/fichier-client.test.ts` | 5 réussis sur 5 |
+| `migration-organisation` | `tests/migration-organisation.test.ts` | 12 réussis sur 12 |
+| `installation-sur-site` | `tests/installation-sur-site.test.ts` | 3 réussis sur 3 |
 
 Les tests se lancent avec `node --import tsx --test tests/<nom>.test.ts`.
 
