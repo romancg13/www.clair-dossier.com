@@ -14,7 +14,10 @@ const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { PGlite } = process.env.PGLITE_MODULE ? await import(pathToFileURL(process.env.PGLITE_MODULE).href) : await import('@electric-sql/pglite');
 const lire = (...p) => readFileSync(join(racine, ...p), 'utf8').replace(/create extension if not exists pg_net;/gi, '');
 const STUBS = lire('tests', 'sql', 'migrations.pglite.mjs').match(/const STUBS = `([\s\S]*?)`;/)[1];
-const MIGRATIONS = readdirSync(join(racine, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+// MIGRATIONS_SANS=production : écarte les migrations jamais appliquées à la base hébergée (relevé du 30/12/2026).
+const JAMAIS_APPLIQUEES = ['20261012120000', '20261103120000', '20261125120000', '20261125130000'];
+const MIGRATIONS = readdirSync(join(racine, 'supabase', 'migrations')).filter((f) => f.endsWith('.sql'))
+  .filter((f) => process.env.MIGRATIONS_SANS !== 'production' || !JAMAIS_APPLIQUEES.includes(f.slice(0, 14))).sort();
 const COUPURE = '20261230100000';
 
 const db = new PGlite();

@@ -344,9 +344,13 @@ create policy "equipe_ajout" on public.assistant_turns for insert
   with check (auth.uid() = user_id and public.dossier_droit(dossier_id, 'consulter'));
 
 -- 4.4 Manifeste d'essai (empreintes de pièces) : le titulaire seul.
-drop policy if exists "contenu_cloisonne" on public.trial_slots;
-create policy "contenu_cloisonne" on public.trial_slots as restrictive for all
-  using (exists (select 1 from public.trial_accounts a where a.id = trial_id and a.user_id = auth.uid()));
+do $$
+begin
+  if to_regclass('public.trial_slots') is null then return; end if; -- essais non installés sur cette base
+  drop policy if exists "contenu_cloisonne" on public.trial_slots;
+  create policy "contenu_cloisonne" on public.trial_slots as restrictive for all
+    using (exists (select 1 from public.trial_accounts a where a.id = trial_id and a.user_id = auth.uid()));
+end $$;
 
 -- 4.5 Fichiers. Lecture directe : titulaire seul ; équipe et support passent par la fonction « fichier »,
 -- qui recontrôle le droit à chaque lecture (un lien signé, lui, survivrait au retrait du droit).
